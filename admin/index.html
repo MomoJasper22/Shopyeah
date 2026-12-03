@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH Admin - Dashboard & CRUD</title>
+  <link rel="stylesheet" href="/admin/styles/admin.css" />
+</head>
+<body class="admin-auth-pending" id="admin-dashboard-root">
+  <div class="admin-shell">
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="admin-brand">
+        <span>SHOPYEAH</span>
+        <span class="admin-role-pill">Admin</span>
+      </div>
+
+      <nav class="admin-nav" aria-label="Admin Navigation">
+        <a href="/admin/index.html" class="admin-nav-link active">Home / CRUD</a>
+        <a href="/admin/edit-page.html" class="admin-nav-link">Edit Landing Page</a>
+        <a href="/admin/profile.html" class="admin-nav-link">Profile &amp; Settings</a>
+        <a href="/app/index.html" class="admin-nav-link">View Storefront</a>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div class="admin-user-card">
+          <div class="admin-avatar" id="admin-sidebar-avatar">AD</div>
+          <div>
+            <div class="admin-user-name" id="admin-sidebar-name">Admin</div>
+            <div class="admin-user-email" id="admin-sidebar-email"></div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm btn-block" id="admin-btn-logout">Log Out</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <button type="button" class="admin-mobile-toggle" id="admin-mobile-toggle">Menu</button>
+          <h1 class="admin-topbar-title">Store Dashboard &amp; CRUD</h1>
+        </div>
+        <a href="/admin/edit-page.html" class="btn btn-sm">Visual Page Editor</a>
+      </header>
+
+      <main class="admin-content">
+        <section class="stats-grid" aria-label="Store Metrics">
+          <div class="stat-card">
+            <div class="stat-label">Active Products</div>
+            <div class="stat-value" id="stat-products">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Orders</div>
+            <div class="stat-value" id="stat-orders">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Paid Revenue</div>
+            <div class="stat-value" id="stat-revenue">₱0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Registered Users</div>
+            <div class="stat-value" id="stat-users">0</div>
+          </div>
+        </section>
+
+        <div class="admin-tabs" role="tablist">
+          <button type="button" class="admin-tab-btn active" data-admin-tab="products">Products</button>
+          <button type="button" class="admin-tab-btn" data-admin-tab="orders">Orders</button>
+          <button type="button" class="admin-tab-btn" data-admin-tab="users">Users &amp; Roles</button>
+        </div>
+
+        <!-- Products Tab -->
+        <section class="admin-card" id="admin-panel-products">
+          <div class="card-header-row">
+            <h2>Products Catalog</h2>
+            <button type="button" class="btn btn-sm" id="btn-new-product">+ Add Product</button>
+          </div>
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admin-products-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Orders Tab -->
+        <section class="admin-card" id="admin-panel-orders" hidden>
+          <div class="card-header-row">
+            <h2>Customer Orders</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Order #</th>
+                  <th>Customer</th>
+                  <th>Total</th>
+                  <th>Payment</th>
+                  <th>Fulfillment</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admin-orders-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Users Tab -->
+        <section class="admin-card" id="admin-panel-users" hidden>
+          <div class="card-header-row">
+            <h2>Registered Users &amp; Roles</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Product Create/Edit Modal -->
+  <div class="modal-overlay" id="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+    <div class="modal-content">
+      <button type="button" class="modal-close-btn" id="product-modal-close">&times;</button>
+      <h2 id="product-modal-title" style="margin-bottom: 1rem;">Add Product</h2>
+      <form id="product-form">
+        <input type="hidden" id="prod-id" />
+        <div class="form-group">
+          <label class="form-label" for="prod-name">Product Name *</label>
+          <input type="text" id="prod-name" class="form-input" required />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="prod-category">Category *</label>
+            <select id="prod-category" class="form-select" required>
+              <option value="Smartphones">Smartphones</option>
+              <option value="Laptops">Laptops</option>
+              <option value="Audio">Audio</option>
+              <option value="Tablets">Tablets</option>
+              <option value="Wearables">Wearables</option>
+              <option value="Accessories">Accessories</option>
+              <option value="Gaming">Gaming</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prod-badge">Badge (Optional)</label>
+            <input type="text" id="prod-badge" class="form-input" placeholder="e.g. Best Seller" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="prod-price">Price (PHP) *</label>
+            <input type="number" id="prod-price" class="form-input" min="0" step="0.01" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prod-original-price">Original Price (PHP)</label>
+            <input type="number" id="prod-original-price" class="form-input" min="0" step="0.01" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="prod-stock">Stock *</label>
+            <input type="number" id="prod-stock" class="form-input" min="0" step="1" value="25" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prod-active">Visibility</label>
+            <select id="prod-active" class="form-select">
+              <option value="true">Active (Visible in Store)</option>
+              <option value="false">Hidden (Draft)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prod-image-file">Upload Product Image (Supabase Storage)</label>
+          <input type="file" id="prod-image-file" class="form-input" accept="image/*" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prod-image-url">Image URL</label>
+          <input type="url" id="prod-image-url" class="form-input" placeholder="https://..." />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prod-description">Description</label>
+          <textarea id="prod-description" class="form-textarea" rows="3"></textarea>
+        </div>
+        <button type="submit" class="btn btn-block" id="btn-save-product">Save Product</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Order Detail Modal -->
+  <div class="modal-overlay" id="order-modal" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <button type="button" class="modal-close-btn" id="order-modal-close">&times;</button>
+      <h2 id="order-modal-title" style="margin-bottom: 0.75rem;">Order Details</h2>
+      <div id="order-modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/admin/ts/crud.ts"></script>
+</body>
+</html>
