@@ -93,13 +93,44 @@ export async function signUpCustomer(
   phone: string,
   password: string
 ) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const cleanName = fullName.trim();
+  const cleanPhone = phone.replace(/[\s-]/g, '');
+
+  try {
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        full_name: cleanName,
+        email: normalizedEmail,
+        phone: cleanPhone,
+        password,
+      }),
+    });
+
+    if (res.ok) {
+      return supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+    }
+
+    if (res.status !== 404 && res.status !== 405) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      return {
+        data: { user: null, session: null },
+        error: { message: body.error || 'Unable to create account.' },
+      };
+    }
+  } catch {
+    // Fallback to direct Supabase signup if /api/register is unreachable
+  }
+
   return supabase.auth.signUp({
-    email: email.trim().toLowerCase(),
+    email: normalizedEmail,
     password,
     options: {
       data: {
-        full_name: fullName.trim(),
-        phone: phone.replace(/[\s-]/g, ''),
+        full_name: cleanName,
+        phone: cleanPhone,
       },
     },
   });

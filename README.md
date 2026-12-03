@@ -10,6 +10,7 @@ Full-stack TypeScript e-commerce platform built with **Vanilla HTML5, CSS3, and 
 - **Customer Mobile (`/customer/mobile/*`):** Touch-first mobile storefront, catalog, cart, auth, and profile views with sticky bottom cart bar and bottom-tab navigation (`aboutus.html` & `contact.html` link to the responsive desktop pages).
 - **Admin Portal (`/admin/*` & `/admin/mobile/*`):** Strict RBAC-guarded (`role === 'admin'`) dashboard for Products CRUD (`product-images` bucket), Orders fulfillment/payment updates, Users role management, Profile/Settings, and a WordPress-style No-Code Landing Page CMS Editor (`edit-page.html` + `landing-media` bucket).
 - **Serverless APIs (`/api/*`):**
+  - `POST /api/register` — Immediate customer signup (`email_confirm: true`) without requiring email verification.
   - `POST /api/checkout` & `GET /api/checkout?verify_order_id=...` — JWT verification (`SUPABASE_JWKS_URL`), server-computed totals/shipping/promo (`SHOPYEAH100`), COD ₱15,000 cap enforcement, and PayMongo Checkout Session creation.
   - `POST /api/webhook` — Signature + PayMongo REST session verification with idempotent stock decrement.
   - `POST /api/admin-actions` — Admin-only CRUD for users and orders.
@@ -25,6 +26,7 @@ Full-stack TypeScript e-commerce platform built with **Vanilla HTML5, CSS3, and 
 │   ├── _auth.ts
 │   ├── admin-actions.ts
 │   ├── checkout.ts
+│   ├── register.ts
 │   └── webhook.ts
 ├── admin/
 │   ├── index.html

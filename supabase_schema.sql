@@ -419,12 +419,12 @@ INSERT INTO public.products (
  '[{"name":"Color","kind":"color","values":[{"label":"Arctic Grey","hex":"#b8bcc2"},{"label":"Abyss Blue","hex":"#2f4a73"}]},{"name":"Storage","kind":"chip","values":[{"label":"512GB","delta":0,"default":true},{"label":"1TB","delta":2500}]}]'::jsonb, true),
 
 (9, 'Apple AirPods Pro (2nd Gen) with USB-C', 'Audio', 13490, 14990, 40, 'Best Seller', 4.9, 850,
- '/assets/products/product-9.svg',
+ '/assets/products/product-9.jpg',
  'Next-level active noise cancellation with Adaptive Audio, Transparency mode, Personalized Spatial Audio, and USB-C MagSafe charging case.',
  '[{"name":"Ear tip size","kind":"chip","values":[{"label":"XS","delta":0},{"label":"S","delta":0},{"label":"M","delta":0,"default":true},{"label":"L","delta":0}]}]'::jsonb, true),
 
 (10, 'Sony WH-1000XM5 Wireless ANC Headphones', 'Audio', 18999, 21999, 25, 'Hot Deal', 4.9, 410,
- '/assets/products/product-10.svg',
+ '/assets/products/product-10.jpg',
  'Industry-leading noise cancellation with Auto NC Optimizer, 8 microphones, 30-hour battery life, and crystal clear hands-free calling.',
  '[{"name":"Color","kind":"color","values":[{"label":"Black","hex":"#1e1e20"},{"label":"Silver","hex":"#d6d6d6"},{"label":"Midnight Blue","hex":"#1f2f4f"}]}]'::jsonb, true),
 
@@ -439,17 +439,17 @@ INSERT INTO public.products (
  '[{"name":"Color","kind":"color","values":[{"label":"Black","hex":"#1c1c1c"},{"label":"Blue","hex":"#2a6ad6"},{"label":"Red","hex":"#d62f2f"},{"label":"Teal","hex":"#1ea39a"}]}]'::jsonb, true),
 
 (13, 'Apple iPad 10th Gen 10.9" Wi-Fi (64GB)', 'Tablets', 22990, 25990, 25, 'Best Seller', 4.9, 670,
- '/assets/products/product-13.svg',
+ '/assets/products/product-13.jpg',
  'All-screen design with 10.9-inch Liquid Retina display, A14 Bionic chip, landscape 12MP Ultra Wide front camera, and USB-C connectivity.',
  '[{"name":"Color","kind":"color","values":[{"label":"Blue","hex":"#6fa0d6"},{"label":"Pink","hex":"#eba4b8"},{"label":"Yellow","hex":"#f0d56c"},{"label":"Silver","hex":"#d9dadc"}]},{"name":"Storage","kind":"chip","values":[{"label":"64GB","delta":0,"default":true},{"label":"256GB","delta":10000}]}]'::jsonb, true),
 
 (14, 'Xiaomi Pad 6 (8GB + 256GB)', 'Tablets', 16999, 19999, 28, 'Flash Deal', 4.8, 430,
- '/assets/products/product-14.svg',
+ '/assets/products/product-14.jpg',
  '11-inch 144Hz WQHD+ eye-care display powered by Snapdragon 870, quad stereo speakers with Dolby Atmos, and massive 8840mAh battery.',
  '[{"name":"Color","kind":"color","values":[{"label":"Gravity Gray","hex":"#6d7076"},{"label":"Mist Blue","hex":"#9fb7cf"}]},{"name":"Memory + Storage","kind":"chip","values":[{"label":"6GB + 128GB","delta":-3000},{"label":"8GB + 256GB","delta":0,"default":true}]}]'::jsonb, true),
 
 (15, 'Samsung Galaxy Tab S9 FE 10.9" (128GB with S-Pen)', 'Tablets', 24990, 29990, 20, 'Sale', 4.8, 210,
- '/assets/products/product-15.svg',
+ '/assets/products/product-15.jpg',
  'Crisp 90Hz display with included water-resistant IP68 S-Pen, Exynos 1380 processor, dual AKG speakers, and Samsung DeX productivity.',
  '[{"name":"Color","kind":"color","values":[{"label":"Gray","hex":"#7c7f85"},{"label":"Mint","hex":"#b5dccb"},{"label":"Lavender","hex":"#c3b7e0"}]},{"name":"Storage","kind":"chip","values":[{"label":"128GB","delta":0,"default":true},{"label":"256GB","delta":3500}]}]'::jsonb, true),
 
@@ -464,17 +464,17 @@ INSERT INTO public.products (
  '[{"name":"Color","kind":"color","values":[{"label":"Graphite","hex":"#3a3b3f"},{"label":"Silver","hex":"#d3d3d6"}]},{"name":"Case size","kind":"chip","values":[{"label":"40mm","delta":-1000},{"label":"44mm","delta":0,"default":true}]}]'::jsonb, true),
 
 (18, 'Xiaomi Smart Band 8 Active Fitness Tracker', 'Wearables', 1190, 1490, 60, 'Best Seller', 4.8, 940,
- '/assets/products/product-18.svg',
+ '/assets/products/product-18.jpg',
  '1.47-inch vibrant color display, all-day SpO2 & heart rate monitoring, 50+ workout modes, 5ATM water resistance, and 14 days battery life.',
  '[{"name":"Strap color","kind":"color","values":[{"label":"Black","hex":"#1c1c1c"},{"label":"Pink","hex":"#f2a1b8"},{"label":"Blue","hex":"#3b82f6"}]}]'::jsonb, true),
 
 (19, 'Huawei Watch GT 4 46mm Smartwatch', 'Wearables', 10999, 12999, 25, 'Popular', 4.8, 185,
- '/assets/products/product-19.svg',
+ '/assets/products/product-19.jpg',
  'Geometric octagonal stainless steel aesthetics, up to 14 days ultra-long battery life, TruSeen 5.5+ vital sign monitoring, and iOS/Android compatibility.',
  '[{"name":"Strap","kind":"color","values":[{"label":"Black","hex":"#202022"},{"label":"Brown","hex":"#7a5238"},{"label":"Green","hex":"#5b7a5a"}]}]'::jsonb, true),
 
 (20, 'Anker 737 Power Bank (PowerCore 24K 140W)', 'Accessories', 6995, 8995, 30, 'Best Seller', 4.9, 460,
- '/assets/products/product-20.svg',
+ '/assets/products/product-20.jpg',
  'Ultra-powerful two-way fast charging with 140W output and 24,000mAh capacity. Features a smart digital display showing output wattage and recharge time.',
  '[]'::jsonb, true),
 
@@ -494,12 +494,12 @@ INSERT INTO public.products (
  '[{"name":"Joy-Con color","kind":"color","values":[{"label":"White","hex":"#eeeeee"},{"label":"Neon Blue / Neon Red","hex":"linear-gradient(90deg,#00c3e3 50%,#ff4554 50%)"}]},{"name":"Add-on","kind":"chip","values":[{"label":"None","delta":0,"default":true},{"label":"128GB microSD card","delta":1200},{"label":"256GB microSD card","delta":2000}]}]'::jsonb, true),
 
 (24, 'Sony PlayStation 5 Slim Disc Edition', 'Gaming', 27990, 30790, 16, 'Hot Deal', 4.9, 450,
- '/assets/products/product-24.svg',
+ '/assets/products/product-24.jpg',
  'Slimmer PS5 console design with 1TB ultra-high speed SSD, ray tracing, 4K-TV gaming at up to 120fps, and DualSense haptic wireless controller.',
  '[{"name":"Add-on","kind":"chip","values":[{"label":"None","delta":0,"default":true},{"label":"Extra DualSense controller","delta":4000}]}]'::jsonb, true),
 
 (25, 'Logitech G502 HERO High Performance Gaming Mouse', 'Gaming', 2395, 3295, 50, 'Best Seller', 4.8, 960,
- '/assets/products/product-25.svg',
+ '/assets/products/product-25.jpg',
  'HERO 25K optical sensor with sub-micron tracking, 11 programmable buttons, adjustable weights, and customizable LIGHTSYNC RGB lighting.',
  '[]'::jsonb, true)
 ON CONFLICT (id) DO NOTHING;
