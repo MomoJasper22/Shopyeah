@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <radialGradient id="sh9" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="case9" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#dce3ec"/>
+    </linearGradient>
+    <linearGradient id="inner9" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="#ffffff"/>
+  <ellipse cx="500" cy="835" rx="230" ry="38" fill="url(#sh9)"/>
+  <!-- Charging case body -->
+  <rect x="285" y="420" width="430" height="390" rx="115" fill="url(#case9)" stroke="#cbd5e1" stroke-width="3"/>
+  <!-- Open lid -->
+  <path d="M295 425 C295 270, 345 190, 500 190 C655 190, 705 270, 705 425 Z" fill="url(#case9)" stroke="#cbd5e1" stroke-width="3"/>
+  <ellipse cx="500" cy="422" rx="192" ry="42" fill="url(#inner9)"/>
+  <!-- Hinge & status LED -->
+  <rect x="445" y="430" width="110" height="10" rx="5" fill="#94a3b8"/>
+  <circle cx="500" cy="560" r="7" fill="#22c55e"/>
+  <!-- Left AirPod -->
+  <g transform="translate(368,265)">
+    <rect x="34" y="95" width="32" height="130" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
+    <ellipse cx="50" cy="70" rx="48" ry="42" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
+    <ellipse cx="22" cy="72" rx="18" ry="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+    <rect x="46" y="46" width="14" height="24" rx="7" fill="#1e293b"/>
+  </g>
+  <!-- Right AirPod -->
+  <g transform="translate(532,265)">
+    <rect x="34" y="95" width="32" height="130" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
+    <ellipse cx="50" cy="70" rx="48" ry="42" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
+    <ellipse cx="78" cy="72" rx="18" ry="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+    <rect x="40" y="46" width="14" height="24" rx="7" fill="#1e293b"/>
+  </g>
+</svg>

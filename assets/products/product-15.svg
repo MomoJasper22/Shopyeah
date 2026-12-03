@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <radialGradient id="sh15" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="scr15" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="#ffffff"/>
+  <ellipse cx="500" cy="845" rx="340" ry="34" fill="url(#sh15)"/>
+  <!-- Tablet -->
+  <rect x="155" y="220" width="600" height="585" rx="26" fill="#1e293b" stroke="#94a3b8" stroke-width="4"/>
+  <rect x="178" y="242" width="554" height="541" rx="14" fill="url(#scr15)"/>
+  <!-- S-Pen beside tablet -->
+  <g transform="translate(805,235) rotate(6)">
+    <rect x="0" y="0" width="24" height="520" rx="12" fill="#334155" stroke="#64748b" stroke-width="2"/>
+    <polygon points="3,520 21,520 12,555" fill="#94a3b8"/>
+    <rect x="5" y="135" width="14" height="45" rx="5" fill="#1e293b"/>
+  </g>
+</svg>

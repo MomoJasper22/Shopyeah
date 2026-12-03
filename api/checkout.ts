@@ -124,7 +124,7 @@ function buildPaymongoLineItems(
     name: item.variant_label ? `${item.product_name} (${item.variant_label})` : item.product_name,
     quantity: item.quantity,
     unitCentavos: Math.round(item.unit_price * 100),
-    images: item.image_url ? [item.image_url] : undefined,
+    images: /^https:\/\//i.test(item.image_url) ? [item.image_url] : undefined,
   }));
 
   if (shippingFee > 0) {

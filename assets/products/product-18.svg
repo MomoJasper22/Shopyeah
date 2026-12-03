@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <radialGradient id="sh18" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="scr18" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="#ffffff"/>
+  <ellipse cx="500" cy="865" rx="165" ry="30" fill="url(#sh18)"/>
+  <!-- Top & bottom strap -->
+  <rect x="425" y="135" width="150" height="230" rx="34" fill="#1f2937"/>
+  <rect x="425" y="635" width="150" height="215" rx="34" fill="#1f2937"/>
+  <!-- Tracker Capsule -->
+  <rect x="398" y="305" width="204" height="390" rx="64" fill="#111827" stroke="#374151" stroke-width="4"/>
+  <rect x="418" y="330" width="164" height="340" rx="48" fill="url(#scr18)"/>
+  <circle cx="500" cy="445" r="46" fill="none" stroke="#38bdf8" stroke-width="10" stroke-dasharray="220 80"/>
+  <circle cx="500" cy="575" r="24" fill="#22c55e" opacity="0.85"/>
+</svg>

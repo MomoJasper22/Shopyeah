@@ -231,7 +231,12 @@ CREATE POLICY profiles_admin_delete ON public.profiles
 DROP POLICY IF EXISTS products_public_read_active ON public.products;
 CREATE POLICY products_public_read_active ON public.products
   FOR SELECT TO anon, authenticated
-  USING (is_active = true OR (SELECT private.is_admin()));
+  USING (is_active = true);
+
+DROP POLICY IF EXISTS products_admin_select ON public.products;
+CREATE POLICY products_admin_select ON public.products
+  FOR SELECT TO authenticated
+  USING ((SELECT private.is_admin()));
 
 DROP POLICY IF EXISTS products_admin_insert ON public.products;
 CREATE POLICY products_admin_insert ON public.products
@@ -374,127 +379,127 @@ INSERT INTO public.products (
   id, name, category, price, original_price, stock, badge, rating, reviews_count, image_url, description, options, is_active
 ) VALUES
 (1, 'Apple iPhone 15 Pro Max (256GB)', 'Smartphones', 74990, 84990, 20, 'Best Seller', 4.9, 482,
- 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-1.jpg',
  'Aerospace-grade titanium design with A17 Pro chip, 48MP main camera system with 5x telephoto optical zoom, and Action button.',
  '[{"name":"Color","kind":"color","values":[{"label":"Natural Titanium","hex":"#b9b3a8"},{"label":"Blue Titanium","hex":"#3f4a5a"},{"label":"White Titanium","hex":"#e8e6e1"},{"label":"Black Titanium","hex":"#2b2c2e"}]},{"name":"Storage","kind":"chip","values":[{"label":"256GB","delta":0,"default":true},{"label":"512GB","delta":9000},{"label":"1TB","delta":20000}]}]'::jsonb, true),
 
 (2, 'Samsung Galaxy S24 Ultra 5G (512GB)', 'Smartphones', 79990, 89990, 18, 'Flash Deal', 4.9, 340,
- 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-2.jpg',
  'Galaxy AI-powered flagship featuring Titanium frame, 200MP camera with Quad Telephoto, Snapdragon 8 Gen 3 for Galaxy, and built-in S-Pen.',
  '[{"name":"Color","kind":"color","values":[{"label":"Titanium Black","hex":"#2a2a2c"},{"label":"Titanium Gray","hex":"#8d8f92"},{"label":"Titanium Violet","hex":"#8f84a8"},{"label":"Titanium Yellow","hex":"#e3d38a"}]},{"name":"Storage","kind":"chip","values":[{"label":"256GB","delta":-5000},{"label":"512GB","delta":0,"default":true},{"label":"1TB","delta":10000}]}]'::jsonb, true),
 
 (3, 'POCO X6 Pro 5G (12GB + 512GB)', 'Smartphones', 17999, 20999, 35, 'Hot Deal', 4.8, 620,
- 'https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-3.jpg',
  'Flagship MediaTek Dimensity 8300-Ultra processor, 120Hz CrystalRes Flow AMOLED display, 64MP OIS triple camera, and 67W turbo charging.',
  '[{"name":"Color","kind":"color","values":[{"label":"Black","hex":"#1f1f22"},{"label":"Gray","hex":"#8b8e94"},{"label":"Yellow","hex":"#f2d12e"}]},{"name":"Memory + Storage","kind":"chip","values":[{"label":"8GB + 256GB","delta":-2000},{"label":"12GB + 512GB","delta":0,"default":true}]}]'::jsonb, true),
 
 (4, 'Xiaomi Redmi Note 13 Pro+ 5G', 'Smartphones', 21999, 24999, 30, 'Popular', 4.8, 295,
- 'https://images.unsplash.com/photo-1511707171634-5f897ff02560?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-4.jpg',
  '200MP ultra-clear camera with OIS, 1.5K 120Hz curved AMOLED display, IP68 water and dust resistance, and 120W HyperCharge.',
  '[{"name":"Color","kind":"color","values":[{"label":"Midnight Black","hex":"#222428"},{"label":"Aurora Purple","hex":"#a995d6"},{"label":"Moonlight White","hex":"#eef0f2"}]},{"name":"Memory + Storage","kind":"chip","values":[{"label":"8GB + 256GB","delta":0,"default":true},{"label":"12GB + 512GB","delta":3000}]}]'::jsonb, true),
 
 (5, 'Apple MacBook Air 13.6" M2 Chip (256GB)', 'Laptops', 54990, 64990, 15, 'Best Seller', 4.9, 510,
- 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-5.jpg',
  'Strikingly thin design with blazing-fast Apple M2 chip, 13.6-inch Liquid Retina display, 1080p FaceTime HD camera, and up to 18 hours battery life.',
  '[{"name":"Color","kind":"color","values":[{"label":"Midnight","hex":"#2e3642"},{"label":"Starlight","hex":"#efe6d8"},{"label":"Space Gray","hex":"#7d7e80"},{"label":"Silver","hex":"#d9dadc"}]},{"name":"Memory","kind":"chip","values":[{"label":"8GB","delta":0,"default":true},{"label":"16GB","delta":9000}]},{"name":"Storage","kind":"chip","values":[{"label":"256GB","delta":0,"default":true},{"label":"512GB","delta":10000},{"label":"1TB","delta":22000}]}]'::jsonb, true),
 
 (6, 'ASUS TUF Gaming A15 (RTX 4060, Ryzen 7)', 'Laptops', 59995, 67995, 12, 'Hot Deal', 4.8, 215,
- 'https://images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-6.jpg',
  'Military-grade durability with NVIDIA GeForce RTX 4060 GPU, AMD Ryzen 7 7735HS, 144Hz FHD IPS display, and 16GB DDR5 memory.',
  '[{"name":"Memory","kind":"chip","values":[{"label":"16GB","delta":0,"default":true},{"label":"32GB","delta":4500}]},{"name":"Storage","kind":"chip","values":[{"label":"512GB","delta":0,"default":true},{"label":"1TB","delta":3500}]}]'::jsonb, true),
 
 (7, 'Acer Nitro V 15 Gaming Laptop (RTX 4050)', 'Laptops', 45999, 52999, 14, 'Flash Deal', 4.7, 380,
- 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-7.jpg',
  '13th Gen Intel Core i5-13420H with RTX 4050 6GB GDDR6, 15.6-inch 144Hz display, dual fan cooling, and Thunderbolt 4 connectivity.',
  '[{"name":"Memory","kind":"chip","values":[{"label":"8GB","delta":0,"default":true},{"label":"16GB","delta":2500}]},{"name":"Storage","kind":"chip","values":[{"label":"512GB","delta":0,"default":true},{"label":"1TB","delta":3000}]}]'::jsonb, true),
 
 (8, 'Lenovo IdeaPad Slim 3 15.6" (Intel Core i5)', 'Laptops', 32995, 37995, 22, 'Essential', 4.7, 190,
- 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-8.jpg',
  'Lightweight student and office laptop powered by 13th Gen Intel Core i5, 16GB RAM, 512GB NVMe SSD, and Rapid Charge Boost.',
  '[{"name":"Color","kind":"color","values":[{"label":"Arctic Grey","hex":"#b8bcc2"},{"label":"Abyss Blue","hex":"#2f4a73"}]},{"name":"Storage","kind":"chip","values":[{"label":"512GB","delta":0,"default":true},{"label":"1TB","delta":2500}]}]'::jsonb, true),
 
 (9, 'Apple AirPods Pro (2nd Gen) with USB-C', 'Audio', 13490, 14990, 40, 'Best Seller', 4.9, 850,
- 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-9.svg',
  'Next-level active noise cancellation with Adaptive Audio, Transparency mode, Personalized Spatial Audio, and USB-C MagSafe charging case.',
  '[{"name":"Ear tip size","kind":"chip","values":[{"label":"XS","delta":0},{"label":"S","delta":0},{"label":"M","delta":0,"default":true},{"label":"L","delta":0}]}]'::jsonb, true),
 
 (10, 'Sony WH-1000XM5 Wireless ANC Headphones', 'Audio', 18999, 21999, 25, 'Hot Deal', 4.9, 410,
- 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-10.svg',
  'Industry-leading noise cancellation with Auto NC Optimizer, 8 microphones, 30-hour battery life, and crystal clear hands-free calling.',
  '[{"name":"Color","kind":"color","values":[{"label":"Black","hex":"#1e1e20"},{"label":"Silver","hex":"#d6d6d6"},{"label":"Midnight Blue","hex":"#1f2f4f"}]}]'::jsonb, true),
 
 (11, 'Marshall Emberton II Portable Bluetooth Speaker', 'Audio', 9490, 10990, 28, 'Popular', 4.8, 320,
- 'https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-11.jpg',
  'Iconic vintage Marshall design with 360° True Stereophonic sound, 30+ hours of portable playtime, and IP67 dust and water resistance.',
  '[{"name":"Color","kind":"color","values":[{"label":"Black & Brass","hex":"#1c1c1c"},{"label":"Cream","hex":"#efe4cc"}]}]'::jsonb, true),
 
 (12, 'JBL Flip 6 Waterproof Portable Bluetooth Speaker', 'Audio', 6499, 7499, 45, 'Best Seller', 4.8, 580,
- 'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-12.jpg',
  'Bold JBL Original Pro Sound with 2-way speaker system, racetrack-shaped woofer, IP67 waterproof and dustproof, and 12 hours playtime.',
  '[{"name":"Color","kind":"color","values":[{"label":"Black","hex":"#1c1c1c"},{"label":"Blue","hex":"#2a6ad6"},{"label":"Red","hex":"#d62f2f"},{"label":"Teal","hex":"#1ea39a"}]}]'::jsonb, true),
 
 (13, 'Apple iPad 10th Gen 10.9" Wi-Fi (64GB)', 'Tablets', 22990, 25990, 25, 'Best Seller', 4.9, 670,
- 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-13.svg',
  'All-screen design with 10.9-inch Liquid Retina display, A14 Bionic chip, landscape 12MP Ultra Wide front camera, and USB-C connectivity.',
  '[{"name":"Color","kind":"color","values":[{"label":"Blue","hex":"#6fa0d6"},{"label":"Pink","hex":"#eba4b8"},{"label":"Yellow","hex":"#f0d56c"},{"label":"Silver","hex":"#d9dadc"}]},{"name":"Storage","kind":"chip","values":[{"label":"64GB","delta":0,"default":true},{"label":"256GB","delta":10000}]}]'::jsonb, true),
 
 (14, 'Xiaomi Pad 6 (8GB + 256GB)', 'Tablets', 16999, 19999, 28, 'Flash Deal', 4.8, 430,
- 'https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-14.svg',
  '11-inch 144Hz WQHD+ eye-care display powered by Snapdragon 870, quad stereo speakers with Dolby Atmos, and massive 8840mAh battery.',
  '[{"name":"Color","kind":"color","values":[{"label":"Gravity Gray","hex":"#6d7076"},{"label":"Mist Blue","hex":"#9fb7cf"}]},{"name":"Memory + Storage","kind":"chip","values":[{"label":"6GB + 128GB","delta":-3000},{"label":"8GB + 256GB","delta":0,"default":true}]}]'::jsonb, true),
 
 (15, 'Samsung Galaxy Tab S9 FE 10.9" (128GB with S-Pen)', 'Tablets', 24990, 29990, 20, 'Sale', 4.8, 210,
- 'https://images.unsplash.com/photo-1589739900243-4b52cd9b104e?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-15.svg',
  'Crisp 90Hz display with included water-resistant IP68 S-Pen, Exynos 1380 processor, dual AKG speakers, and Samsung DeX productivity.',
  '[{"name":"Color","kind":"color","values":[{"label":"Gray","hex":"#7c7f85"},{"label":"Mint","hex":"#b5dccb"},{"label":"Lavender","hex":"#c3b7e0"}]},{"name":"Storage","kind":"chip","values":[{"label":"128GB","delta":0,"default":true},{"label":"256GB","delta":3500}]}]'::jsonb, true),
 
 (16, 'Apple Watch Series 9 GPS 41mm', 'Wearables', 24990, 27990, 22, 'Best Seller', 4.9, 390,
- 'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-16.jpg',
  'Powerful S9 SiP chip featuring magical Double Tap gesture control, brighter Always-On display, Precision Finding for iPhone, and ECG tracking.',
  '[{"name":"Color","kind":"color","values":[{"label":"Midnight","hex":"#232a35"},{"label":"Starlight","hex":"#eee6d8"},{"label":"Pink","hex":"#f1c9c9"},{"label":"Silver","hex":"#d9dadc"}]},{"name":"Case size","kind":"chip","values":[{"label":"41mm","delta":0,"default":true},{"label":"45mm","delta":2000}]}]'::jsonb, true),
 
 (17, 'Samsung Galaxy Watch 6 44mm Bluetooth', 'Wearables', 14990, 17990, 26, 'Sale', 4.7, 240,
- 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-17.jpg',
  '20% larger sapphire crystal display with 30% slimmer bezel, personalized sleep coaching, heart health monitoring, and One UI 5 Watch.',
  '[{"name":"Color","kind":"color","values":[{"label":"Graphite","hex":"#3a3b3f"},{"label":"Silver","hex":"#d3d3d6"}]},{"name":"Case size","kind":"chip","values":[{"label":"40mm","delta":-1000},{"label":"44mm","delta":0,"default":true}]}]'::jsonb, true),
 
 (18, 'Xiaomi Smart Band 8 Active Fitness Tracker', 'Wearables', 1190, 1490, 60, 'Best Seller', 4.8, 940,
- 'https://images.unsplash.com/photo-1576243345690-4e4b79b63288?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-18.svg',
  '1.47-inch vibrant color display, all-day SpO2 & heart rate monitoring, 50+ workout modes, 5ATM water resistance, and 14 days battery life.',
  '[{"name":"Strap color","kind":"color","values":[{"label":"Black","hex":"#1c1c1c"},{"label":"Pink","hex":"#f2a1b8"},{"label":"Blue","hex":"#3b82f6"}]}]'::jsonb, true),
 
 (19, 'Huawei Watch GT 4 46mm Smartwatch', 'Wearables', 10999, 12999, 25, 'Popular', 4.8, 185,
- 'https://images.unsplash.com/photo-1510017803434-a899398421b3?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-19.svg',
  'Geometric octagonal stainless steel aesthetics, up to 14 days ultra-long battery life, TruSeen 5.5+ vital sign monitoring, and iOS/Android compatibility.',
  '[{"name":"Strap","kind":"color","values":[{"label":"Black","hex":"#202022"},{"label":"Brown","hex":"#7a5238"},{"label":"Green","hex":"#5b7a5a"}]}]'::jsonb, true),
 
 (20, 'Anker 737 Power Bank (PowerCore 24K 140W)', 'Accessories', 6995, 8995, 30, 'Best Seller', 4.9, 460,
- 'https://images.unsplash.com/photo-1609592426868-b7a66fbc04a9?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-20.svg',
  'Ultra-powerful two-way fast charging with 140W output and 24,000mAh capacity. Features a smart digital display showing output wattage and recharge time.',
  '[]'::jsonb, true),
 
 (21, 'UGREEN Nexode 65W GaN Fast Charger 3-Port', 'Accessories', 1499, 1999, 55, 'Essential', 4.9, 720,
- 'https://images.unsplash.com/photo-1622445262464-84b1456045b6?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-21.jpg',
  'Compact GaN III fast charger with 2x USB-C and 1x USB-A ports. Charges MacBook Air, iPhone 15, and Samsung phones simultaneously.',
  '[{"name":"Color","kind":"color","values":[{"label":"White","hex":"#f2f2f2"},{"label":"Black","hex":"#1d1d1f"}]}]'::jsonb, true),
 
 (22, 'UGREEN 9-in-1 USB-C Hub with 4K HDMI & Ethernet', 'Accessories', 1899, 2499, 45, 'Popular', 4.8, 350,
- 'https://images.unsplash.com/photo-1544652478-6653e09f18a2?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-22.jpg',
  'Full aluminum expansion hub with 4K@60Hz HDMI, 100W PD charging, Gigabit RJ45 Ethernet, SD/TF card reader, and 3x USB 3.0 ports.',
  '[{"name":"Color","kind":"color","values":[{"label":"Space Gray","hex":"#6b6d72"},{"label":"Silver","hex":"#d4d6d9"}]}]'::jsonb, true),
 
 (23, 'Nintendo Switch OLED Model (White Joy-Con)', 'Gaming', 14490, 16990, 25, 'Best Seller', 4.9, 820,
- 'https://images.unsplash.com/photo-1578303512597-81e6cc155b3e?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-23.jpg',
  '7-inch vibrant OLED screen with deep blacks and rich colors, wide adjustable kickstand, wired LAN dock, and 64GB internal storage.',
  '[{"name":"Joy-Con color","kind":"color","values":[{"label":"White","hex":"#eeeeee"},{"label":"Neon Blue / Neon Red","hex":"linear-gradient(90deg,#00c3e3 50%,#ff4554 50%)"}]},{"name":"Add-on","kind":"chip","values":[{"label":"None","delta":0,"default":true},{"label":"128GB microSD card","delta":1200},{"label":"256GB microSD card","delta":2000}]}]'::jsonb, true),
 
 (24, 'Sony PlayStation 5 Slim Disc Edition', 'Gaming', 27990, 30790, 16, 'Hot Deal', 4.9, 450,
- 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-24.svg',
  'Slimmer PS5 console design with 1TB ultra-high speed SSD, ray tracing, 4K-TV gaming at up to 120fps, and DualSense haptic wireless controller.',
  '[{"name":"Add-on","kind":"chip","values":[{"label":"None","delta":0,"default":true},{"label":"Extra DualSense controller","delta":4000}]}]'::jsonb, true),
 
 (25, 'Logitech G502 HERO High Performance Gaming Mouse', 'Gaming', 2395, 3295, 50, 'Best Seller', 4.8, 960,
- 'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=600&q=80',
+ '/assets/products/product-25.svg',
  'HERO 25K optical sensor with sub-micron tracking, 11 programmable buttons, adjustable weights, and customizable LIGHTSYNC RGB lighting.',
  '[]'::jsonb, true)
 ON CONFLICT (id) DO NOTHING;
@@ -528,7 +533,7 @@ INSERT INTO public.site_content (
   'Discover famous gadgets in the Philippines—from Apple, Samsung, Xiaomi, and ASUS to Sony, Nintendo, and Logitech—at genuine prices with nationwide warranty.',
   'Shop Famous Gadgets',
   '/customer/product.html',
-  'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+  '/assets/products/product-1.jpg',
   '{"secondary_button_text":"Explore Categories","secondary_button_link":"#categories"}'::jsonb
 ),
 (
@@ -538,7 +543,7 @@ INSERT INTO public.site_content (
   '₱74,990',
   'View Deal',
   '/customer/product.html?id=1',
-  'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+  '/assets/products/product-1.jpg',
   '{"product_id":1}'::jsonb
 ),
 (

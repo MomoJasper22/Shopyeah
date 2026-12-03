@@ -42,10 +42,7 @@ function copyAssetsPlugin(): Plugin {
       const srcDir = path.resolve(__dirname, 'assets');
       const destDir = path.resolve(__dirname, 'dist/assets');
       if (!fs.existsSync(srcDir)) return;
-      fs.mkdirSync(destDir, { recursive: true });
-      for (const file of fs.readdirSync(srcDir)) {
-        fs.copyFileSync(path.join(srcDir, file), path.join(destDir, file));
-      }
+      fs.cpSync(srcDir, destDir, { recursive: true });
     },
   };
 }

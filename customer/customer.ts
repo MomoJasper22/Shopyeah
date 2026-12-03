@@ -174,10 +174,10 @@ function createProductCardHTML(product: Product): string {
   }
 
   const actionButton = outOfStock
-    ? `<button type="button" class="btn btn-block btn-sm" disabled>Out of Stock</button>`
+    ? `<button type="button" class="btn-add-cart" disabled>Out of Stock</button>`
     : hasOptions
-      ? `<button type="button" class="btn btn-block btn-sm btn-check-options" data-product-id="${product.id}">Check</button>`
-      : `<button type="button" class="btn btn-block btn-sm btn-add-to-cart" data-product-id="${product.id}">
+      ? `<button type="button" class="btn-add-cart btn-check-options" data-product-id="${product.id}">Check</button>`
+      : `<button type="button" class="btn-add-cart btn-add-to-cart" data-product-id="${product.id}">
            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
              <circle cx="9" cy="21" r="1"></circle>
              <circle cx="20" cy="21" r="1"></circle>
@@ -188,53 +188,55 @@ function createProductCardHTML(product: Product): string {
 
   return `
     <article class="product-card" data-product-id="${product.id}">
-      <div class="product-img-wrapper">
+      <div class="card-badges">
         ${
           outOfStock
-            ? `<span class="product-badge badge-sale">Sold Out</span>`
+            ? `<span class="badge-tag badge-promo">Sold Out</span>`
             : product.badge
-              ? `<span class="product-badge ${
-                  product.badge === 'Flash Deal' || product.badge === 'Sale' ? 'badge-sale' : ''
+              ? `<span class="badge-tag ${
+                  product.badge === 'Flash Deal' || product.badge === 'Sale' || product.badge === 'Hot Deal'
+                    ? 'badge-promo'
+                    : 'badge-category'
                 }">${escapeHtml(product.badge)}</span>`
               : ''
         }
+      </div>
+
+      <div class="product-image-container">
         <img
           src="${escapeHtml(product.image_url)}"
           alt="${escapeHtml(product.name)}"
-          class="product-img"
+          class="product-image"
           loading="lazy"
-          onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect width=%22400%22 height=%22300%22 fill=%22%23eff4fe%22/><text x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%231e56cf%22 font-family=%22sans-serif%22 font-size=%2216%22 font-weight=%22bold%22>SHOPYEAH Tech</text></svg>'"
+          onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect width=%22400%22 height=%22300%22 fill=%22%23ffffff%22/><text x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%231e56cf%22 font-family=%22sans-serif%22 font-size=%2216%22 font-weight=%22bold%22>SHOPYEAH Tech</text></svg>'"
         />
       </div>
 
-      <div class="product-body">
-        <span class="product-category-label">${escapeHtml(product.category)}</span>
-        <h3 class="product-title">${escapeHtml(product.name)}</h3>
+      <span class="product-category-text">${escapeHtml(product.category)}</span>
+      <h3 class="product-title">${escapeHtml(product.name)}</h3>
 
-        <div class="product-rating">
-          <div class="stars" aria-label="Rated ${product.rating} out of 5">
-            ${renderStars(product.rating)}
-          </div>
-          <span>${Number(product.rating).toFixed(1)} (${product.reviews_count})</span>
+      <div class="product-rating">
+        <div class="stars-wrapper" aria-label="Rated ${product.rating} out of 5">
+          ${renderStars(product.rating)}
         </div>
-
-        <p class="product-desc">${escapeHtml(product.description)}</p>
-        <p class="product-stock-meta ${stockClass}">${stockText}</p>
-
-        <div class="product-pricing">
-          <span class="product-price">${formatPeso(product.price)}</span>
-          ${
-            product.original_price && product.original_price > product.price
-              ? `<span class="product-original-price">${formatPeso(product.original_price)}</span>
-                 <span class="product-discount-tag">-${discountPercent}%</span>`
-              : ''
-          }
-        </div>
-
-        <div class="product-actions">
-          ${actionButton}
-        </div>
+        <span class="rating-score">${Number(product.rating).toFixed(1)}</span>
+        <span class="rating-count">(${product.reviews_count})</span>
       </div>
+
+      <p class="product-desc">${escapeHtml(product.description)}</p>
+      <p class="product-stock-meta ${stockClass}">${stockText}</p>
+
+      <div class="product-price-row">
+        <span class="current-price">${formatPeso(product.price)}</span>
+        ${
+          product.original_price && product.original_price > product.price
+            ? `<span class="original-price">${formatPeso(product.original_price)}</span>
+               <span class="discount-pill">-${discountPercent}%</span>`
+            : ''
+        }
+      </div>
+
+      ${actionButton}
     </article>
   `;
 }
