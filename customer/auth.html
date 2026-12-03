@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH - Login or Create Account</title>
+  <meta name="description" content="Log in to your SHOPYEAH account or create one to check out faster and keep your delivery details saved." />
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body id="auth-page-root">
+  <div class="announcement-bar" role="region" aria-label="Promotional announcement">
+    <span id="cms-announcement-bar">
+      <svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>
+      Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF
+    </span>
+  </div>
+
+  <header class="site-header auth-site-header">
+    <div class="header-container auth-header-container">
+      <a href="/customer/index.html" class="brand-logo" aria-label="SHOPYEAH Homepage">
+        <img src="/assets/logo.svg" alt="" width="38" height="38" />
+        <span>SHOP<span class="brand-highlight">YEAH</span></span>
+      </a>
+
+      <div class="header-actions">
+        <a href="/customer/cart.html" class="cart-btn" aria-label="View shopping cart">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+          <span>Cart</span>
+          <span id="cart-badge" class="cart-badge" aria-label="0 items in cart">0</span>
+        </a>
+        <a href="/customer/auth.html" class="account-btn active" aria-current="page" id="account-link" aria-label="Log in or create an account">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="account-label">Login</span>
+        </a>
+        <button type="button" class="hamburger-btn" id="hamburger-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Toggle navigation menu">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-nav" id="mobile-nav">
+      <ul class="mobile-nav-links">
+        <li><a href="/customer/cart.html">Shopping Cart</a></li>
+        <li><a href="/customer/auth.html" class="active" id="mobile-account-link">Login</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="auth-section" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <aside class="auth-aside">
+          <p class="auth-aside-kicker">SHOPYEAH account</p>
+          <h2 class="auth-aside-title">Gadgets delivered nationwide, checkout in seconds.</h2>
+          <ul class="auth-benefits">
+            <li>Your name, phone, and saved delivery address auto-fill at checkout</li>
+            <li>Pay via GCash, Maya, or Card with PayMongo, or COD up to ₱15,000</li>
+            <li>Free shipping on orders over ₱1,500</li>
+          </ul>
+        </aside>
+
+        <div class="auth-panel">
+          <h1 class="auth-title" id="auth-title">Welcome back</h1>
+          <p class="auth-subtitle" id="auth-subtitle">Sign in to check out faster and keep track of your orders.</p>
+
+          <div id="auth-forms">
+            <div class="auth-tabs" role="tablist" aria-label="Account options">
+              <button type="button" class="auth-tab" role="tab" id="tab-login" aria-selected="true" aria-controls="login-form">Sign in</button>
+              <button type="button" class="auth-tab" role="tab" id="tab-register" aria-selected="false" aria-controls="register-form" tabindex="-1">Create account</button>
+            </div>
+
+            <form id="login-form" class="auth-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+              <div class="auth-form-error" role="alert" hidden></div>
+
+              <div class="form-group">
+                <label class="form-label" for="login-email">Email</label>
+                <input type="email" id="login-email" class="form-input" autocomplete="username" placeholder="name@example.com" aria-describedby="login-email-error" />
+                <p class="field-error" id="login-email-error"></p>
+              </div>
+
+              <div class="form-group">
+                <div class="label-row">
+                  <label class="form-label" for="login-password">Password</label>
+                  <button type="button" class="link-btn" id="forgot-password-btn">Forgot password?</button>
+                </div>
+                <div class="password-field">
+                  <input type="password" id="login-password" class="form-input" autocomplete="current-password" aria-describedby="login-password-error" />
+                  <button type="button" class="password-toggle" data-target="login-password" aria-pressed="false">Show</button>
+                </div>
+                <p class="field-error" id="login-password-error"></p>
+              </div>
+
+              <button type="submit" class="btn btn-lg btn-block">Sign in</button>
+
+              <p class="auth-switch">New to SHOPYEAH? <button type="button" class="link-btn" data-auth-switch="register">Create an account</button></p>
+            </form>
+
+            <form id="register-form" class="auth-form" role="tabpanel" aria-labelledby="tab-register" novalidate hidden>
+              <div class="auth-form-error" role="alert" hidden></div>
+
+              <div class="form-group">
+                <label class="form-label" for="register-name">Full name</label>
+                <input type="text" id="register-name" class="form-input" autocomplete="name" placeholder="e.g. Juan Dela Cruz" aria-describedby="register-name-error" />
+                <p class="field-error" id="register-name-error"></p>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="register-email">Email</label>
+                <input type="email" id="register-email" class="form-input" autocomplete="email" placeholder="name@example.com" aria-describedby="register-email-error" />
+                <p class="field-error" id="register-email-error"></p>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="register-phone">Mobile number</label>
+                <input type="tel" id="register-phone" class="form-input" autocomplete="tel" placeholder="e.g. 09171234567" aria-describedby="register-phone-error" />
+                <p class="field-error" id="register-phone-error"></p>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="register-password">Password</label>
+                <div class="password-field">
+                  <input type="password" id="register-password" class="form-input" autocomplete="new-password" aria-describedby="register-password-hint register-password-error" />
+                  <button type="button" class="password-toggle" data-target="register-password" aria-pressed="false">Show</button>
+                </div>
+                <p class="field-hint" id="register-password-hint">At least 8 characters.</p>
+                <p class="field-error" id="register-password-error"></p>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="register-confirm">Confirm password</label>
+                <input type="password" id="register-confirm" class="form-input" autocomplete="new-password" aria-describedby="register-confirm-error" />
+                <p class="field-error" id="register-confirm-error"></p>
+              </div>
+
+              <button type="submit" class="btn btn-lg btn-block">Create account</button>
+
+              <p class="auth-switch">Already have an account? <button type="button" class="link-btn" data-auth-switch="login">Sign in</button></p>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-bottom">
+      <div class="footer-bottom-container">
+        <p>&copy; 2026 SHOPYEAH Philippines. All rights reserved.</p>
+        <div class="payment-badges">
+          <span class="pay-pill">Cash On Delivery (≤ ₱15,000)</span>
+          <span class="pay-pill">GCash</span>
+          <span class="pay-pill">Maya</span>
+          <span class="pay-pill">Visa / Mastercard</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/customer/customer.ts"></script>
+</body>
+</html>

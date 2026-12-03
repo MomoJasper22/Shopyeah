@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH - Shopping Cart</title>
+  <meta name="description" content="Review your shopping cart, apply promos, and check out via PayMongo or COD up to ₱15,000." />
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="announcement-bar" role="region" aria-label="Promotional announcement">
+    <span id="cms-announcement-bar">
+      <svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>
+      Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF
+    </span>
+  </div>
+
+  <header class="site-header">
+    <div class="header-container">
+      <a href="/customer/index.html" class="brand-logo" aria-label="SHOPYEAH Homepage">
+        <img src="/assets/logo.svg" alt="" width="38" height="38" />
+        <span>SHOP<span class="brand-highlight">YEAH</span></span>
+      </a>
+
+      <nav aria-label="Main Navigation">
+        <ul class="nav-links">
+          <li><a href="/customer/index.html">Home</a></li>
+          <li><a href="/customer/product.html">Products</a></li>
+          <li><a href="/customer/aboutus.html">About Us</a></li>
+          <li><a href="/customer/contact.html">Contact</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <a href="/customer/cart.html" class="cart-btn active" aria-label="View shopping cart">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+          <span>Cart</span>
+          <span id="cart-badge" class="cart-badge" aria-label="0 items in cart">0</span>
+        </a>
+        <a href="/customer/auth.html" class="account-btn" id="account-link" aria-label="Log in or create an account">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span id="account-label">Login</span>
+        </a>
+        <button type="button" class="hamburger-btn" id="hamburger-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Toggle navigation menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-nav" id="mobile-nav">
+      <ul class="mobile-nav-links">
+        <li><a href="/customer/index.html">Home</a></li>
+        <li><a href="/customer/product.html">Products</a></li>
+        <li><a href="/customer/aboutus.html">About Us</a></li>
+        <li><a href="/customer/contact.html">Contact Us</a></li>
+        <li><a href="/customer/auth.html" id="mobile-account-link">Login</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-header">
+      <h1 class="page-title">Shopping Cart</h1>
+      <p class="page-subtitle">Review your selected gadgets and check out securely via PayMongo or Cash on Delivery (up to ₱15,000).</p>
+    </div>
+
+    <div id="cart-page-root">
+      <div class="loading-state">Loading your cart...</div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a href="/customer/index.html" class="brand-logo"><img src="/assets/logo.svg" alt="" width="36" height="36" /><span>SHOP<span style="color:var(--color-tertiary)">YEAH</span></span></a>
+        <p>Your premier online gadget and electronics storefront in the Philippines.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Quick Navigation</h4>
+        <ul class="footer-links">
+          <li><a href="/customer/index.html">Home</a></li>
+          <li><a href="/customer/product.html">Browse Products</a></li>
+          <li><a href="/customer/aboutus.html">About Us</a></li>
+          <li><a href="/customer/contact.html">Customer Care</a></li>
+          <li><a href="/customer/cart.html">Shopping Cart</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Categories</h4>
+        <ul class="footer-links">
+          <li><a href="/customer/product.html?category=Smartphones">Smartphones</a></li>
+          <li><a href="/customer/product.html?category=Laptops">Laptops</a></li>
+          <li><a href="/customer/product.html?category=Audio">Audio</a></li>
+          <li><a href="/customer/product.html?category=Tablets">Tablets</a></li>
+          <li><a href="/customer/product.html?category=Wearables">Wearables</a></li>
+          <li><a href="/customer/product.html?category=Accessories">Accessories</a></li>
+          <li><a href="/customer/product.html?category=Gaming">Gaming</a></li>
+        </ul>
+      </div>
+      <div class="footer-col footer-contact">
+        <h4>Customer Care</h4>
+        <p><strong>Email:</strong> shopyeah@gmail.com</p>
+        <p><strong>Mobile:</strong> 09123456789</p>
+        <p><strong>Telephone:</strong> +2123456</p>
+        <p><strong>Hours:</strong> Mon–Sat: 9:00 AM – 6:00 PM PHT</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="footer-bottom-container">
+        <p>&copy; 2026 SHOPYEAH Philippines. All rights reserved.</p>
+        <div class="payment-badges">
+          <span class="pay-pill">Cash On Delivery (≤ ₱15,000)</span>
+          <span class="pay-pill">GCash</span>
+          <span class="pay-pill">Maya</span>
+          <span class="pay-pill">Visa / Mastercard</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/customer/customer.ts"></script>
+</body>
+</html>

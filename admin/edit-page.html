@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH Admin - Landing Page Editor</title>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body id="admin-cms-root" style="visibility:hidden;">
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <img src="/assets/logo.svg" alt="" width="36" height="36" />
+        <div>SHOPYEAH<small>Admin Console</small></div>
+      </div>
+      <nav class="admin-nav" aria-label="Admin Navigation">
+        <a href="/admin/index.html" class="admin-nav-link">Dashboard &amp; CRUD</a>
+        <a href="/admin/edit-page.html" class="admin-nav-link active">Landing Page Editor</a>
+        <a href="/admin/profile.html" class="admin-nav-link">Profile &amp; Settings</a>
+      </nav>
+      <div class="admin-sidebar-footer">
+        <a href="/customer/index.html" class="btn btn-secondary">View Storefront</a>
+        <button type="button" id="admin-logout-btn" class="btn btn-danger">Log Out</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div>
+        <h1 class="admin-title">No-Code Landing Page Editor</h1>
+        <p class="admin-subtitle">Click any storefront section to edit copy, CTAs, and upload images to Supabase Storage (`landing-media`).</p>
+      </div>
+
+      <div id="cms-block-buttons" class="cms-block-list"></div>
+
+      <div class="cms-editor-grid">
+        <section class="admin-card">
+          <form id="cms-editor-form">
+            <input type="hidden" id="cms-section-key" />
+            <div class="form-group"><label class="form-label" for="cms-field-title">Title / Headline</label><input type="text" id="cms-field-title" class="form-input" /></div>
+            <div class="form-group"><label class="form-label" for="cms-field-subtitle">Subtitle / Badge / Promo Code</label><input type="text" id="cms-field-subtitle" class="form-input" /></div>
+            <div class="form-group"><label class="form-label" for="cms-field-body">Body Text / Price Label</label><textarea id="cms-field-body" class="form-textarea"></textarea></div>
+            <div class="form-grid-2">
+              <div class="form-group"><label class="form-label" for="cms-field-btn-text">Button Text</label><input type="text" id="cms-field-btn-text" class="form-input" /></div>
+              <div class="form-group"><label class="form-label" for="cms-field-btn-link">Button Link</label><input type="text" id="cms-field-btn-link" class="form-input" /></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cms-field-image-url">Section Image URL or Upload (`landing-media`)</label>
+              <input type="url" id="cms-field-image-url" class="form-input" placeholder="https://..." />
+              <input type="file" id="cms-image-file" accept="image/*" style="margin-top:0.35rem;" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cms-field-extra">Additional Section Metadata (JSON)</label>
+              <textarea id="cms-field-extra" class="form-textarea" style="font-family:monospace; font-size:0.8rem;"></textarea>
+            </div>
+            <button type="submit" class="btn">Publish / Save Changes</button>
+          </form>
+        </section>
+
+        <section class="admin-card">
+          <h2 style="margin-bottom:0.85rem; font-size:1.1rem;">Live Storefront Preview</h2>
+          <div class="cms-preview-frame">
+            <div class="cms-preview-bar" id="preview-announcement">Flash Sale! Free nationwide shipping</div>
+            <div class="cms-preview-hero">
+              <div>
+                <h3 id="preview-hero-title" style="font-size:1.35rem; font-weight:800; margin-bottom:0.5rem;">Upgrade Your Tech Life</h3>
+                <p id="preview-hero-body" style="font-size:0.85rem; opacity:0.9; margin-bottom:0.85rem;"></p>
+                <span class="btn" id="preview-hero-btn" style="background:#f5f874; color:#0f172a;">Shop Famous Gadgets</span>
+              </div>
+              <div class="cms-preview-card">
+                <img id="preview-card-img" src="https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80" alt="" />
+                <div id="preview-card-title" style="font-weight:800; font-size:0.95rem;">iPhone 15 Pro Max</div>
+                <div id="preview-card-price" style="font-weight:700; color:#f5f874;">₱74,990</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/admin/admin.ts"></script>
+</body>
+</html>

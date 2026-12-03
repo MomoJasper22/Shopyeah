@@ -1,0 +1,254 @@
+:root {
+  --ma-primary: #1e56cf;
+  --ma-primary-dark: #123e9c;
+  --ma-primary-light: #eff4fe;
+  --ma-bg: #f1f5f9;
+  --ma-surface: #ffffff;
+  --ma-border: #e2e8f0;
+  --ma-text: #0f172a;
+  --ma-muted: #64748b;
+  --ma-danger: #ef4444;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--ma-bg);
+  color: var(--ma-text);
+  padding-bottom: 80px;
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ma-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #0f172a;
+  color: #fff;
+  padding: 0.75rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ma-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.ma-main {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ma-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65rem;
+}
+
+.ma-kpi {
+  background: var(--ma-surface);
+  border: 1px solid var(--ma-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+}
+
+.ma-kpi small {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--ma-muted);
+}
+
+.ma-kpi strong {
+  display: block;
+  font-size: 1.25rem;
+  color: var(--ma-primary-dark);
+}
+
+.ma-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.ma-tab-btn {
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ma-border);
+  background: var(--ma-surface);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.ma-tab-btn.active {
+  background: var(--ma-primary);
+  border-color: var(--ma-primary);
+  color: #fff;
+}
+
+.ma-card {
+  background: var(--ma-surface);
+  border: 1px solid var(--ma-border);
+  border-radius: var(--radius-md);
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ma-btn {
+  min-height: 42px;
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--ma-primary);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ma-btn-secondary {
+  background: var(--ma-surface);
+  color: var(--ma-text);
+  border: 1px solid var(--ma-border);
+}
+
+.ma-btn-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ma-btn-sm {
+  min-height: 36px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.ma-input, .ma-select, .ma-textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.55rem 0.75rem;
+  border: 1.5px solid var(--ma-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.ma-textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.ma-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ma-form-group label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ma-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62px;
+  background: #0f172a;
+  color: #94a3b8;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  z-index: 100;
+}
+
+.ma-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.ma-nav-item.active {
+  color: #fff;
+  background: rgba(59, 130, 246, 0.25);
+}
+
+.ma-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  z-index: 200;
+  display: none;
+  align-items: flex-end;
+}
+
+.ma-sheet-overlay.is-active {
+  display: flex;
+}
+
+.ma-sheet {
+  width: 100%;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 18px 18px 0 0;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.toast-container {
+  position: fixed;
+  top: 1rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  pointer-events: none;
+}
+
+.toast {
+  background: #0f172a;
+  color: #fff;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.toast.success { background: #065f46; }
+.toast.error { background: #991b1b; }
+.toast.info { background: #1e40af; }

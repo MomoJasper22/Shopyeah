@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH Mobile - My Account</title>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/customer/mobile/mobile-customer.css" />
+</head>
+<body id="m-profile-root">
+  <header class="m-header">
+    <a href="/customer/mobile/index.html" class="m-brand">
+      <img src="/assets/logo.svg" alt="" width="32" height="32" />
+      <span>SHOP<span>YEAH</span></span>
+    </a>
+    <button type="button" id="m-logout-btn" class="m-chip-link" style="border:none; cursor:pointer;">Log Out</button>
+  </header>
+
+  <main class="m-main">
+    <div>
+      <h1 style="font-size:1.25rem; font-weight:800; color:var(--color-primary-dark);" id="m-prof-header-name">My Account</h1>
+      <p style="font-size:0.82rem; color:var(--color-text-muted);">Manage details, saved address, and orders.</p>
+    </div>
+
+    <form id="m-prof-form" class="m-panel">
+      <h2>Personal Details</h2>
+      <div class="m-form-group"><label for="m-prof-name">Full Name</label><input type="text" id="m-prof-name" class="m-input" required /></div>
+      <div class="m-form-group"><label for="m-prof-phone">Mobile Phone</label><input type="tel" id="m-prof-phone" class="m-input" required /></div>
+      <button type="submit" class="m-btn m-btn-block">Save Details</button>
+    </form>
+
+    <form id="m-addr-form" class="m-panel">
+      <h2>Default Delivery Address</h2>
+      <div class="m-form-group"><label for="m-addr-street">Street / Unit</label><input type="text" id="m-addr-street" class="m-input" required /></div>
+      <div class="m-form-group"><label for="m-addr-barangay">Barangay</label><input type="text" id="m-addr-barangay" class="m-input" required /></div>
+      <div class="m-form-group"><label for="m-addr-city">City / Municipality</label><input type="text" id="m-addr-city" class="m-input" required /></div>
+      <div class="m-form-group"><label for="m-addr-province">Province</label><input type="text" id="m-addr-province" class="m-input" required /></div>
+      <div class="m-form-group"><label for="m-addr-zip">Zip Code</label><input type="text" id="m-addr-zip" class="m-input" /></div>
+      <button type="submit" class="m-btn m-btn-secondary m-btn-block">Save Address</button>
+    </form>
+
+    <section style="display:flex; flex-direction:column; gap:0.65rem;">
+      <h2 style="font-size:1.1rem; color:var(--color-primary-dark);">Order History</h2>
+      <div id="m-orders-list" style="display:flex; flex-direction:column; gap:0.65rem;"></div>
+    </section>
+
+    <div class="m-footer-links">
+      <a href="/customer/aboutus.html">About Us</a>
+      <a href="/customer/contact.html">Contact Us</a>
+    </div>
+  </main>
+
+  <nav class="m-bottom-nav" aria-label="Mobile Navigation">
+    <a href="/customer/mobile/index.html" class="m-nav-item">Home</a>
+    <a href="/customer/mobile/product.html" class="m-nav-item">Shop</a>
+    <a href="/customer/mobile/cart.html" class="m-nav-item">Cart<span class="m-nav-badge cart-badge">0</span></a>
+    <a href="/customer/mobile/profile.html" class="m-nav-item active" id="m-nav-account">Account</a>
+  </nav>
+
+  <script type="module" src="/customer/mobile/mobile-customer.ts"></script>
+</body>
+</html>

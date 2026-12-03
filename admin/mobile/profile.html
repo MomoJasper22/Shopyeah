@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH Mobile Admin - Profile</title>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/admin/mobile/mobile-admin.css" />
+</head>
+<body id="ma-profile-root" style="visibility:hidden;">
+  <header class="ma-header">
+    <div class="ma-brand"><img src="/assets/logo.svg" alt="" width="28" height="28" /><span>Admin Profile</span></div>
+    <button type="button" id="ma-logout-btn" class="ma-btn ma-btn-danger ma-btn-sm">Log Out</button>
+  </header>
+
+  <main class="ma-main">
+    <form id="ma-prof-form" class="ma-card">
+      <h2>Admin Details</h2>
+      <div class="ma-form-group"><label for="ma-prof-name">Display Name</label><input type="text" id="ma-prof-name" class="ma-input" required /></div>
+      <div class="ma-form-group"><label for="ma-prof-phone">Mobile Phone</label><input type="tel" id="ma-prof-phone" class="ma-input" /></div>
+      <button type="submit" class="ma-btn">Save Profile</button>
+    </form>
+
+    <form id="ma-pwd-form" class="ma-card">
+      <h2>Change Password</h2>
+      <div class="ma-form-group"><label for="ma-new-pwd">New Password</label><input type="password" id="ma-new-pwd" class="ma-input" minlength="8" required /></div>
+      <button type="submit" class="ma-btn ma-btn-secondary">Update Password</button>
+    </form>
+
+    <a href="/customer/mobile/index.html" class="ma-btn ma-btn-secondary">Open Customer Mobile Storefront</a>
+  </main>
+
+  <nav class="ma-bottom-nav" aria-label="Mobile Admin Navigation">
+    <a href="/admin/mobile/index.html" class="ma-nav-item">Dashboard</a>
+    <a href="/admin/mobile/edit-page.html" class="ma-nav-item">Page Editor</a>
+    <a href="/admin/mobile/profile.html" class="ma-nav-item active">Profile</a>
+  </nav>
+
+  <script type="module" src="/admin/mobile/mobile-admin.ts"></script>
+</body>
+</html>

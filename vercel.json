@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "cleanUrls": false,
+  "redirects": [
+    { "source": "/product.html", "destination": "/customer/product.html", "permanent": false },
+    { "source": "/cart.html", "destination": "/customer/cart.html", "permanent": false },
+    { "source": "/auth.html", "destination": "/customer/auth.html", "permanent": false },
+    { "source": "/login.html", "destination": "/customer/auth.html", "permanent": false },
+    { "source": "/profile.html", "destination": "/customer/profile.html", "permanent": false },
+    { "source": "/aboutus.html", "destination": "/customer/aboutus.html", "permanent": false },
+    { "source": "/contact.html", "destination": "/customer/contact.html", "permanent": false },
+    { "source": "/admin", "destination": "/admin/index.html", "permanent": false },
+    { "source": "/admin/", "destination": "/admin/index.html", "permanent": false },
+    { "source": "/admin/mobile", "destination": "/admin/mobile/index.html", "permanent": false },
+    { "source": "/admin/mobile/", "destination": "/admin/mobile/index.html", "permanent": false },
+    { "source": "/customer", "destination": "/customer/index.html", "permanent": false },
+    { "source": "/customer/", "destination": "/customer/index.html", "permanent": false },
+    { "source": "/customer/mobile", "destination": "/customer/mobile/index.html", "permanent": false },
+    { "source": "/customer/mobile/", "destination": "/customer/mobile/index.html", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" }
+  ]
+}

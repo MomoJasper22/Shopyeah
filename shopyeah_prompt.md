@@ -22,15 +22,15 @@ You are an autonomous Principal Full-Stack Engineer. Your objective is to comple
 Create a `.env` (and `.env.example`, ensuring `.env` is in `.gitignore`) with the exact credentials below. Note: Rename or alias `NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY` internally if needed, while preserving compatibility with the provided key name:
 
 ```env
-# Supabase Configuration
-SUPABASE_URL=https://gwlnwtygywobgcsinynm.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_yNl9vjrLoYaDjn2QnkICCQ_Rn4uLUe9
-SUPABASE_SECRET_KEY=sb_secret_U9quWSHnJ9jYD-fu-lcn2w_yyQTxjXQ
-SUPABASE_JWKS_URL=https://gwlnwtygywobgcsinynm.supabase.co/auth/v1/.well-known/jwks.json
+# Supabase Configuration (scrubbed — configure locally in .env and rotate keys in Supabase Dashboard)
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<SCRUBBED_ROTATE_IN_SUPABASE>
+SUPABASE_SECRET_KEY=<SCRUBBED_ROTATE_IN_SUPABASE>
+SUPABASE_JWKS_URL=https://your-project-ref.supabase.co/auth/v1/.well-known/jwks.json
 
-# PayMongo Payment Gateway
-PAYMONGO_SECRET_KEY=sk_test_SNtZBo9ch9881vbC5sd8vNzM
-NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY=pk_test_xD3xYEBQvyMRNZgo2hd85G2b
+# PayMongo Payment Gateway (scrubbed — configure locally in .env and rotate keys in PayMongo Dashboard)
+PAYMONGO_SECRET_KEY=<SCRUBBED_ROTATE_IN_PAYMONGO>
+NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY=<SCRUBBED_ROTATE_IN_PAYMONGO>
 ```
 
 * **Database & Auth:** Supabase (`@supabase/supabase-js`) + Supabase Storage (for landing page & product image uploads).

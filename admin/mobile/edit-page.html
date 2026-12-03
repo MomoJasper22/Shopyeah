@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPYEAH Mobile Admin - Page Editor</title>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="/admin/mobile/mobile-admin.css" />
+</head>
+<body style="visibility:hidden;">
+  <header class="ma-header">
+    <div class="ma-brand"><img src="/assets/logo.svg" alt="" width="28" height="28" /><span>Landing CMS</span></div>
+    <button type="button" id="ma-logout-btn" class="ma-btn ma-btn-danger ma-btn-sm">Log Out</button>
+  </header>
+
+  <main class="ma-main">
+    <p style="font-size:0.85rem; color:var(--ma-muted);">Expand a storefront section below to edit text, upload media, and publish live.</p>
+    <div id="ma-cms-accordions" style="display:flex; flex-direction:column; gap:0.75rem;"></div>
+  </main>
+
+  <nav class="ma-bottom-nav" aria-label="Mobile Admin Navigation">
+    <a href="/admin/mobile/index.html" class="ma-nav-item">Dashboard</a>
+    <a href="/admin/mobile/edit-page.html" class="ma-nav-item active">Page Editor</a>
+    <a href="/admin/mobile/profile.html" class="ma-nav-item">Profile</a>
+  </nav>
+
+  <script type="module" src="/admin/mobile/mobile-admin.ts"></script>
+</body>
+</html>
