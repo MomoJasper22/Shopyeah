@@ -13,3 +13,5 @@ prompt.md
 .DS_Store
 Thumbs.db
 *.log
+
+/tasks
