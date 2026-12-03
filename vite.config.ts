@@ -17,7 +17,7 @@ const activeInputs = Object.fromEntries(
 );
 
 export default defineConfig({
-  publicDir: false,
+  publicDir: 'public',
   // Strictly allow only public client variables so secret keys can never enter browser bundles.
   envPrefix: ['VITE_', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY'],
   build: {

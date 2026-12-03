@@ -32,8 +32,10 @@ interface StoreSettingsRow {
 function getRequestOrigin(req: VercelRequest): string {
   const protoHeader = req.headers['x-forwarded-proto'];
   const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
-  const proto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || 'https';
-  const host = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader;
+  const rawProto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || 'https';
+  const rawHost = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader;
+  const proto = rawProto.split(',')[0].trim() || 'https';
+  const host = rawHost ? rawHost.split(',')[0].trim() : '';
   if (host) {
     return `${proto}://${host}`;
   }

@@ -56,8 +56,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  const payload = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as PayMongoWebhookPayload;
-  const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+  let payload: PayMongoWebhookPayload;
+  let rawBody: string;
+  try {
+    payload = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as PayMongoWebhookPayload;
+    rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+  } catch {
+    sendJson(res, 400, { error: 'Invalid JSON payload.' });
+    return;
+  }
 
   const webhookSecret = process.env.PAYMONGO_WEBHOOK_SECRET;
   if (webhookSecret) {
