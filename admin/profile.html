@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHOPYEAH Admin - Profile &amp; Settings</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body class="admin-body admin-loading">
+    <div class="admin-shell">
+        <aside class="admin-sidebar">
+            <a href="/admin/index.html" class="admin-brand">
+                <img src="/logo.svg" alt="SHOPYEAH" width="32" height="32">
+                <span>SHOPYEAH</span>
+                <span class="admin-brand-badge">Admin</span>
+            </a>
+
+            <nav class="admin-nav" aria-label="Admin Navigation">
+                <a href="/admin/index.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+                    <span>Dashboard &amp; CRUD</span>
+                </a>
+                <a href="/admin/edit-page.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    <span>Edit Landing Page</span>
+                </a>
+                <a href="/admin/profile.html" class="admin-nav-link active">
+                    <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    <span>Admin Profile</span>
+                </a>
+                <a href="/index.html" class="admin-nav-link" id="admin-view-store-link">
+                    <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                    <span>View Live Store</span>
+                </a>
+            </nav>
+
+            <div class="admin-sidebar-footer">
+                <div class="admin-user-chip">
+                    <div class="admin-avatar-sm" id="admin-sidebar-avatar">AD</div>
+                    <div class="admin-user-meta">
+                        <div class="admin-user-name" id="admin-sidebar-name">Admin</div>
+                        <div class="admin-user-email" id="admin-sidebar-email"></div>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-block admin-logout-btn" id="admin-logout-btn">Log Out</button>
+            </div>
+        </aside>
+
+        <main class="admin-main" style="max-width:860px;margin:0;">
+            <header class="admin-topbar">
+                <div>
+                    <h1 class="admin-page-title">Admin Profile &amp; Security</h1>
+                    <p class="admin-page-subtitle">Update your administrator display name, profile photo, and password.</p>
+                </div>
+            </header>
+
+            <section class="admin-panel">
+                <div style="display:flex;align-items:center;gap:1.25rem;margin-bottom:1.5rem;padding-bottom:1.25rem;border-bottom:1px solid var(--color-border);">
+                    <div class="admin-profile-avatar-preview" id="admin-prof-avatar-preview">AD</div>
+                    <div>
+                        <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                            Upload Profile Photo
+                            <input type="file" id="admin-prof-avatar-file" accept="image/*" hidden>
+                        </label>
+                        <p style="font-size:0.78rem;color:var(--color-text-muted);margin-top:0.35rem;">Stored securely in Supabase `site-assets` bucket.</p>
+                    </div>
+                </div>
+
+                <form id="admin-profile-form">
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="admin-prof-name">Display Name *</label>
+                            <input type="text" id="admin-prof-name" class="form-input" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="admin-prof-phone">Contact Number</label>
+                            <input type="tel" id="admin-prof-phone" class="form-input">
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="admin-prof-email">Admin Email</label>
+                            <input type="email" id="admin-prof-email" class="form-input" readonly disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="admin-prof-avatar-url">Avatar Image URL</label>
+                            <input type="url" id="admin-prof-avatar-url" class="form-input" placeholder="https://...">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-lg">Save Profile</button>
+                </form>
+            </section>
+
+            <section class="admin-panel">
+                <h2 class="admin-panel-title" style="margin-bottom:1rem;">Change Password</h2>
+                <form id="admin-password-form">
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="admin-pwd-current">Current Password</label>
+                            <input type="password" id="admin-pwd-current" class="form-input" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="admin-pwd-new">New Password (8+ chars)</label>
+                            <input type="password" id="admin-pwd-new" class="form-input" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Update Password</button>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <script type="module" src="/admin/admin.ts"></script>
+</body>
+</html>

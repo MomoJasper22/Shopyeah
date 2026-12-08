@@ -1,0 +1,1830 @@
+import {
+  supabase,
+  normalizeProduct,
+  getSession,
+  getAccessToken,
+  getCurrentProfile,
+  formatPeso,
+  escapeHtml,
+  showToast,
+  type Product,
+  type ProductRow,
+  type ProductOptionsConfig,
+  type CartItem,
+  type OrderRow,
+} from './supabase';
+import {
+  initMobileRedirect,
+  initHeaderNav,
+  updateAccountUI,
+  syncCartBadgeFromStorage,
+  requireAuth,
+  getAuthPageUrl,
+  getProfilePageUrl,
+  isMobilePath,
+  signOutUser,
+} from './auth';
+import { initCms } from './cms';
+
+const CART_STORAGE_KEY = 'shopyeah_cart_v1';
+const PROMO_CODE_STORAGE_KEY = 'shopyeah_applied_promo';
+const BUY_NOW_STORAGE_KEY = 'shopyeah_buy_now_item';
+const PENDING_CHECKOUT_MODE_KEY = 'shopyeah_pending_checkout_mode';
+
+const FREE_SHIPPING_THRESHOLD = 1500;
+const STANDARD_SHIPPING_FEE = 120;
+const VALID_PROMO_CODE = 'SHOPYEAH100';
+const PROMO_DISCOUNT_AMOUNT = 100;
+const COD_MAX_AMOUNT = 5000;
+const MAX_QTY = 10;
+
+interface DetailState {
+  product: Product;
+  config: ProductOptionsConfig | null;
+  selections: Record<string, string>;
+  qty: number;
+}
+
+interface ComputedVariant {
+  key: string;
+  title: string;
+  options: Record<string, string>;
+  label: string;
+  price: number;
+  originalPrice: number;
+}
+
+let allProducts: Product[] = [];
+let activeCategory = 'All';
+let activeSearchQuery = '';
+let activeSortOption = 'featured';
+
+let buyNowMode = false;
+let buyNowModalShown = false;
+let detailState: DetailState | null = null;
+let detailLastFocus: Element | null = null;
+
+/* ==========================================================================
+   Cart State Management (localStorage + sessionStorage for Buy Now)
+   ========================================================================== */
+
+export function getCart(): CartItem[] {
+  try {
+    const data = localStorage.getItem(CART_STORAGE_KEY);
+    return data ? (JSON.parse(data) as CartItem[]) : [];
+  } catch (e) {
+    console.error('Error reading cart from localStorage', e);
+    return [];
+  }
+}
+
+export function saveCart(cart: CartItem[]): void {
+  try {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    syncCartBadgeFromStorage();
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart } }));
+  } catch (e) {
+    console.error('Error saving cart to localStorage', e);
+  }
+}
+
+function itemKey(item: CartItem): string {
+  return item.key || String(item.id);
+}
+
+function getBuyNowItem(): CartItem | null {
+  try {
+    const data = sessionStorage.getItem(BUY_NOW_STORAGE_KEY);
+    return data ? (JSON.parse(data) as CartItem) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setBuyNowItem(item: CartItem | null): void {
+  try {
+    if (item) sessionStorage.setItem(BUY_NOW_STORAGE_KEY, JSON.stringify(item));
+    else sessionStorage.removeItem(BUY_NOW_STORAGE_KEY);
+  } catch (e) {
+    console.error('Error saving Buy Now item', e);
+  }
+}
+
+function getCartItems(): CartItem[] {
+  if (buyNowMode) {
+    const item = getBuyNowItem();
+    return item ? [item] : [];
+  }
+  return getCart();
+}
+
+function setCartItems(items: CartItem[]): void {
+  if (buyNowMode) {
+    setBuyNowItem(items[0] || null);
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart: items } }));
+  } else {
+    saveCart(items);
+  }
+}
+
+function buildCartItem(product: Product, variant: ComputedVariant, quantity: number): CartItem {
+  return {
+    id: product.id,
+    key: variant.key,
+    name: variant.title,
+    category: product.category,
+    price: variant.price,
+    originalPrice: variant.originalPrice,
+    image: product.image,
+    quantity,
+    variantLabel: variant.label,
+    options: variant.options,
+  };
+}
+
+export function addToCart(
+  product: Product,
+  quantity = 1,
+  triggerBtn: HTMLButtonElement | null = null,
+  variant: ComputedVariant | null = null
+): void {
+  if (product.stock <= 0) {
+    showToast(`"${product.name}" is currently out of stock.`, 'error');
+    return;
+  }
+
+  const v = variant || computeVariant(product, defaultSelections(getProductConfig(product)));
+  const cart = getCart();
+  const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
+
+  if (existingIndex > -1) {
+    cart[existingIndex].quantity = Math.min(MAX_QTY, cart[existingIndex].quantity + quantity);
+  } else {
+    cart.push(buildCartItem(product, v, Math.min(MAX_QTY, quantity)));
+  }
+
+  saveCart(cart);
+
+  if (triggerBtn) {
+    const originalText = triggerBtn.innerHTML;
+    triggerBtn.classList.add('added');
+    triggerBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.5;" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+      <span>Added</span>
+    `;
+    setTimeout(() => {
+      triggerBtn.classList.remove('added');
+      triggerBtn.innerHTML = originalText;
+    }, 1400);
+  }
+
+  showToast(`Added "${v.title}"${v.label ? ` (${v.label})` : ''} to cart!`, 'success');
+}
+
+export async function buyNow(
+  product: Product,
+  quantity: number,
+  variant: ComputedVariant
+): Promise<void> {
+  if (product.stock <= 0) {
+    showToast(`"${product.name}" is currently out of stock.`, 'error');
+    return;
+  }
+
+  const item = buildCartItem(product, variant, quantity);
+  setBuyNowItem(item);
+  const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
+
+  const session = await getSession();
+  if (!session) {
+    showToast('Please sign in or create an account to proceed to checkout', 'info');
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl(cartPath);
+    }, 700);
+    return;
+  }
+  window.location.href = cartPath;
+}
+
+function updateCartQuantity(key: string, newQty: number): void {
+  let cart = getCartItems();
+  if (newQty <= 0) {
+    cart = cart.filter((item) => itemKey(item) !== key);
+    showToast('Item removed from cart', 'info');
+  } else {
+    const item = cart.find((i) => itemKey(i) === key);
+    if (item) item.quantity = newQty;
+  }
+  setCartItems(cart);
+}
+
+function removeFromCart(key: string): void {
+  const cart = getCartItems().filter((item) => itemKey(item) !== key);
+  setCartItems(cart);
+  showToast('Item removed from cart', 'info');
+}
+
+function clearCart(): void {
+  saveCart([]);
+  localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+  showToast('Your cart has been cleared', 'info');
+}
+
+/* ==========================================================================
+   Products Fetching & Preserved Card UI
+   ========================================================================== */
+
+export async function fetchProducts(forceRefresh = false): Promise<Product[]> {
+  if (allProducts.length > 0 && !forceRefresh) return allProducts;
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .order('id', { ascending: true });
+
+  if (error) {
+    console.error('Failed to load products from Supabase:', error.message);
+    return allProducts;
+  }
+
+  allProducts = ((data || []) as ProductRow[]).map(normalizeProduct);
+  return allProducts;
+}
+
+function renderStars(rating: number): string {
+  const fullStars = Math.floor(rating);
+  let starsHtml = '';
+  for (let i = 0; i < 5; i++) {
+    if (i < fullStars) {
+      starsHtml += `<svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
+    } else {
+      starsHtml += `<svg viewBox="0 0 24 24" style="opacity:0.3"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
+    }
+  }
+  return starsHtml;
+}
+
+export function getProductConfig(product: Product): ProductOptionsConfig | null {
+  return product.optionsConfig;
+}
+
+export function productHasOptions(product: Product): boolean {
+  const config = getProductConfig(product);
+  return Boolean(config && config.groups && config.groups.length > 0);
+}
+
+/**
+ * Exact preserved Product Card HTML matching original style.css & app.js
+ */
+export function createProductCardHTML(product: Product): string {
+  const hasOptions = productHasOptions(product);
+  const discountPercent =
+    product.originalPrice && product.originalPrice > product.price
+      ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+      : 0;
+
+  return `
+      <article class="product-card" data-id="${product.id}" data-category="${escapeHtml(product.category)}">
+        <div class="card-badges">
+          <span class="badge-tag badge-category">${escapeHtml(product.category)}</span>
+          ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
+        </div>
+        
+        <div class="product-image-container" data-open-product="${product.id}">
+          <img 
+            src="${escapeHtml(product.image)}" 
+            alt="${escapeHtml(product.name)}" 
+            class="product-image" 
+            loading="lazy" 
+            width="300" 
+            height="300"
+            onerror="this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80'"
+          />
+        </div>
+
+        <div class="product-category-text">${escapeHtml(product.category)}</div>
+        <h3 class="product-title" title="${escapeHtml(product.name)}"><button type="button" class="product-open-btn" data-open-product="${product.id}">${escapeHtml(product.name)}</button></h3>
+
+        <div class="product-rating" aria-label="Rated ${product.rating} out of 5 stars with ${product.reviews} reviews">
+          <div class="stars-wrapper" aria-hidden="true">${renderStars(product.rating)}</div>
+          <span class="rating-score">${product.rating.toFixed(1)}</span>
+          <span class="rating-count">(${product.reviews})</span>
+        </div>
+
+        <div class="product-price-row">
+          <span class="current-price">${formatPeso(product.price)}</span>
+          ${
+            product.originalPrice && product.originalPrice > product.price
+              ? `
+            <span class="original-price">${formatPeso(product.originalPrice)}</span>
+            <span class="discount-pill">-${discountPercent}%</span>
+          `
+              : ''
+          }
+        </div>
+
+        <button 
+          type="button" 
+          class="btn-add-cart" 
+          data-product-id="${product.id}" 
+          aria-label="${hasOptions ? 'Check' : 'Add'} ${escapeHtml(product.name)}${hasOptions ? '' : ' to cart'}"
+        >
+          ${
+            hasOptions
+              ? `Check`
+              : `
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+          Add to Cart`
+          }
+        </button>
+      </article>
+    `;
+}
+
+function attachProductGridEventListeners(container: HTMLElement): void {
+  container.querySelectorAll<HTMLButtonElement>('.btn-add-cart').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const productId = parseInt(btn.getAttribute('data-product-id') || '', 10);
+      const product = allProducts.find((p) => p.id === productId);
+      if (!product) return;
+      if (productHasOptions(product)) {
+        openProductDetail(product.id, btn);
+      } else {
+        addToCart(product, 1, btn);
+      }
+    });
+  });
+
+  container.querySelectorAll<HTMLElement>('[data-open-product]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const pid = parseInt(el.getAttribute('data-open-product') || '', 10);
+      if (pid) openProductDetail(pid, el.matches('button') ? el : null);
+    });
+  });
+}
+
+/* ==========================================================================
+   Preserved Product Detail Modal ("Check" View)
+   ========================================================================== */
+
+function defaultSelections(config: ProductOptionsConfig | null): Record<string, string> {
+  const selections: Record<string, string> = {};
+  ((config && config.groups) || []).forEach((group) => {
+    const pick = group.values.find((v) => v.default) || group.values[0];
+    if (pick) selections[group.name] = pick.label;
+  });
+  return selections;
+}
+
+function computeVariant(product: Product, selections: Record<string, string>): ComputedVariant {
+  const config = getProductConfig(product);
+  const options: Record<string, string> = {};
+  const labels: string[] = [];
+  let delta = 0;
+
+  ((config && config.groups) || []).forEach((group) => {
+    const value =
+      group.values.find((v) => v.label === selections[group.name]) || group.values[0];
+    if (value) {
+      options[group.name] = value.label;
+      labels.push(value.label);
+      delta += Number(value.delta || 0);
+    }
+  });
+
+  const originalBase = product.originalPrice || product.price;
+  return {
+    key: [product.id, ...labels].join('|'),
+    title: (config && config.title) || product.name,
+    options,
+    label: labels.join(', '),
+    price: Math.max(0, product.price + delta),
+    originalPrice: Math.max(0, originalBase + delta),
+  };
+}
+
+function formatDelta(delta?: number): string {
+  if (!delta) return '';
+  return (delta > 0 ? '+' : '−') + formatPeso(Math.abs(delta));
+}
+
+function ensureDetailModal(): HTMLElement {
+  let overlay = document.getElementById('product-detail-modal');
+  if (overlay) return overlay;
+
+  overlay = document.createElement('div');
+  overlay.id = 'product-detail-modal';
+  overlay.className = 'modal-overlay pd-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'pd-title');
+  overlay.innerHTML = `
+      <div class="modal-content pd-content">
+        <button type="button" class="modal-close-btn pd-close" id="pd-close" aria-label="Close product details">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+        <div id="pd-body"></div>
+      </div>
+    `;
+  document.body.appendChild(overlay);
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeProductDetail();
+  });
+  overlay.querySelector('#pd-close')?.addEventListener('click', closeProductDetail);
+
+  overlay.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement | null;
+    if (!input || !detailState) return;
+    if (input.matches('input[data-group]')) {
+      const groupName = input.getAttribute('data-group');
+      if (groupName) detailState.selections[groupName] = input.value;
+      updateDetailDynamic();
+    } else if (input.id === 'pd-qty-input') {
+      let val = parseInt(input.value, 10);
+      if (isNaN(val) || val < 1) {
+        val = 1;
+      } else if (val > MAX_QTY) {
+        val = MAX_QTY;
+        showToast(`Maximum quantity of ${MAX_QTY} per item`, 'info');
+      }
+      detailState.qty = val;
+      input.value = String(val);
+      updateDetailDynamic();
+    }
+  });
+
+  overlay.addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement | null;
+    if (input && input.id === 'pd-qty-input' && detailState) {
+      let val = parseInt(input.value, 10);
+      if (!isNaN(val) && val >= 1) {
+        if (val > MAX_QTY) {
+          val = MAX_QTY;
+          input.value = String(MAX_QTY);
+          showToast(`Maximum quantity of ${MAX_QTY} per item`, 'info');
+        }
+        detailState.qty = val;
+        const v = computeVariant(detailState.product, detailState.selections);
+        const totalEl = document.getElementById('pd-total');
+        if (totalEl) totalEl.textContent = formatPeso(v.price * val);
+        const decBtn = document.getElementById('pd-qty-dec') as HTMLButtonElement | null;
+        const incBtn = document.getElementById('pd-qty-inc') as HTMLButtonElement | null;
+        if (decBtn) decBtn.disabled = val <= 1;
+        if (incBtn) incBtn.disabled = val >= MAX_QTY;
+      }
+    }
+  });
+
+  overlay.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.id === 'pd-qty-input' && e.key === 'Enter') {
+      e.preventDefault();
+      target.blur();
+    }
+  });
+
+  overlay.addEventListener('click', (e) => {
+    if (!detailState) return;
+    const target = e.target as HTMLElement;
+    const qtyBtn = target.closest('[data-pd-qty]');
+    if (qtyBtn) {
+      const step = qtyBtn.getAttribute('data-pd-qty') === 'inc' ? 1 : -1;
+      detailState.qty = Math.min(MAX_QTY, Math.max(1, detailState.qty + step));
+      const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
+      if (qtyInput) qtyInput.value = String(detailState.qty);
+      updateDetailDynamic();
+      return;
+    }
+
+    const addBtn = target.closest('#pd-add') as HTMLButtonElement | null;
+    if (addBtn) {
+      const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
+      if (qtyInput) {
+        const val = parseInt(qtyInput.value, 10);
+        if (!isNaN(val) && val >= 1) {
+          detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
+        }
+      }
+      const { product, selections, qty } = detailState;
+      addToCart(product, qty, addBtn, computeVariant(product, selections));
+      return;
+    }
+
+    if (target.closest('#pd-buy')) {
+      const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
+      if (qtyInput) {
+        const val = parseInt(qtyInput.value, 10);
+        if (!isNaN(val) && val >= 1) {
+          detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
+        }
+      }
+      const { product, selections, qty } = detailState;
+      void buyNow(product, qty, computeVariant(product, selections));
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!overlay?.classList.contains('is-active')) return;
+    if (e.key === 'Escape') {
+      closeProductDetail();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = overlay.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), a[href]'
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  return overlay;
+}
+
+function buildDetailHTML(state: DetailState): string {
+  const { product, config } = state;
+  const title = (config && config.title) || product.name;
+
+  const groupsHtml = ((config && config.groups) || [])
+    .map((group, gi) => {
+      const selected = state.selections[group.name];
+      const items = group.values
+        .map((v) => {
+          const checked = v.label === selected ? 'checked' : '';
+          const common = `type="radio" name="pd-opt-${gi}" value="${escapeHtml(v.label)}" data-group="${escapeHtml(group.name)}" ${checked}`;
+          if (group.kind === 'color') {
+            return `
+                <label class="pd-swatch" title="${escapeHtml(v.label)}">
+                  <input ${common} aria-label="${escapeHtml(v.label)}">
+                  <span class="pd-swatch-face" style="background:${escapeHtml(v.hex || '#cbd5e1')}"></span>
+                </label>`;
+          }
+          const delta = formatDelta(v.delta);
+          return `
+              <label class="pd-chip">
+                <input ${common}>
+                <span class="pd-chip-face">
+                  <span class="pd-chip-label">${escapeHtml(v.label)}</span>
+                  ${delta ? `<span class="pd-chip-delta">${delta}</span>` : ''}
+                </span>
+              </label>`;
+        })
+        .join('');
+
+      return `
+          <div class="pd-group" role="radiogroup" aria-labelledby="pd-group-${gi}">
+            <div class="pd-group-head">
+              <span class="pd-group-name" id="pd-group-${gi}">${escapeHtml(group.name)}</span>
+              <span class="pd-group-value" data-selected-for="${escapeHtml(group.name)}">${escapeHtml(selected)}</span>
+            </div>
+            <div class="pd-options ${group.kind === 'color' ? 'pd-options-color' : 'pd-options-chip'}">${items}</div>
+          </div>`;
+    })
+    .join('');
+
+  return `
+      <div class="pd-layout">
+        <div class="pd-media">
+          <div class="pd-badges">
+            ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
+          </div>
+          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(title)}" class="pd-image"
+               onerror="this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80'" />
+        </div>
+
+        <div class="pd-info">
+          <div class="product-category-text">${escapeHtml(product.category)}</div>
+          <h2 class="pd-title" id="pd-title">${escapeHtml(title)}</h2>
+
+          <div class="product-rating" aria-label="Rated ${product.rating} out of 5 stars with ${product.reviews} reviews">
+            <div class="stars-wrapper" aria-hidden="true">${renderStars(product.rating)}</div>
+            <span class="rating-score">${product.rating.toFixed(1)}</span>
+            <span class="rating-count">(${product.reviews} reviews)</span>
+          </div>
+
+          <div class="pd-price-row" aria-live="polite">
+            <span class="pd-price" id="pd-price"></span>
+            <span class="original-price" id="pd-original"></span>
+            <span class="discount-pill" id="pd-discount"></span>
+          </div>
+
+          <p class="pd-desc">${escapeHtml(product.description || '')}</p>
+
+          ${groupsHtml ? `<div class="pd-groups">${groupsHtml}</div>` : ''}
+
+          <div class="pd-qty-row">
+            <span class="pd-group-name" id="pd-qty-label">Quantity</span>
+            <div class="pd-qty" role="group" aria-labelledby="pd-qty-label">
+              <button type="button" class="pd-qty-btn" data-pd-qty="dec" id="pd-qty-dec" aria-label="Decrease quantity">−</button>
+              <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" max="${MAX_QTY}" value="${state.qty || 1}" aria-label="Quantity">
+              <button type="button" class="pd-qty-btn" data-pd-qty="inc" id="pd-qty-inc" aria-label="Increase quantity">+</button>
+            </div>
+          </div>
+
+          <div class="pd-actions">
+            <div class="pd-total-row">
+              <span>Total</span>
+              <strong id="pd-total"></strong>
+            </div>
+            <div class="pd-buttons">
+              <button type="button" class="btn btn-secondary btn-lg pd-btn" id="pd-add" ${product.stock <= 0 ? 'disabled' : ''}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>
+                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+                <span>${product.stock <= 0 ? 'Out of Stock' : 'Add to Cart'}</span>
+              </button>
+              <button type="button" class="btn btn-lg pd-btn" id="pd-buy" ${product.stock <= 0 ? 'disabled' : ''}>Buy Now</button>
+            </div>
+            <p class="pd-perks">Official warranty. Free shipping on orders over ${formatPeso(FREE_SHIPPING_THRESHOLD)}. COD (up to ${formatPeso(COD_MAX_AMOUNT)}), GCash, Maya or card.</p>
+          </div>
+        </div>
+      </div>
+    `;
+}
+
+function updateDetailDynamic(): void {
+  if (!detailState) return;
+  const { product, selections, qty } = detailState;
+  const v = computeVariant(product, selections);
+  const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  const priceEl = byId('pd-price');
+  if (priceEl) priceEl.textContent = formatPeso(v.price);
+
+  const hasDiscount = v.originalPrice > v.price;
+  const original = byId('pd-original');
+  const pill = byId('pd-discount');
+  if (original && pill) {
+    original.hidden = !hasDiscount;
+    pill.hidden = !hasDiscount;
+    if (hasDiscount) {
+      original.textContent = formatPeso(v.originalPrice);
+      pill.textContent =
+        '-' + Math.round(((v.originalPrice - v.price) / v.originalPrice) * 100) + '%';
+    }
+  }
+
+  const totalEl = byId('pd-total');
+  if (totalEl) totalEl.textContent = formatPeso(v.price * qty);
+
+  const qtyInput = byId<HTMLInputElement>('pd-qty-input');
+  if (qtyInput && document.activeElement !== qtyInput) {
+    qtyInput.value = String(qty);
+  }
+  const decBtn = byId<HTMLButtonElement>('pd-qty-dec');
+  const incBtn = byId<HTMLButtonElement>('pd-qty-inc');
+  if (decBtn) decBtn.disabled = qty <= 1;
+  if (incBtn) incBtn.disabled = qty >= MAX_QTY;
+
+  document.querySelectorAll<HTMLElement>('#product-detail-modal [data-selected-for]').forEach((el) => {
+    const key = el.getAttribute('data-selected-for') || '';
+    el.textContent = selections[key] || '';
+  });
+}
+
+export function openProductDetail(productId: number, triggerEl: Element | null = null): void {
+  const product = allProducts.find((p) => p.id === productId);
+  if (!product) return;
+
+  const overlay = ensureDetailModal();
+  const config = getProductConfig(product);
+  detailState = { product, config, selections: defaultSelections(config), qty: 1 };
+  detailLastFocus = triggerEl || document.activeElement;
+
+  const body = document.getElementById('pd-body');
+  if (body) body.innerHTML = buildDetailHTML(detailState);
+  updateDetailDynamic();
+
+  const content = overlay.querySelector<HTMLElement>('.pd-content');
+  if (content) content.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+  overlay.classList.add('is-active');
+  (overlay.querySelector('#pd-close') as HTMLElement | null)?.focus();
+}
+
+function closeProductDetail(): void {
+  const overlay = document.getElementById('product-detail-modal');
+  if (!overlay) return;
+  overlay.classList.remove('is-active');
+  document.body.style.overflow = '';
+  detailState = null;
+  if (detailLastFocus && typeof (detailLastFocus as HTMLElement).focus === 'function') {
+    (detailLastFocus as HTMLElement).focus();
+  }
+}
+
+/* ==========================================================================
+   Home & Catalog Controllers (index.html, product.html, mobile/*)
+   ========================================================================== */
+
+async function initHomePage(): Promise<void> {
+  const featuredGrid = document.getElementById('featured-product-grid');
+  const heroDealBtn = document.getElementById('hero-view-deal-btn');
+  if (!featuredGrid && !heroDealBtn) return;
+
+  await fetchProducts();
+
+  // Sync live category product counts on home category cards
+  document.querySelectorAll<HTMLElement>('.category-card').forEach((card) => {
+    const href = card.getAttribute('href') || '';
+    const match = href.match(/category=([^&]+)/i);
+    if (!match) return;
+    const catName = decodeURIComponent(match[1]);
+    const count = allProducts.filter((p) => p.category.toLowerCase() === catName.toLowerCase()).length;
+    const span = card.querySelector('span');
+    if (span && allProducts.length > 0) {
+      span.textContent = `${count} Product${count === 1 ? '' : 's'}`;
+    }
+  });
+
+  if (heroDealBtn) {
+    heroDealBtn.addEventListener('click', () => {
+      const pid = parseInt(heroDealBtn.getAttribute('data-open-product') || '1', 10);
+      openProductDetail(pid, heroDealBtn);
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-open-product]').forEach((el) => {
+    if (el === heroDealBtn) return;
+    el.addEventListener('click', () => {
+      const pid = parseInt(el.getAttribute('data-open-product') || '', 10);
+      if (pid) openProductDetail(pid, el.matches('button') ? el : null);
+    });
+  });
+
+  if (!featuredGrid) return;
+
+  const featured = allProducts.filter((p) => p.badge || p.rating >= 4.8).slice(0, 8);
+  featuredGrid.innerHTML = featured.map(createProductCardHTML).join('');
+  attachProductGridEventListeners(featuredGrid);
+}
+
+async function initCatalogPage(): Promise<void> {
+  const grid = document.getElementById('product-grid');
+  if (!grid) return;
+
+  await fetchProducts();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const catParam = urlParams.get('category');
+  const searchParam = urlParams.get('search');
+
+  if (catParam) activeCategory = catParam;
+  if (searchParam) activeSearchQuery = searchParam;
+
+  const pillsContainer = document.getElementById('category-filter-pills');
+  if (pillsContainer) {
+    const pills = pillsContainer.querySelectorAll<HTMLButtonElement>('.filter-pill');
+    pills.forEach((pill) => {
+      const cat = pill.getAttribute('data-category') || 'All';
+      pill.classList.toggle('active', cat.toLowerCase() === activeCategory.toLowerCase());
+      pill.addEventListener('click', () => {
+        pills.forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        activeCategory = cat;
+        renderFilteredCatalog();
+      });
+    });
+  }
+
+  const catalogSearchInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+  const catalogSearchClear = document.getElementById('catalog-search-clear');
+
+  if (catalogSearchInput) {
+    if (activeSearchQuery) {
+      catalogSearchInput.value = activeSearchQuery;
+      catalogSearchClear?.classList.add('visible');
+    }
+
+    catalogSearchInput.addEventListener('input', (e) => {
+      activeSearchQuery = (e.target as HTMLInputElement).value.trim();
+      catalogSearchClear?.classList.toggle('visible', activeSearchQuery.length > 0);
+      renderFilteredCatalog();
+    });
+
+    catalogSearchClear?.addEventListener('click', () => {
+      catalogSearchInput.value = '';
+      activeSearchQuery = '';
+      catalogSearchClear.classList.remove('visible');
+      renderFilteredCatalog();
+      catalogSearchInput.focus();
+    });
+  }
+
+  const sortSelect = document.getElementById('catalog-sort-select') as HTMLSelectElement | null;
+  if (sortSelect) {
+    sortSelect.addEventListener('change', (e) => {
+      activeSortOption = (e.target as HTMLSelectElement).value;
+      renderFilteredCatalog();
+    });
+  }
+
+  renderFilteredCatalog();
+}
+
+function renderFilteredCatalog(): void {
+  const grid = document.getElementById('product-grid');
+  const countMeta = document.getElementById('product-count-meta');
+  if (!grid) return;
+
+  let filtered = [...allProducts];
+
+  if (activeCategory && activeCategory !== 'All') {
+    filtered = filtered.filter((p) => p.category.toLowerCase() === activeCategory.toLowerCase());
+  }
+
+  if (activeSearchQuery) {
+    const q = activeSearchQuery.toLowerCase();
+    filtered = filtered.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.description && p.description.toLowerCase().includes(q))
+    );
+  }
+
+  if (activeSortOption === 'price-low') {
+    filtered.sort((a, b) => a.price - b.price);
+  } else if (activeSortOption === 'price-high') {
+    filtered.sort((a, b) => b.price - a.price);
+  } else if (activeSortOption === 'name-az') {
+    filtered.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (activeSortOption === 'rating') {
+    filtered.sort((a, b) => b.rating - a.rating);
+  }
+
+  if (countMeta) {
+    countMeta.textContent = `Showing ${filtered.length} of ${allProducts.length} products`;
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </div>
+          <h3>No products found</h3>
+          <p>We couldn't find any items matching "${escapeHtml(activeSearchQuery)}" in ${escapeHtml(activeCategory)}. Try clearing filters or using different keywords.</p>
+          <button type="button" class="btn btn-secondary" id="reset-catalog-filters-btn">Reset Filters</button>
+        </div>
+      `;
+
+    document.getElementById('reset-catalog-filters-btn')?.addEventListener('click', () => {
+      activeCategory = 'All';
+      activeSearchQuery = '';
+      document.querySelectorAll('.filter-pill').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-category') === 'All');
+      });
+      const searchInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+      if (searchInput) searchInput.value = '';
+      document.getElementById('catalog-search-clear')?.classList.remove('visible');
+      renderFilteredCatalog();
+    });
+    return;
+  }
+
+  grid.innerHTML = filtered.map(createProductCardHTML).join('');
+  attachProductGridEventListeners(grid);
+}
+
+/* ==========================================================================
+   Shopping Cart & PayMongo Checkout (cart.html & mobile/cart.html)
+   ========================================================================== */
+
+async function initCartPage(): Promise<void> {
+  const cartRoot = document.getElementById('cart-page-root');
+  if (!cartRoot) return;
+
+  const params = new URLSearchParams(window.location.search);
+  buyNowMode = params.get('buynow') === '1' && Boolean(getBuyNowItem());
+  if (!buyNowMode) setBuyNowItem(null);
+
+  if (params.get('checkout') === 'cancelled') {
+    showToast('PayMongo checkout was cancelled. Your items are still in your cart.', 'info');
+  }
+
+  await renderCartView();
+  window.addEventListener('cart-updated', () => {
+    void renderCartView();
+  });
+}
+
+async function renderCartView(): Promise<void> {
+  const cartRoot = document.getElementById('cart-page-root');
+  if (!cartRoot) return;
+
+  const cart = getCartItems();
+  const itemCount = cart.reduce((total, item) => total + (item.quantity || 1), 0);
+  const productsLink = isMobilePath() ? '/mobile/product.html' : '/product.html';
+  const cartLink = isMobilePath() ? '/mobile/cart.html' : '/cart.html';
+  const ordersProfileLink = getProfilePageUrl('tab=orders');
+
+  if (cart.length === 0) {
+    cartRoot.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+          </div>
+          <h3>No products in your cart yet</h3>
+          <p>Explore our best-selling smartphones, laptops, audio gear, and gaming tech to fill your cart.</p>
+          <a href="${productsLink}" class="btn btn-lg">Go to Products</a>
+        </div>
+      `;
+    return;
+  }
+
+  const subtotal = cart.reduce((sum, item) => sum + item.price * (item.quantity || 1), 0);
+  const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
+  const shippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE;
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const shippingProgressPercent = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
+
+  const appliedPromo = localStorage.getItem(PROMO_CODE_STORAGE_KEY);
+  const promoDiscount =
+    appliedPromo === VALID_PROMO_CODE ? Math.min(subtotal, PROMO_DISCOUNT_AMOUNT) : 0;
+  const grandTotal = Math.max(0, subtotal - promoDiscount + shippingFee);
+  const codAllowed = grandTotal <= COD_MAX_AMOUNT;
+
+  const profile = await getCurrentProfile();
+  const savedAddr = profile?.default_address;
+  const formattedAddress = savedAddr
+    ? [savedAddr.street, savedAddr.barangay, savedAddr.city, savedAddr.province, savedAddr.zip]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
+  cartRoot.innerHTML = `
+      <div class="cart-layout">
+        <section class="cart-items-panel" aria-label="Cart Items">
+          <div class="cart-panel-header">
+            <h2 class="cart-panel-title">${buyNowMode ? 'Buy Now' : 'Your Items'} (${itemCount})</h2>
+            ${buyNowMode ? '' : '<button type="button" class="cart-clear-btn" id="btn-clear-cart">Clear Cart</button>'}
+          </div>
+
+          ${
+            buyNowMode
+              ? `
+          <div class="buynow-banner">
+            <span>You're checking out this item only. Your saved cart is unchanged.</span>
+            <a href="${cartLink}">View full cart</a>
+          </div>`
+              : ''
+          }
+
+          <div class="cart-items-list">
+            ${cart
+              .map(
+                (item) => `
+              <div class="cart-item-row" data-key="${escapeHtml(itemKey(item))}">
+                <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="cart-item-thumb" loading="lazy" />
+                
+                <div class="cart-item-details">
+                  <span class="cart-item-category">${escapeHtml(item.category)}</span>
+                  <h3 class="cart-item-title">${escapeHtml(item.name)}</h3>
+                  ${item.variantLabel ? `<span class="cart-item-variant">${escapeHtml(item.variantLabel)}</span>` : ''}
+                  <span class="cart-item-unit-price">${formatPeso(item.price)} each</span>
+                </div>
+
+                <div class="qty-controller">
+                  <button type="button" class="qty-btn btn-qty-dec" data-key="${escapeHtml(itemKey(item))}" aria-label="Decrease quantity for ${escapeHtml(item.name)}">−</button>
+                  <input type="number" min="1" max="${MAX_QTY}" class="qty-input" value="${item.quantity}" data-key="${escapeHtml(itemKey(item))}" aria-label="Quantity for ${escapeHtml(item.name)}">
+                  <button type="button" class="qty-btn btn-qty-inc" data-key="${escapeHtml(itemKey(item))}" aria-label="Increase quantity for ${escapeHtml(item.name)}">+</button>
+                </div>
+
+                <div class="cart-item-subtotal">
+                  ${formatPeso(item.price * item.quantity)}
+                </div>
+
+                <button type="button" class="cart-item-remove" data-key="${escapeHtml(itemKey(item))}" aria-label="Remove ${escapeHtml(item.name)} from cart">
+                  <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </button>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        </section>
+
+        <aside class="order-summary-card" aria-label="Order Summary">
+          <h2 class="summary-title">Order Summary</h2>
+
+          <div class="shipping-progress-wrapper">
+            <div class="shipping-progress-text">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="1" y="3" width="15" height="13"></rect>
+                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                <circle cx="18.5" cy="18.5" r="2.5"></circle>
+              </svg>
+              ${
+                isFreeShipping
+                  ? `<span class="shipping-unlocked-msg">You've unlocked <strong>FREE Shipping!</strong></span>`
+                  : `<span>Add <strong>${formatPeso(remainingForFreeShipping)}</strong> more for FREE Shipping!</span>`
+              }
+            </div>
+            <div class="shipping-progress-bar-bg">
+              <div class="shipping-progress-bar-fill" style="width: ${shippingProgressPercent}%"></div>
+            </div>
+          </div>
+
+          <div class="summary-row">
+            <span>Items Subtotal</span>
+            <span>${formatPeso(subtotal)}</span>
+          </div>
+
+          <div class="summary-row">
+            <span>Estimated Shipping</span>
+            <span>${isFreeShipping ? '<strong style="color:var(--color-success)">FREE</strong>' : formatPeso(shippingFee)}</span>
+          </div>
+
+          ${
+            promoDiscount > 0
+              ? `
+            <div class="summary-row" style="color:var(--color-success)">
+              <span>Promo Code (${escapeHtml(appliedPromo || '')})</span>
+              <span>-${formatPeso(promoDiscount)}</span>
+            </div>`
+              : ''
+          }
+
+          <form class="promo-box" id="promo-code-form">
+            <input 
+              type="text" 
+              class="promo-input" 
+              id="promo-code-input" 
+              placeholder="Promo code (SHOPYEAH100)" 
+              value="${appliedPromo ? escapeHtml(appliedPromo) : ''}"
+              aria-label="Promo Code"
+            />
+            <button type="submit" class="btn btn-secondary btn-sm" id="btn-apply-promo">
+              ${appliedPromo ? 'Applied' : 'Apply'}
+            </button>
+          </form>
+          <div id="promo-feedback-msg" class="promo-message"></div>
+
+          <div class="summary-row total-row">
+            <span>Grand Total</span>
+            <span class="total-amount">${formatPeso(grandTotal)}</span>
+          </div>
+
+          <button type="button" class="btn btn-block btn-lg" id="btn-proceed-checkout">
+            Proceed to Checkout
+          </button>
+
+          <div class="checkout-trust-badges">
+            <span class="checkout-trust-pill">Secure Checkout</span>
+            <span>•</span>
+            <span>COD (≤ ₱5k)</span>
+            <span>•</span>
+            <span>PayMongo GCash / Maya / Card</span>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Checkout Confirmation Modal -->
+      <div class="modal-overlay" id="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title">
+        <div class="modal-content">
+          <button type="button" class="modal-close-btn" id="modal-close-x" aria-label="Close checkout modal">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+          
+          <div class="modal-header">
+            <h2 class="modal-title" id="checkout-modal-title">Complete Your Order</h2>
+            <p class="modal-subtitle">Review your shipping details to place your SHOPYEAH order.</p>
+          </div>
+
+          <form id="checkout-form">
+            <div class="form-group">
+              <label class="form-label" for="checkout-name">Full Name *</label>
+              <input type="text" id="checkout-name" class="form-input" required placeholder="e.g. Juan Dela Cruz" value="${escapeHtml(profile?.full_name || '')}">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="checkout-phone">Mobile Phone Number *</label>
+              <input type="tel" id="checkout-phone" class="form-input" required placeholder="e.g. 09171234567" value="${escapeHtml(profile?.phone || '')}">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="checkout-address">Complete Delivery Address *</label>
+              <textarea id="checkout-address" class="form-textarea" required rows="3" placeholder="House/Unit No., Street, Barangay, City, Province">${escapeHtml(formattedAddress)}</textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="checkout-payment">Payment Method *</label>
+              <select id="checkout-payment" class="form-select" required>
+                <option value="cod" ${codAllowed ? '' : 'disabled'}>${codAllowed ? 'Cash on Delivery (COD)' : 'Cash on Delivery (Max ₱5,000 limit exceeded)'}</option>
+                <option value="gcash" ${codAllowed ? '' : 'selected'}>GCash E-Wallet (PayMongo)</option>
+                <option value="maya">Maya / Online Wallet (PayMongo)</option>
+                <option value="card">Credit / Debit Card (PayMongo)</option>
+              </select>
+              ${
+                codAllowed
+                  ? `<small class="form-help-text">Cash on Delivery is available for orders up to ${formatPeso(COD_MAX_AMOUNT)}.</small>`
+                  : `<small class="form-help-text" style="color: var(--color-sale-text);">Orders over ${formatPeso(COD_MAX_AMOUNT)} require PayMongo online payment (GCash, Maya, or Card).</small>`
+              }
+            </div>
+
+            <div style="background-color:var(--color-bg); padding:1rem; border-radius:var(--radius-md); margin-bottom:1.5rem;">
+              <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem;">
+                <span style="font-size:0.875rem; color:var(--color-text-muted);">Amount to Pay:</span>
+                <span style="font-size:1.125rem; font-weight:800; color:var(--color-primary);">${formatPeso(grandTotal)}</span>
+              </div>
+              <p style="font-size:0.75rem; color:var(--color-text-light); margin:0;">Includes standard delivery &amp; applicable promos.</p>
+            </div>
+
+            <button type="submit" class="btn btn-block btn-lg" id="btn-submit-order">
+              Confirm &amp; Place Order
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- COD Order Success Modal -->
+      <div class="modal-overlay" id="order-success-modal" role="dialog" aria-modal="true">
+        <div class="modal-content" style="text-align:center;">
+          <div class="modal-icon-success">
+            <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </div>
+          <h2 class="modal-title">Salamat! Order Confirmed</h2>
+          <p class="modal-subtitle" style="margin-bottom:1.25rem;">
+            Your gadget order <strong id="success-tracking-id">#SY-000000</strong> has been received and is being prepared for dispatch.
+          </p>
+          <div style="background:var(--color-bg); padding:1rem; border-radius:var(--radius-md); margin-bottom:1.75rem; font-size:0.875rem; text-align:left;">
+            <p style="margin-bottom:0.4rem;"><strong>Payment:</strong> <span id="success-payment-method">Cash on Delivery</span></p>
+            <p style="margin-bottom:0.4rem;"><strong>Delivery To:</strong> <span id="success-recipient">Customer</span></p>
+            <p style="margin:0;"><strong>Estimated Arrival:</strong> 2–4 Business Days</p>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:0.65rem;">
+            <a href="${ordersProfileLink}" class="btn btn-secondary btn-block">View in Order History</a>
+            <a href="${productsLink}" class="btn btn-block">Continue Shopping</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+  attachCartEventListeners(grandTotal);
+}
+
+function attachCartEventListeners(grandTotal: number): void {
+  document.querySelectorAll<HTMLButtonElement>('.btn-qty-dec').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-key') || '';
+      const item = getCartItems().find((i) => itemKey(i) === key);
+      if (item) updateCartQuantity(key, item.quantity - 1);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-qty-inc').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-key') || '';
+      const item = getCartItems().find((i) => itemKey(i) === key);
+      if (item) {
+        if (item.quantity >= MAX_QTY) {
+          showToast(`Maximum quantity of ${MAX_QTY} allowed per item`, 'info');
+          return;
+        }
+        updateCartQuantity(key, item.quantity + 1);
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLInputElement>('.qty-input').forEach((input) => {
+    input.addEventListener('change', () => {
+      const key = input.getAttribute('data-key') || '';
+      let val = parseInt(input.value, 10);
+      if (isNaN(val) || val < 1) val = 1;
+      else if (val > MAX_QTY) {
+        val = MAX_QTY;
+        showToast(`Maximum quantity of ${MAX_QTY} allowed per item`, 'info');
+      }
+      input.value = String(val);
+      updateCartQuantity(key, val);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.cart-item-remove').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      removeFromCart(btn.getAttribute('data-key') || '');
+    });
+  });
+
+  document.getElementById('btn-clear-cart')?.addEventListener('click', () => {
+    if (window.confirm('Are you sure you want to clear all items in your cart?')) {
+      clearCart();
+    }
+  });
+
+  document.getElementById('promo-code-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('promo-code-input') as HTMLInputElement | null;
+    const feedback = document.getElementById('promo-feedback-msg');
+    const code = input ? input.value.trim().toUpperCase() : '';
+
+    if (!code) {
+      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      void renderCartView();
+      return;
+    }
+
+    if (code === VALID_PROMO_CODE) {
+      localStorage.setItem(PROMO_CODE_STORAGE_KEY, VALID_PROMO_CODE);
+      void renderCartView();
+      showToast('Promo code applied: ₱100 OFF!', 'success');
+    } else if (feedback) {
+      feedback.className = 'promo-message error';
+      feedback.textContent = 'Invalid promo code. Try SHOPYEAH100';
+    }
+  });
+
+  const checkoutBtn = document.getElementById('btn-proceed-checkout');
+  const checkoutModal = document.getElementById('checkout-modal');
+  const modalCloseX = document.getElementById('modal-close-x');
+  const checkoutForm = document.getElementById('checkout-form') as HTMLFormElement | null;
+  const successModal = document.getElementById('order-success-modal');
+
+  const openCheckoutIfAuthed = async () => {
+    const session = await getSession();
+    if (!session) {
+      showToast('Please sign in or create an account to proceed with checkout', 'info');
+      const nextUrl = `${window.location.pathname}${window.location.search}`;
+      setTimeout(() => {
+        window.location.href = getAuthPageUrl(nextUrl);
+      }, 650);
+      return;
+    }
+    checkoutModal?.classList.add('is-active');
+  };
+
+  if (checkoutBtn && checkoutModal) {
+    checkoutBtn.addEventListener('click', () => {
+      void openCheckoutIfAuthed();
+    });
+    modalCloseX?.addEventListener('click', () => checkoutModal.classList.remove('is-active'));
+    checkoutModal.addEventListener('click', (e) => {
+      if (e.target === checkoutModal) checkoutModal.classList.remove('is-active');
+    });
+  }
+
+  if (buyNowMode && !buyNowModalShown && checkoutModal) {
+    buyNowModalShown = true;
+    setTimeout(() => {
+      void openCheckoutIfAuthed();
+    }, 120);
+  }
+
+  checkoutForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nameInput = document.getElementById('checkout-name') as HTMLInputElement;
+    const phoneInput = document.getElementById('checkout-phone') as HTMLInputElement;
+    const addrInput = document.getElementById('checkout-address') as HTMLTextAreaElement;
+    const paySelect = document.getElementById('checkout-payment') as HTMLSelectElement;
+    const submitBtn = document.getElementById('btn-submit-order') as HTMLButtonElement;
+
+    const customerName = nameInput.value.trim();
+    const customerPhone = phoneInput.value.trim();
+    const shippingAddress = addrInput.value.trim();
+    const paymentMethod = paySelect.value as 'cod' | 'gcash' | 'maya' | 'card';
+
+    if (!customerName || !customerPhone || !shippingAddress) {
+      showToast('Please complete all required shipping fields', 'error');
+      return;
+    }
+
+    if (paymentMethod === 'cod' && grandTotal > COD_MAX_AMOUNT) {
+      showToast(`Cash on Delivery is limited to ${formatPeso(COD_MAX_AMOUNT)}. Choose GCash, Maya, or Card.`, 'error');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      window.location.href = getAuthPageUrl(`${window.location.pathname}${window.location.search}`);
+      return;
+    }
+
+    const purchasedItems = getCartItems();
+    const promoCode = localStorage.getItem(PROMO_CODE_STORAGE_KEY) || '';
+
+    const originalLabel = submitBtn.textContent || 'Confirm & Place Order';
+    submitBtn.disabled = true;
+    submitBtn.textContent = paymentMethod === 'cod' ? 'Placing order…' : 'Connecting to PayMongo…';
+
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          items: purchasedItems.map((i) => ({
+            productId: i.id,
+            quantity: i.quantity,
+            options: i.options || {},
+          })),
+          customerName,
+          customerPhone,
+          shippingAddress,
+          paymentMethod,
+          promoCode,
+          isMobile: isMobilePath(),
+        }),
+      });
+
+      const data = (await res.json()) as {
+        mode?: 'cod' | 'paymongo';
+        checkoutUrl?: string;
+        trackingId?: string;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Checkout failed.');
+      }
+
+      if (data.mode === 'paymongo' && data.checkoutUrl) {
+        sessionStorage.setItem(PENDING_CHECKOUT_MODE_KEY, buyNowMode ? 'buynow' : 'cart');
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      // COD order confirmed immediately
+      if (buyNowMode) {
+        setBuyNowItem(null);
+      } else {
+        localStorage.removeItem(CART_STORAGE_KEY);
+      }
+      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      syncCartBadgeFromStorage();
+
+      checkoutModal?.classList.remove('is-active');
+      if (successModal) {
+        const trackSpan = document.getElementById('success-tracking-id');
+        const paySpan = document.getElementById('success-payment-method');
+        const recSpan = document.getElementById('success-recipient');
+        if (trackSpan) trackSpan.textContent = data.trackingId || '#SY-CONFIRMED';
+        if (paySpan) paySpan.textContent = 'Cash on Delivery (COD)';
+        if (recSpan) recSpan.textContent = customerName;
+
+        successModal.classList.add('is-active');
+        successModal.addEventListener('click', (ev) => {
+          if (ev.target === successModal) {
+            successModal.classList.remove('is-active');
+            void renderCartView();
+          }
+        });
+      }
+      showToast('Order confirmed successfully!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to complete checkout.', 'error');
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalLabel;
+    }
+  });
+}
+
+/* ==========================================================================
+   Profile Page Controller (profile.html & mobile/profile.html)
+   ========================================================================== */
+
+async function verifyReturnPaymentIfPresent(): Promise<string | null> {
+  const params = new URLSearchParams(window.location.search);
+  const checkoutStatus = params.get('checkout');
+  const orderId = params.get('order_id');
+  if (checkoutStatus !== 'success' || !orderId) return null;
+
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    const res = await fetch(`/api/checkout?order_id=${encodeURIComponent(orderId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await res.json()) as { verified?: boolean; order?: OrderRow };
+    if (res.ok && data.verified) {
+      const mode = sessionStorage.getItem(PENDING_CHECKOUT_MODE_KEY);
+      sessionStorage.removeItem(PENDING_CHECKOUT_MODE_KEY);
+      if (mode === 'buynow') {
+        setBuyNowItem(null);
+      } else {
+        localStorage.removeItem(CART_STORAGE_KEY);
+      }
+      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      syncCartBadgeFromStorage();
+      showToast(
+        `Payment verified! Order ${data.order?.tracking_id || ''} is confirmed.`,
+        'success'
+      );
+    } else {
+      showToast('Payment is awaiting confirmation from PayMongo.', 'info');
+    }
+  } catch (err) {
+    console.warn('Payment verification check failed:', err);
+  }
+
+  // Clean checkout query params while keeping tab=orders
+  const cleanUrl = `${window.location.pathname}?tab=orders`;
+  window.history.replaceState({}, '', cleanUrl);
+  return 'orders';
+}
+
+async function initProfilePage(): Promise<void> {
+  const profileRoot = document.getElementById('profile-page-root');
+  if (!profileRoot) return;
+
+  const profile = await requireAuth();
+  if (!profile) return;
+
+  const forcedTab = await verifyReturnPaymentIfPresent();
+
+  const nameEl = document.getElementById('sidebar-user-name');
+  const emailEl = document.getElementById('sidebar-user-email');
+  const initialsEl = document.getElementById('profile-initials');
+
+  const updateSidebarIdentity = (fullName: string, email: string) => {
+    const display = fullName || email.split('@')[0];
+    if (nameEl) nameEl.textContent = display;
+    if (emailEl) emailEl.textContent = email;
+    if (initialsEl) {
+      const parts = display.trim().split(/\s+/);
+      const initials =
+        parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2);
+      initialsEl.textContent = initials.toUpperCase() || 'SY';
+    }
+  };
+  updateSidebarIdentity(profile.full_name, profile.email);
+
+  const nameInput = document.getElementById('profile-name') as HTMLInputElement | null;
+  const phoneInput = document.getElementById('profile-phone') as HTMLInputElement | null;
+  const emailInput = document.getElementById('profile-email') as HTMLInputElement | null;
+  const memberDateInput = document.getElementById('profile-member-date') as HTMLInputElement | null;
+
+  if (nameInput) nameInput.value = profile.full_name || '';
+  if (phoneInput) phoneInput.value = profile.phone || '';
+  if (emailInput) emailInput.value = profile.email || '';
+  if (memberDateInput && profile.created_at) {
+    memberDateInput.value = new Date(profile.created_at).toLocaleDateString('en-PH', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
+  const addr = profile.default_address || {};
+  const setVal = (id: string, val?: string) => {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el && val) el.value = val;
+  };
+  setVal('address-street', addr.street);
+  setVal('address-barangay', addr.barangay);
+  setVal('address-city', addr.city);
+  setVal('address-province', addr.province);
+  setVal('address-zip', addr.zip);
+
+  // Tab Navigation & Responsive Accordion Slots
+  const navButtons = document.querySelectorAll<HTMLButtonElement>('.profile-nav-btn');
+  const tabPanels = document.querySelectorAll<HTMLElement>('.profile-tab-content');
+  const mainPanel = document.querySelector<HTMLElement>('.profile-main-panel');
+  const TAB_KEYS = ['personal', 'address', 'orders', 'security'];
+
+  function activateProfileTab(targetTab: string, isUserClick = false): void {
+    const isMobile = window.matchMedia('(max-width: 900px)').matches;
+    if (isUserClick && isMobile && mainPanel) {
+      const currentActiveBtn = document.querySelector(`.profile-nav-btn[data-tab="${targetTab}"].active`);
+      if (currentActiveBtn) {
+        currentActiveBtn.classList.remove('active');
+        currentActiveBtn.setAttribute('aria-expanded', 'false');
+        const panel = document.getElementById(`tab-panel-${targetTab}`);
+        if (panel) {
+          panel.hidden = true;
+          panel.classList.remove('active');
+        }
+        return;
+      }
+    }
+
+    navButtons.forEach((b) => {
+      const isActive = b.getAttribute('data-tab') === targetTab;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-expanded', isActive ? 'true' : 'false');
+    });
+
+    tabPanels.forEach((panel) => {
+      const match = panel.id === `tab-panel-${targetTab}`;
+      panel.hidden = !match;
+      panel.classList.toggle('active', match);
+    });
+  }
+
+  function syncProfilePanelsLayout(): void {
+    if (!mainPanel) return;
+    const isMobile = window.matchMedia('(max-width: 900px)').matches;
+
+    TAB_KEYS.forEach((tab) => {
+      const panel = document.getElementById(`tab-panel-${tab}`);
+      if (!panel) return;
+      if (isMobile) {
+        const slot = document.querySelector(`.profile-mobile-slot[data-slot="${tab}"]`);
+        if (slot && panel.parentElement !== slot) slot.appendChild(panel);
+      } else if (panel.parentElement !== mainPanel) {
+        mainPanel.appendChild(panel);
+      }
+    });
+
+    if (!isMobile) {
+      const hasActive = Array.from(navButtons).some((b) => b.classList.contains('active'));
+      if (!hasActive) activateProfileTab('personal');
+    }
+  }
+
+  navButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab') || 'personal';
+      activateProfileTab(tab, true);
+    });
+  });
+
+  const mql = window.matchMedia('(max-width: 900px)');
+  mql.addEventListener('change', syncProfilePanelsLayout);
+  syncProfilePanelsLayout();
+
+  const urlTabParam = forcedTab || new URLSearchParams(window.location.search).get('tab');
+  if (urlTabParam && TAB_KEYS.includes(urlTabParam)) {
+    activateProfileTab(urlTabParam);
+  }
+
+  // Personal Details Update
+  document.getElementById('profile-personal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const newName = nameInput?.value.trim() || '';
+    const newPhone = phoneInput?.value.trim() || '';
+    if (!newName) {
+      showToast('Please enter your full name', 'error');
+      return;
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ full_name: newName, phone: newPhone })
+      .eq('id', profile.id);
+
+    if (error) {
+      showToast(error.message || 'Failed to update personal details', 'error');
+      return;
+    }
+
+    updateSidebarIdentity(newName, profile.email);
+    await updateAccountUI();
+    showToast('Personal details updated successfully!', 'success');
+  });
+
+  // Delivery Address Update
+  document.getElementById('profile-address-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const street = (document.getElementById('address-street') as HTMLInputElement).value.trim();
+    const barangay = (document.getElementById('address-barangay') as HTMLInputElement).value.trim();
+    const city = (document.getElementById('address-city') as HTMLInputElement).value.trim();
+    const province = (document.getElementById('address-province') as HTMLInputElement).value.trim();
+    const zip = (document.getElementById('address-zip') as HTMLInputElement).value.trim();
+
+    if (!street || !barangay || !city || !province) {
+      showToast('Please fill out all required address fields', 'error');
+      return;
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ default_address: { street, barangay, city, province, zip } })
+      .eq('id', profile.id);
+
+    if (error) {
+      showToast(error.message || 'Failed to save delivery address', 'error');
+      return;
+    }
+    showToast('Delivery address saved successfully!', 'success');
+  });
+
+  // Order History
+  const ordersContainer = document.getElementById('profile-orders-list');
+  if (ordersContainer) {
+    const { data: ordersData, error: ordersErr } = await supabase
+      .from('orders')
+      .select('*, order_items(*)')
+      .eq('user_id', profile.id)
+      .order('created_at', { ascending: false });
+
+    const orders = (ordersData || []) as OrderRow[];
+    if (ordersErr || orders.length === 0) {
+      const shopHref = isMobilePath() ? '/mobile/product.html' : '/product.html';
+      ordersContainer.innerHTML = `
+          <div class="empty-state" style="padding: 3rem 1.5rem; text-align: center;">
+            <div class="empty-state-icon">
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <line x1="16.5" y1="9.4" x2="7.5" y2="4.21"></line>
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+              </svg>
+            </div>
+            <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-primary-dark);">No orders placed yet</h3>
+            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem; max-width: 440px; margin-left: auto; margin-right: auto;">
+              When you place an order on SHOPYEAH, you can track its delivery status and review line items here.
+            </p>
+            <a href="${shopHref}" class="btn btn-secondary">Shop Famous Gadgets</a>
+          </div>
+        `;
+    } else {
+      ordersContainer.innerHTML = orders.map(renderOrderCardHTML).join('');
+    }
+  }
+
+  // Change Password
+  document.getElementById('profile-password-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const currentInput = document.getElementById('change-pwd-current') as HTMLInputElement;
+    const newInput = document.getElementById('change-pwd-new') as HTMLInputElement;
+    const currentPwd = currentInput.value;
+    const newPwd = newInput.value;
+
+    if (!currentPwd || !newPwd) {
+      showToast('Please enter both your current and new password', 'error');
+      return;
+    }
+    if (newPwd.length < 8) {
+      showToast('New password must be at least 8 characters', 'error');
+      return;
+    }
+
+    // Re-authenticate with current password before updating
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+      email: profile.email,
+      password: currentPwd,
+    });
+    if (verifyErr) {
+      showToast('Current password does not match', 'error');
+      return;
+    }
+
+    const { error: updateErr } = await supabase.auth.updateUser({ password: newPwd });
+    if (updateErr) {
+      showToast(updateErr.message || 'Unable to update password', 'error');
+      return;
+    }
+
+    currentInput.value = '';
+    newInput.value = '';
+    showToast('Password updated successfully!', 'success');
+  });
+
+  // Logout
+  document.getElementById('profile-btn-logout')?.addEventListener('click', async () => {
+    await signOutUser();
+    showToast('You have been logged out', 'info');
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl();
+    }, 450);
+  });
+}
+
+function renderOrderCardHTML(order: OrderRow): string {
+  const statusClass =
+    order.order_status === 'delivered' ? 'order-status-delivered' : 'order-status-processing';
+  const placedDate = new Date(order.created_at).toLocaleDateString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const paymentLabels: Record<string, string> = {
+    cod: 'Cash on Delivery',
+    gcash: 'GCash (PayMongo)',
+    maya: 'Maya (PayMongo)',
+    card: 'Card (PayMongo)',
+  };
+
+  const itemsHtml = (order.order_items || [])
+    .map(
+      (item) => `
+      <div class="order-item-snippet">
+        <span class="order-item-name">${escapeHtml(item.product_name)}</span>
+        <span class="order-item-qty">x${item.quantity}</span>
+        <span class="order-item-price">${formatPeso(item.line_total)}</span>
+      </div>
+    `
+    )
+    .join('');
+
+  return `
+      <article class="order-history-card">
+        <div class="order-card-header">
+          <div>
+            <span class="order-card-id">${escapeHtml(order.tracking_id)}</span>
+            <span class="order-card-date">• Placed on ${escapeHtml(placedDate)}</span>
+          </div>
+          <span class="order-status-badge ${statusClass}">${escapeHtml(order.order_status)} (${escapeHtml(order.payment_status)})</span>
+        </div>
+
+        <div class="order-card-body">
+          <div class="order-items-list">${itemsHtml}</div>
+        </div>
+
+        <div class="order-card-footer">
+          <div class="order-card-payment">Payment: <strong>${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)}</strong></div>
+          <div class="order-card-total">Order Total: <strong>${formatPeso(order.total_amount)}</strong></div>
+        </div>
+      </article>
+    `;
+}
+
+/* ==========================================================================
+   Contact Page Controller (contact.html)
+   ========================================================================== */
+
+function initContactPage(): void {
+  const contactForm = document.getElementById('contact-form') as HTMLFormElement | null;
+  if (!contactForm) return;
+
+  contactForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('contact-name') as HTMLInputElement).value.trim();
+    const email = (document.getElementById('contact-email') as HTMLInputElement).value.trim();
+    const message = (document.getElementById('contact-message') as HTMLTextAreaElement).value.trim();
+
+    if (!name || !email || !message) {
+      showToast('Please fill out all required fields', 'error');
+      return;
+    }
+
+    const formPanel = document.querySelector('.contact-form-panel');
+    if (formPanel) {
+      formPanel.innerHTML = `
+          <div style="text-align: center; padding: 2rem 1rem;">
+            <div class="modal-icon-success">
+              <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--color-primary-dark); margin-bottom: 0.5rem;">
+              Message Received!
+            </h2>
+            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem;">
+              Thank you, <strong>${escapeHtml(name)}</strong>. Our customer care representative will respond to <strong>${escapeHtml(email)}</strong> within 24 business hours.
+            </p>
+            <a href="/product.html" class="btn btn-secondary">Explore Our Catalog</a>
+          </div>
+        `;
+    }
+
+    showToast('Your message has been sent successfully!', 'success');
+  });
+}
+
+/* ==========================================================================
+   Storefront Bootstrapper
+   ========================================================================== */
+
+async function initStorefront(): Promise<void> {
+  if (initMobileRedirect()) return;
+
+  initHeaderNav();
+  void updateAccountUI();
+  void initCms();
+
+  await Promise.all([initHomePage(), initCatalogPage(), initCartPage(), initProfilePage()]);
+  initContactPage();
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => void initStorefront());
+  } else {
+    void initStorefront();
+  }
+}

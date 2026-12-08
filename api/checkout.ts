@@ -1,0 +1,500 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createClient } from '@supabase/supabase-js';
+
+const FREE_SHIPPING_THRESHOLD = 1500;
+const STANDARD_SHIPPING_FEE = 120;
+const VALID_PROMO_CODE = 'SHOPYEAH100';
+const PROMO_DISCOUNT_AMOUNT = 100;
+const COD_MAX_AMOUNT = 5000;
+
+interface CheckoutRequestItem {
+  productId: number;
+  quantity: number;
+  options?: Record<string, string>;
+}
+
+interface OptionValue {
+  label: string;
+  delta?: number;
+  default?: boolean;
+}
+
+interface OptionGroup {
+  name: string;
+  kind: 'color' | 'chip';
+  values: OptionValue[];
+}
+
+interface ProductRow {
+  id: number;
+  name: string;
+  price: number;
+  image_url: string;
+  stock: number;
+  metadata: {
+    options_config?: {
+      title?: string;
+      groups?: OptionGroup[];
+    };
+  } | null;
+}
+
+function getSupabaseAdmin() {
+  const url = process.env.SUPABASE_URL || '';
+  const secretKey = process.env.SUPABASE_SECRET_KEY || '';
+  if (!url || !secretKey) {
+    throw new Error('Server Supabase configuration is missing.');
+  }
+  return createClient(url, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+function getOrigin(req: VercelRequest): string {
+  const originHeader = req.headers.origin;
+  if (typeof originHeader === 'string' && /^https?:\/\/[^/\s]+$/i.test(originHeader)) {
+    return originHeader;
+  }
+  const proto =
+    (typeof req.headers['x-forwarded-proto'] === 'string' && req.headers['x-forwarded-proto']) ||
+    'https';
+  const host =
+    (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host']) ||
+    (typeof req.headers.host === 'string' && req.headers.host) ||
+    'localhost:3000';
+  return `${proto}://${host}`;
+}
+
+function resolveCanonicalItem(product: ProductRow, requestedOptions: Record<string, string> = {}) {
+  const config = product.metadata?.options_config;
+  const groups = config?.groups || [];
+  const labels: string[] = [];
+  let delta = 0;
+
+  for (const group of groups) {
+    const pickedLabel = requestedOptions[group.name];
+    const match =
+      group.values.find((v) => v.label === pickedLabel) ||
+      group.values.find((v) => v.default) ||
+      group.values[0];
+    if (match) {
+      labels.push(match.label);
+      delta += Number(match.delta || 0);
+    }
+  }
+
+  const unitPrice = Math.max(0, Number(product.price) + delta);
+  const title = config?.title || product.name;
+  return {
+    productId: product.id,
+    title,
+    variantLabel: labels.join(', '),
+    unitPrice,
+    imageUrl: product.image_url || '',
+  };
+}
+
+function buildPaymongoLineItems(
+  resolvedItems: Array<{ title: string; variantLabel: string; unitPrice: number; quantity: number }>,
+  discountAmount: number,
+  shippingFee: number
+) {
+  const lineItems: Array<{ currency: 'PHP'; amount: number; name: string; quantity: number }> = [];
+  let remainingDiscount = Math.round(discountAmount);
+
+  for (const item of resolvedItems) {
+    const itemName = item.variantLabel ? `${item.title} (${item.variantLabel})` : item.title;
+    const baseUnitPesos = Math.round(item.unitPrice);
+
+    if (remainingDiscount > 0 && baseUnitPesos > 0) {
+      if (item.quantity === 1) {
+        const applied = Math.min(baseUnitPesos - 1, remainingDiscount);
+        const netUnit = baseUnitPesos - applied;
+        remainingDiscount -= applied;
+        lineItems.push({
+          currency: 'PHP',
+          amount: netUnit * 100,
+          name: itemName,
+          quantity: 1,
+        });
+      } else {
+        const applied = Math.min(baseUnitPesos - 1, remainingDiscount);
+        remainingDiscount -= applied;
+        lineItems.push({
+          currency: 'PHP',
+          amount: baseUnitPesos * 100,
+          name: itemName,
+          quantity: item.quantity - 1,
+        });
+        lineItems.push({
+          currency: 'PHP',
+          amount: (baseUnitPesos - applied) * 100,
+          name: `${itemName} (Promo Applied)`,
+          quantity: 1,
+        });
+      }
+    } else {
+      lineItems.push({
+        currency: 'PHP',
+        amount: baseUnitPesos * 100,
+        name: itemName,
+        quantity: item.quantity,
+      });
+    }
+  }
+
+  if (shippingFee > 0) {
+    lineItems.push({
+      currency: 'PHP',
+      amount: Math.round(shippingFee) * 100,
+      name: 'Nationwide Shipping Fee',
+      quantity: 1,
+    });
+  }
+
+  return lineItems;
+}
+
+async function decrementOrderStock(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  items: Array<{ product_id: number | null; quantity: number }>
+) {
+  for (const item of items) {
+    if (!item.product_id) continue;
+    const { data: prod } = await supabaseAdmin
+      .from('products')
+      .select('stock')
+      .eq('id', item.product_id)
+      .single();
+    if (prod && typeof prod.stock === 'number') {
+      const nextStock = Math.max(0, prod.stock - item.quantity);
+      await supabaseAdmin.from('products').update({ stock: nextStock }).eq('id', item.product_id);
+    }
+  }
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !authData.user) {
+      return res.status(401).json({ error: 'Invalid or expired session.' });
+    }
+    const user = authData.user;
+
+    if (req.method === 'GET') {
+      const orderId = typeof req.query.order_id === 'string' ? req.query.order_id.trim() : '';
+      if (!orderId) {
+        return res.status(400).json({ error: 'Missing order_id.' });
+      }
+
+      const { data: order, error: orderErr } = await supabaseAdmin
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('id', orderId)
+        .eq('user_id', user.id)
+        .single();
+
+      if (orderErr || !order) {
+        return res.status(404).json({ error: 'Order not found.' });
+      }
+
+      if (order.payment_status === 'paid') {
+        return res.status(200).json({ verified: true, order });
+      }
+
+      if (!order.paymongo_checkout_id) {
+        return res.status(200).json({ verified: false, order });
+      }
+
+      const paymongoSecret = process.env.PAYMONGO_SECRET_KEY || '';
+      if (!paymongoSecret) {
+        return res.status(500).json({ error: 'PayMongo secret key not configured.' });
+      }
+
+      const basicAuth = Buffer.from(`${paymongoSecret}:`).toString('base64');
+      const pmRes = await fetch(
+        `https://api.paymongo.com/v1/checkout_sessions/${encodeURIComponent(order.paymongo_checkout_id)}`,
+        {
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+            Accept: 'application/json',
+          },
+        }
+      );
+
+      if (!pmRes.ok) {
+        return res.status(200).json({ verified: false, order });
+      }
+
+      const pmJson = (await pmRes.json()) as {
+        data?: {
+          attributes?: {
+            payment_intent?: { attributes?: { status?: string } };
+            payments?: Array<{ attributes?: { status?: string } }>;
+          };
+        };
+      };
+
+      const attrs = pmJson.data?.attributes;
+      const intentStatus = attrs?.payment_intent?.attributes?.status;
+      const hasPaidPayment = Boolean(
+        attrs?.payments?.some((p) => p.attributes?.status === 'paid')
+      );
+
+      if (intentStatus === 'succeeded' || hasPaidPayment) {
+        const { data: updatedOrder } = await supabaseAdmin
+          .from('orders')
+          .update({ payment_status: 'paid' })
+          .eq('id', order.id)
+          .eq('payment_status', 'pending')
+          .select('*, order_items(*)')
+          .single();
+
+        if (updatedOrder) {
+          await decrementOrderStock(
+            supabaseAdmin,
+            (updatedOrder.order_items || []) as Array<{ product_id: number | null; quantity: number }>
+          );
+          return res.status(200).json({ verified: true, order: updatedOrder });
+        }
+      }
+
+      return res.status(200).json({ verified: false, order });
+    }
+
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      return res.status(405).json({ error: 'Method not allowed.' });
+    }
+
+    const body = (req.body || {}) as {
+      items?: CheckoutRequestItem[];
+      customerName?: string;
+      customerPhone?: string;
+      shippingAddress?: string;
+      paymentMethod?: 'cod' | 'gcash' | 'maya' | 'card';
+      promoCode?: string;
+      isMobile?: boolean;
+    };
+
+    const items = Array.isArray(body.items) ? body.items : [];
+    const customerName = (body.customerName || '').trim();
+    const customerPhone = (body.customerPhone || '').trim();
+    const shippingAddress = (body.shippingAddress || '').trim();
+    const paymentMethod = body.paymentMethod;
+    const promoCode = (body.promoCode || '').trim().toUpperCase();
+    const isMobile = Boolean(body.isMobile);
+
+    if (!items.length || items.length > 50) {
+      return res.status(400).json({ error: 'Cart items are required.' });
+    }
+    if (!customerName || !customerPhone || !shippingAddress) {
+      return res.status(400).json({ error: 'Name, phone, and shipping address are required.' });
+    }
+    if (!paymentMethod || !['cod', 'gcash', 'maya', 'card'].includes(paymentMethod)) {
+      return res.status(400).json({ error: 'Invalid payment method.' });
+    }
+
+    const productIds = [...new Set(items.map((i) => Number(i.productId)).filter((id) => Number.isInteger(id) && id > 0))];
+    if (!productIds.length) {
+      return res.status(400).json({ error: 'Invalid product IDs.' });
+    }
+
+    const { data: productsData, error: productsError } = await supabaseAdmin
+      .from('products')
+      .select('id, name, price, image_url, stock, metadata')
+      .in('id', productIds);
+
+    if (productsError || !productsData?.length) {
+      return res.status(400).json({ error: 'Unable to load products for checkout.' });
+    }
+
+    const productMap = new Map<number, ProductRow>();
+    for (const p of productsData as ProductRow[]) {
+      productMap.set(p.id, p);
+    }
+
+    const resolvedItems: Array<{
+      productId: number;
+      title: string;
+      variantLabel: string;
+      unitPrice: number;
+      quantity: number;
+      lineTotal: number;
+      imageUrl: string;
+    }> = [];
+
+    for (const reqItem of items) {
+      const product = productMap.get(Number(reqItem.productId));
+      const qty = Math.floor(Number(reqItem.quantity));
+      if (!product || !Number.isFinite(qty) || qty < 1 || qty > 10) {
+        return res.status(400).json({ error: 'Invalid item or quantity in checkout.' });
+      }
+      if (product.stock < qty) {
+        return res.status(400).json({ error: `Insufficient stock for ${product.name}.` });
+      }
+      const canonical = resolveCanonicalItem(product, reqItem.options || {});
+      resolvedItems.push({
+        ...canonical,
+        quantity: qty,
+        lineTotal: canonical.unitPrice * qty,
+      });
+    }
+
+    const subtotal = resolvedItems.reduce((sum, i) => sum + i.lineTotal, 0);
+    const discountAmount = promoCode === VALID_PROMO_CODE ? Math.min(subtotal, PROMO_DISCOUNT_AMOUNT) : 0;
+    const shippingFee = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+    const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
+
+    if (paymentMethod === 'cod' && totalAmount > COD_MAX_AMOUNT) {
+      return res.status(400).json({
+        error: `Cash on Delivery is capped at ₱${COD_MAX_AMOUNT.toLocaleString('en-PH')}. Please select GCash, Maya, or Card.`,
+      });
+    }
+
+    const trackingId = `#SY-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const { data: createdOrder, error: createOrderErr } = await supabaseAdmin
+      .from('orders')
+      .insert({
+        tracking_id: trackingId,
+        user_id: user.id,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        shipping_address: shippingAddress,
+        payment_method: paymentMethod,
+        payment_status: paymentMethod === 'cod' ? 'unpaid' : 'pending',
+        order_status: 'processing',
+        subtotal,
+        shipping_fee: shippingFee,
+        discount_amount: discountAmount,
+        total_amount: totalAmount,
+        promo_code: discountAmount > 0 ? VALID_PROMO_CODE : null,
+      })
+      .select('*')
+      .single();
+
+    if (createOrderErr || !createdOrder) {
+      return res.status(500).json({ error: createOrderErr?.message || 'Failed to create order.' });
+    }
+
+    const orderItemsPayload = resolvedItems.map((item) => ({
+      order_id: createdOrder.id,
+      product_id: item.productId,
+      product_name: item.variantLabel ? `${item.title} (${item.variantLabel})` : item.title,
+      variant_label: item.variantLabel,
+      image_url: item.imageUrl,
+      unit_price: item.unitPrice,
+      quantity: item.quantity,
+      line_total: item.lineTotal,
+    }));
+
+    const { error: itemsInsertErr } = await supabaseAdmin.from('order_items').insert(orderItemsPayload);
+    if (itemsInsertErr) {
+      await supabaseAdmin.from('orders').delete().eq('id', createdOrder.id);
+      return res.status(500).json({ error: 'Failed to save order items.' });
+    }
+
+    if (paymentMethod === 'cod') {
+      await decrementOrderStock(
+        supabaseAdmin,
+        resolvedItems.map((i) => ({ product_id: i.productId, quantity: i.quantity }))
+      );
+      return res.status(200).json({
+        mode: 'cod',
+        orderId: createdOrder.id,
+        trackingId: createdOrder.tracking_id,
+        totalAmount,
+        paymentMethod: 'cod',
+      });
+    }
+
+    const paymongoSecret = process.env.PAYMONGO_SECRET_KEY || '';
+    if (!paymongoSecret) {
+      return res.status(500).json({ error: 'PayMongo secret key not configured on server.' });
+    }
+
+    const origin = getOrigin(req);
+    const mobilePrefix = isMobile ? '/mobile' : '';
+    const successUrl = `${origin}${mobilePrefix}/profile.html?tab=orders&checkout=success&order_id=${createdOrder.id}`;
+    const cancelUrl = `${origin}${mobilePrefix}/cart.html?checkout=cancelled&order_id=${createdOrder.id}`;
+
+    const paymongoMethod = paymentMethod === 'maya' ? 'paymaya' : paymentMethod;
+    const lineItems = buildPaymongoLineItems(resolvedItems, discountAmount, shippingFee);
+
+    const basicAuth = Buffer.from(`${paymongoSecret}:`).toString('base64');
+    const pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        data: {
+          attributes: {
+            billing: {
+              name: customerName,
+              email: user.email || undefined,
+              phone: customerPhone,
+            },
+            send_email_receipt: false,
+            show_description: true,
+            show_line_items: true,
+            description: `SHOPYEAH Order ${trackingId}`,
+            reference_number: trackingId,
+            line_items: lineItems,
+            payment_method_types: [paymongoMethod],
+            success_url: successUrl,
+            cancel_url: cancelUrl,
+            metadata: {
+              order_id: createdOrder.id,
+              tracking_id: trackingId,
+              user_id: user.id,
+            },
+          },
+        },
+      }),
+    });
+
+    const pmData = (await pmRes.json()) as {
+      data?: { id?: string; attributes?: { checkout_url?: string } };
+      errors?: Array<{ detail?: string }>;
+    };
+
+    if (!pmRes.ok || !pmData.data?.attributes?.checkout_url) {
+      await supabaseAdmin.from('orders').update({ payment_status: 'failed' }).eq('id', createdOrder.id);
+      const errDetail = pmData.errors?.[0]?.detail || 'PayMongo checkout session creation failed.';
+      return res.status(502).json({ error: errDetail });
+    }
+
+    const checkoutId = pmData.data.id || null;
+    const checkoutUrl = pmData.data.attributes.checkout_url;
+
+    await supabaseAdmin
+      .from('orders')
+      .update({
+        paymongo_checkout_id: checkoutId,
+        paymongo_checkout_url: checkoutUrl,
+      })
+      .eq('id', createdOrder.id);
+
+    return res.status(200).json({
+      mode: 'paymongo',
+      checkoutUrl,
+      orderId: createdOrder.id,
+      trackingId: createdOrder.tracking_id,
+      totalAmount,
+    });
+  } catch (err) {
+    console.error('Checkout API error:', err);
+    return res.status(500).json({ error: 'Unexpected checkout error.' });
+  }
+}

@@ -11,7 +11,7 @@
 <body id="profile-page-root">
     <!-- Top Announcement Bar -->
     <div class="announcement-bar" role="region" aria-label="Promotional announcement">
-        <span><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
+        <span data-cms-key="promo_text"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
     </div>
 
     <!-- Sticky E-Commerce Header -->
@@ -281,7 +281,7 @@
                     </div>
 
                     <div class="orders-list-container" id="profile-orders-list">
-                        <!-- Populated by app.js with mock + live placed orders -->
+                        <!-- Populated by src/store.ts from Supabase orders -->
                     </div>
                 </section>
 
@@ -334,7 +334,7 @@
                     </svg>
                     <span>SHOP<span style="color:var(--color-tertiary)">YEAH</span></span>
                 </a>
-                <p>
+                <p data-cms-key="footer_text">
                     Your premier online gadget and electronics storefront in the Philippines. Providing authentic smartphones, laptops, audio gear, and gaming tech with dependable nationwide support.
                 </p>
             </div>
@@ -386,7 +386,7 @@
     </footer>
 
     <!-- Shared Application Script -->
-    <script src="app.js"></script>
+    <script type="module" src="/src/store.ts"></script>
 </body>
 </html>
 

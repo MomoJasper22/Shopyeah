@@ -1,0 +1,292 @@
+import { createClient, type Session, type User } from '@supabase/supabase-js';
+
+export type UserRole = 'customer' | 'admin';
+
+export interface AddressData {
+  street?: string;
+  barangay?: string;
+  city?: string;
+  province?: string;
+  zip?: string;
+}
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  avatar_url: string;
+  default_address: AddressData;
+  role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductOptionValue {
+  label: string;
+  hex?: string;
+  delta?: number;
+  default?: boolean;
+}
+
+export interface ProductOptionGroup {
+  name: string;
+  kind: 'color' | 'chip';
+  values: ProductOptionValue[];
+}
+
+export interface ProductOptionsConfig {
+  title?: string;
+  groups: ProductOptionGroup[];
+}
+
+export interface ProductMetadata {
+  originalPrice?: number;
+  badge?: string;
+  rating?: number;
+  reviews?: number;
+  options_config?: ProductOptionsConfig;
+}
+
+export interface ProductRow {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  image_url: string;
+  stock: number;
+  metadata: ProductMetadata | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Normalized product shape matching the preserved Product Card & Check modal UI */
+export interface Product {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  originalPrice: number;
+  category: string;
+  badge: string;
+  rating: number;
+  reviews: number;
+  image: string;
+  stock: number;
+  optionsConfig: ProductOptionsConfig | null;
+}
+
+export interface CartItem {
+  id: number;
+  key: string;
+  name: string;
+  category: string;
+  price: number;
+  originalPrice: number;
+  image: string;
+  quantity: number;
+  variantLabel: string;
+  options: Record<string, string>;
+}
+
+export interface OrderItemRow {
+  id?: string;
+  order_id?: string;
+  product_id: number | null;
+  product_name: string;
+  variant_label: string;
+  image_url: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+}
+
+export interface OrderRow {
+  id: string;
+  tracking_id: string;
+  user_id: string;
+  customer_name: string;
+  customer_phone: string;
+  shipping_address: string;
+  payment_method: 'cod' | 'gcash' | 'maya' | 'card';
+  payment_status: 'pending' | 'paid' | 'failed' | 'unpaid';
+  order_status: 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  subtotal: number;
+  shipping_fee: number;
+  discount_amount: number;
+  total_amount: number;
+  promo_code: string | null;
+  paymongo_checkout_id: string | null;
+  paymongo_checkout_url: string | null;
+  created_at: string;
+  updated_at?: string;
+  order_items?: OrderItemRow[];
+}
+
+export interface LandingContentRow {
+  key: string;
+  section: string;
+  label: string;
+  content_type: 'text' | 'textarea' | 'image' | 'json';
+  value: string;
+  updated_at?: string;
+}
+
+export type LandingContentMap = Record<string, string>;
+
+const SUPABASE_URL = import.meta.env.PUBLIC_SUPABASE_URL;
+const SUPABASE_PUBLISHABLE_KEY = import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+  console.warn('SHOPYEAH: Missing public Supabase configuration environment variables.');
+}
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+});
+
+export function normalizeProduct(row: ProductRow): Product {
+  const meta = row.metadata || {};
+  const price = Number(row.price) || 0;
+  const originalPrice = Number(meta.originalPrice) || price;
+  const rating = typeof meta.rating === 'number' ? meta.rating : 4.8;
+  const reviews = typeof meta.reviews === 'number' ? meta.reviews : 0;
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description || '',
+    price,
+    originalPrice,
+    category: row.category,
+    badge: meta.badge || '',
+    rating,
+    reviews,
+    image:
+      row.image_url ||
+      'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80',
+    stock: typeof row.stock === 'number' ? row.stock : 0,
+    optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
+  };
+}
+
+export async function getSession(): Promise<Session | null> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return null;
+  return data.session;
+}
+
+export async function getCurrentUser(): Promise<User | null> {
+  const session = await getSession();
+  return session?.user ?? null;
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const session = await getSession();
+  return session?.access_token ?? null;
+}
+
+export async function getCurrentProfile(): Promise<Profile | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .single();
+
+  if (error || !data) return null;
+  return data as Profile;
+}
+
+/**
+ * Upload an image file to the public `site-assets` Supabase Storage bucket.
+ * Requires authenticated admin permissions per Storage RLS.
+ */
+export async function uploadSiteAsset(file: File, folder = 'uploads'): Promise<string> {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Unsupported image format. Please upload JPG, PNG, WebP, GIF, or SVG.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image file must be 5MB or smaller.');
+  }
+
+  const ext = (file.name.split('.').pop() || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  const safeFolder = folder.replace(/[^a-z0-9_-]/gi, '');
+  const filePath = `${safeFolder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('site-assets')
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message || 'Failed to upload image to site-assets.');
+  }
+
+  const { data } = supabase.storage.from('site-assets').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+export function formatPeso(amount: number): string {
+  return (
+    '₱' +
+    Number(amount || 0).toLocaleString('en-PH', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    })
+  );
+}
+
+export function escapeHtml(str: string | number | null | undefined): string {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+export function showToast(message: string, type: 'success' | 'error' | 'info' = 'success'): void {
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toast-container';
+    container.className = 'toast-container';
+    container.setAttribute('aria-live', 'polite');
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+
+  let iconSvg = '';
+  if (type === 'success') {
+    iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+  } else if (type === 'error') {
+    iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
+  } else {
+    iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
+  }
+
+  toast.innerHTML = `${iconSvg}<span>${escapeHtml(message)}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(10px) scale(0.95)';
+    setTimeout(() => toast.remove(), 260);
+  }, 3200);
+}

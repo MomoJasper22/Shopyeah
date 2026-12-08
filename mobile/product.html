@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHOPYEAH Mobile - Gadgets Catalog</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/mobile/customer-mobile.css">
+</head>
+<body id="product-catalog-root" class="mobile-customer-body">
+    <div class="announcement-bar" role="region" aria-label="Promotional announcement">
+        <span data-cms-key="promo_text"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
+    </div>
+
+    <header class="site-header">
+        <div class="header-container">
+            <a href="/mobile/index.html" class="brand-logo" aria-label="SHOPYEAH Homepage">
+                <img src="/logo.svg" alt="SHOPYEAH" width="30" height="30">
+                <span>SHOP<span class="brand-highlight">YEAH</span></span>
+            </a>
+
+            <div class="header-actions">
+                <a href="/mobile/cart.html" class="cart-btn" aria-label="View shopping cart">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="9" cy="21" r="1"></circle>
+                        <circle cx="20" cy="21" r="1"></circle>
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                    </svg>
+                    <span>Cart</span>
+                    <span id="cart-badge" class="cart-badge" aria-label="0 items in cart">0</span>
+                </a>
+                <a href="/mobile/auth.html" class="account-btn" id="account-link" aria-label="Account">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                    <span id="account-label">Login</span>
+                </a>
+                <button type="button" class="hamburger-btn" id="hamburger-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+        <div class="mobile-nav" id="mobile-nav">
+            <ul class="mobile-nav-links">
+                <li><a href="/mobile/index.html">Home</a></li>
+                <li><a href="/mobile/product.html" class="active">Products</a></li>
+                <li><a href="/aboutus.html">About Us</a></li>
+                <li><a href="/contact.html">Contact Us</a></li>
+                <li><a href="/mobile/auth.html" id="mobile-account-link">Login</a></li>
+            </ul>
+        </div>
+    </header>
+
+    <main>
+        <div class="page-header" style="margin-bottom: 1.25rem;">
+            <h1 class="page-title" style="font-size: 1.5rem;">Gadgets Catalog</h1>
+        </div>
+
+        <div class="catalog-toolbar" aria-label="Catalog Filters and Controls">
+            <div class="catalog-top-controls">
+                <div class="catalog-sort-group">
+                    <label for="catalog-sort-select" class="catalog-sort-label">Sort:</label>
+                    <select id="catalog-sort-select" class="catalog-sort-select" aria-label="Sort products" style="flex:1;">
+                        <option value="featured">Featured / Best Deals</option>
+                        <option value="price-low">Price: Low to High</option>
+                        <option value="price-high">Price: High to Low</option>
+                        <option value="name-az">Name: A–Z</option>
+                        <option value="rating">Highest Rated</option>
+                    </select>
+                </div>
+
+                <div class="catalog-search-box">
+                    <svg class="catalog-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="catalog-search-input" class="catalog-search-input" placeholder="Search gadgets..." aria-label="Filter products live" autocomplete="off" />
+                    <button type="button" id="catalog-search-clear" class="catalog-search-clear" aria-label="Clear filter search">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+
+                <div class="product-count-meta" id="product-count-meta" aria-live="polite" style="text-align:left;">Loading products...</div>
+            </div>
+
+            <div class="category-filter-pills" id="category-filter-pills" role="tablist" aria-label="Categories">
+                <button type="button" class="filter-pill active" data-category="All" role="tab">All</button>
+                <button type="button" class="filter-pill" data-category="Smartphones" role="tab">Smartphones</button>
+                <button type="button" class="filter-pill" data-category="Laptops" role="tab">Laptops</button>
+                <button type="button" class="filter-pill" data-category="Audio" role="tab">Audio</button>
+                <button type="button" class="filter-pill" data-category="Tablets" role="tab">Tablets</button>
+                <button type="button" class="filter-pill" data-category="Wearables" role="tab">Wearables</button>
+                <button type="button" class="filter-pill" data-category="Accessories" role="tab">Accessories</button>
+                <button type="button" class="filter-pill" data-category="Gaming" role="tab">Gaming</button>
+            </div>
+        </div>
+
+        <div class="product-grid" id="product-grid" aria-label="Product Catalog List"></div>
+    </main>
+
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+        <a href="/mobile/index.html" class="mobile-bottom-link">
+            <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+            <span>Home</span>
+        </a>
+        <a href="/mobile/product.html" class="mobile-bottom-link active">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+            <span>Shop</span>
+        </a>
+        <a href="/mobile/cart.html" class="mobile-bottom-link">
+            <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+            <span>Cart</span>
+        </a>
+        <a href="/mobile/profile.html" class="mobile-bottom-link">
+            <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+            <span>Account</span>
+        </a>
+    </nav>
+
+    <script type="module" src="/src/store.ts"></script>
+</body>
+</html>

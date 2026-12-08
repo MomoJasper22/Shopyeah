@@ -1,0 +1,508 @@
+import {
+  supabase,
+  getSession,
+  getCurrentProfile,
+  showToast,
+  type Profile,
+  type UserRole,
+} from './supabase';
+
+const CART_STORAGE_KEY = 'shopyeah_cart_v1';
+const MIN_PASSWORD_LENGTH = 8;
+
+const DESKTOP_TO_MOBILE: Record<string, string> = {
+  '/': '/mobile/index.html',
+  '/index.html': '/mobile/index.html',
+  '/product.html': '/mobile/product.html',
+  '/cart.html': '/mobile/cart.html',
+  '/auth.html': '/mobile/auth.html',
+  '/profile.html': '/mobile/profile.html',
+  '/admin': '/admin/mobile/index.html',
+  '/admin/': '/admin/mobile/index.html',
+  '/admin/index.html': '/admin/mobile/index.html',
+  '/admin/edit-page.html': '/admin/mobile/edit-page.html',
+  '/admin/profile.html': '/admin/mobile/profile.html',
+};
+
+const MOBILE_TO_DESKTOP: Record<string, string> = {
+  '/mobile': '/index.html',
+  '/mobile/': '/index.html',
+  '/mobile/index.html': '/index.html',
+  '/mobile/product.html': '/product.html',
+  '/mobile/cart.html': '/cart.html',
+  '/mobile/auth.html': '/auth.html',
+  '/mobile/profile.html': '/profile.html',
+  '/admin/mobile': '/admin/index.html',
+  '/admin/mobile/': '/admin/index.html',
+  '/admin/mobile/index.html': '/admin/index.html',
+  '/admin/mobile/edit-page.html': '/admin/edit-page.html',
+  '/admin/mobile/profile.html': '/admin/profile.html',
+};
+
+export function isMobileViewport(): boolean {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+export function isMobilePath(pathname = window.location.pathname): boolean {
+  return pathname.startsWith('/mobile/') || pathname === '/mobile' || pathname.startsWith('/admin/mobile');
+}
+
+/**
+ * Redirect between desktop and /mobile or /admin/mobile views based on viewport.
+ * Preserves query params and hash; exempts /aboutus.html and /contact.html.
+ */
+export function initMobileRedirect(): boolean {
+  const path = window.location.pathname;
+  if (path === '/aboutus.html' || path === '/contact.html') {
+    return false;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'desktop') {
+    return false;
+  }
+
+  const mobileScreen = isMobileViewport();
+  const target = mobileScreen ? DESKTOP_TO_MOBILE[path] : MOBILE_TO_DESKTOP[path];
+  if (target && target !== path) {
+    window.location.replace(`${target}${window.location.search}${window.location.hash}`);
+    return true;
+  }
+  return false;
+}
+
+export function getSafeNextUrl(fallback = '/index.html'): string {
+  const next = new URLSearchParams(window.location.search).get('next') || '';
+  if (!next || next.startsWith('//') || /^[a-z]+:/i.test(next)) {
+    return fallback;
+  }
+  if (/^\/?(mobile\/|admin\/(mobile\/)?)?[a-z0-9_-]+\.html(\?[^#\s]*)?$/i.test(next)) {
+    return next.startsWith('/') ? next : `/${next}`;
+  }
+  return fallback;
+}
+
+export function getRoleLandingUrl(role: UserRole): string {
+  const mobile = isMobileViewport() || isMobilePath();
+  if (role === 'admin') {
+    return mobile ? '/admin/mobile/index.html' : '/admin/index.html';
+  }
+  return mobile ? '/mobile/index.html' : '/index.html';
+}
+
+export function getAuthPageUrl(nextPath?: string): string {
+  const base = isMobileViewport() || isMobilePath() ? '/mobile/auth.html' : '/auth.html';
+  return nextPath ? `${base}?next=${encodeURIComponent(nextPath)}` : base;
+}
+
+export function getProfilePageUrl(query = ''): string {
+  const base = isMobileViewport() || isMobilePath() ? '/mobile/profile.html' : '/profile.html';
+  return query ? `${base}${query.startsWith('?') ? query : `?${query}`}` : base;
+}
+
+export async function signUpCustomer(params: {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+}): Promise<{ profile: Profile | null }> {
+  const { data, error } = await supabase.auth.signUp({
+    email: params.email.trim().toLowerCase(),
+    password: params.password,
+    options: {
+      data: {
+        full_name: params.fullName.trim(),
+        phone: params.phone.replace(/[\s-]/g, ''),
+      },
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data.session) {
+    throw new Error(
+      'Account created, but email confirmation is still enabled in Supabase Auth. Disable "Confirm email" in Supabase Dashboard to enable instant sign-in.'
+    );
+  }
+
+  const profile = await getCurrentProfile();
+  return { profile };
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<{ profile: Profile | null }> {
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const profile = await getCurrentProfile();
+  return { profile };
+}
+
+export async function signOutUser(): Promise<void> {
+  await supabase.auth.signOut();
+  await updateAccountUI();
+}
+
+export async function requireAuth(): Promise<Profile | null> {
+  const session = await getSession();
+  if (!session) {
+    const nextUrl = `${window.location.pathname}${window.location.search}`;
+    window.location.replace(getAuthPageUrl(nextUrl));
+    return null;
+  }
+
+  const profile = await getCurrentProfile();
+  if (!profile) {
+    // Profile row might still be inserting right after signup; retry once
+    await new Promise((r) => setTimeout(r, 250));
+    const retry = await getCurrentProfile();
+    if (retry) return retry;
+    window.location.replace(getAuthPageUrl(`${window.location.pathname}${window.location.search}`));
+    return null;
+  }
+  return profile;
+}
+
+export async function requireAdmin(): Promise<Profile | null> {
+  const profile = await requireAuth();
+  if (!profile) return null;
+
+  if (profile.role !== 'admin') {
+    showToast('Admin access required.', 'error');
+    setTimeout(() => {
+      window.location.replace(isMobileViewport() ? '/mobile/index.html' : '/index.html');
+    }, 450);
+    return null;
+  }
+  return profile;
+}
+
+export function syncCartBadgeFromStorage(): void {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    const items = raw ? (JSON.parse(raw) as Array<{ quantity?: number }>) : [];
+    const count = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    document.querySelectorAll('.cart-badge, #cart-badge').forEach((badge) => {
+      badge.textContent = String(count);
+      badge.setAttribute('aria-label', `${count} items in cart`);
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function updateAccountUI(): Promise<void> {
+  const profile = await getCurrentProfile();
+  const label = document.getElementById('account-label');
+  const link = document.getElementById('account-link') as HTMLAnchorElement | null;
+  const mobileLink = document.getElementById('mobile-account-link') as HTMLAnchorElement | null;
+
+  const displayName = profile?.full_name?.trim() || profile?.email?.split('@')[0] || '';
+  const firstName = displayName ? displayName.split(/\s+/)[0] : '';
+  const targetUrl = profile
+    ? profile.role === 'admin'
+      ? getRoleLandingUrl('admin')
+      : getProfilePageUrl()
+    : getAuthPageUrl();
+
+  if (label) {
+    label.textContent = profile
+      ? profile.role === 'admin'
+        ? 'Admin'
+        : firstName || 'Profile'
+      : 'Login';
+  }
+  if (link) {
+    link.href = targetUrl;
+    link.setAttribute(
+      'aria-label',
+      profile
+        ? profile.role === 'admin'
+          ? 'Open Admin Portal'
+          : `My Profile (${displayName})`
+        : 'Log in or create an account'
+    );
+  }
+  if (mobileLink) {
+    mobileLink.href = targetUrl;
+    mobileLink.textContent = profile
+      ? profile.role === 'admin'
+        ? 'Admin Portal'
+        : `My Profile (${firstName || 'Account'})`
+      : 'Login';
+  }
+}
+
+export function initHeaderNav(): void {
+  syncCartBadgeFromStorage();
+
+  const hamburgerBtn = document.getElementById('hamburger-btn');
+  const mobileNav = document.getElementById('mobile-nav');
+  if (hamburgerBtn && mobileNav && !hamburgerBtn.dataset.bound) {
+    hamburgerBtn.dataset.bound = 'true';
+    hamburgerBtn.addEventListener('click', () => {
+      const isExpanded = hamburgerBtn.getAttribute('aria-expanded') === 'true';
+      hamburgerBtn.setAttribute('aria-expanded', String(!isExpanded));
+      mobileNav.classList.toggle('is-open', !isExpanded);
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 768 && mobileNav.classList.contains('is-open')) {
+        mobileNav.classList.remove('is-open');
+        hamburgerBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+}
+
+export async function initAuthPage(): Promise<void> {
+  const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
+  const registerForm = document.getElementById('register-form') as HTMLFormElement | null;
+  if (!loginForm || !registerForm) return;
+
+  const existingProfile = await getCurrentProfile();
+  const nextParam = new URLSearchParams(window.location.search).get('next');
+
+  if (existingProfile) {
+    if (nextParam) {
+      window.location.replace(getSafeNextUrl(getRoleLandingUrl(existingProfile.role)));
+      return;
+    }
+    window.location.replace(
+      existingProfile.role === 'admin' ? getRoleLandingUrl('admin') : getProfilePageUrl()
+    );
+    return;
+  }
+
+  const title = document.getElementById('auth-title');
+  const subtitle = document.getElementById('auth-subtitle');
+  const tabLogin = document.getElementById('tab-login') as HTMLButtonElement | null;
+  const tabRegister = document.getElementById('tab-register') as HTMLButtonElement | null;
+  const tabs: Record<'login' | 'register', HTMLButtonElement | null> = {
+    login: tabLogin,
+    register: tabRegister,
+  };
+
+  const copy = {
+    login: {
+      title: 'Welcome back',
+      subtitle: 'Sign in to check out faster and keep track of your orders.',
+    },
+    register: {
+      title: 'Create your account',
+      subtitle: 'Register in seconds—no email confirmation required.',
+    },
+  };
+
+  function switchTab(which: 'login' | 'register', moveFocus: boolean): void {
+    const isLogin = which === 'login';
+    loginForm!.hidden = !isLogin;
+    registerForm!.hidden = isLogin;
+    (Object.keys(tabs) as Array<'login' | 'register'>).forEach((key) => {
+      const btn = tabs[key];
+      if (!btn) return;
+      const active = key === which;
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    });
+    if (title) title.textContent = copy[which].title;
+    if (subtitle) subtitle.textContent = copy[which].subtitle;
+    if (moveFocus) tabs[which]?.focus();
+  }
+
+  (Object.keys(tabs) as Array<'login' | 'register'>).forEach((key) => {
+    const btn = tabs[key];
+    if (!btn) return;
+    btn.addEventListener('click', () => switchTab(key, false));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        switchTab(key === 'login' ? 'register' : 'login', true);
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-auth-switch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.getAttribute('data-auth-switch') === 'register' ? 'register' : 'login';
+      switchTab(targetTab, false);
+      const first = (targetTab === 'login' ? loginForm : registerForm).querySelector('input');
+      first?.focus();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.password-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.getAttribute('data-target') || '') as HTMLInputElement | null;
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-pressed', String(show));
+    });
+  });
+
+  function setFieldError(input: HTMLInputElement, message: string): void {
+    const err = document.getElementById(`${input.id}-error`);
+    input.setAttribute('aria-invalid', message ? 'true' : 'false');
+    if (err) err.textContent = message || '';
+  }
+
+  function setFormError(form: HTMLFormElement, message: string): void {
+    const box = form.querySelector<HTMLElement>('.auth-form-error');
+    if (box) {
+      box.textContent = message || '';
+      box.hidden = !message;
+    }
+  }
+
+  function clearErrors(form: HTMLFormElement): void {
+    form.querySelectorAll<HTMLInputElement>('input').forEach((i) => setFieldError(i, ''));
+    setFormError(form, '');
+  }
+
+  function focusFirstInvalid(form: HTMLFormElement): void {
+    const bad = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    bad?.focus();
+  }
+
+  function setBusy(btn: HTMLButtonElement, busy: boolean, busyText = ''): void {
+    if (busy) {
+      btn.dataset.label = btn.textContent || '';
+      btn.textContent = busyText;
+    } else if (btn.dataset.label) {
+      btn.textContent = btn.dataset.label;
+    }
+    btn.disabled = busy;
+  }
+
+  const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  const phoneOk = (v: string) => /^(09|\+639)\d{9}$/.test(v.replace(/[\s-]/g, ''));
+
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors(loginForm);
+    const email = document.getElementById('login-email') as HTMLInputElement;
+    const password = document.getElementById('login-password') as HTMLInputElement;
+
+    if (!email.value.trim()) setFieldError(email, 'Enter your email address.');
+    else if (!emailOk(email.value.trim())) setFieldError(email, 'Enter a valid email, like name@example.com.');
+    if (!password.value) setFieldError(password, 'Enter your password.');
+    if (loginForm.querySelector('[aria-invalid="true"]')) {
+      focusFirstInvalid(loginForm);
+      return;
+    }
+
+    const submitBtn = loginForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    setBusy(submitBtn, true, 'Signing in…');
+
+    try {
+      const { profile } = await signInWithPassword(email.value, password.value);
+      const role: UserRole = profile?.role === 'admin' ? 'admin' : 'customer';
+      const first = (profile?.full_name || email.value).split(/[\s@]+/)[0];
+      showToast(`Welcome back, ${first}!`, 'success');
+
+      const dest =
+        role === 'admin'
+          ? getRoleLandingUrl('admin')
+          : getSafeNextUrl(getRoleLandingUrl('customer'));
+
+      setTimeout(() => {
+        window.location.href = dest;
+      }, 450);
+    } catch (err) {
+      setBusy(submitBtn, false);
+      setFormError(
+        loginForm,
+        err instanceof Error ? err.message : 'Incorrect email or password.'
+      );
+    }
+  });
+
+  const forgotBtn = document.getElementById('forgot-password-btn');
+  forgotBtn?.addEventListener('click', () => {
+    showToast('Need help resetting your password? Email shopyeah@gmail.com.', 'info');
+  });
+
+  registerForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors(registerForm);
+
+    const name = document.getElementById('register-name') as HTMLInputElement;
+    const email = document.getElementById('register-email') as HTMLInputElement;
+    const phone = document.getElementById('register-phone') as HTMLInputElement;
+    const password = document.getElementById('register-password') as HTMLInputElement;
+    const confirm = document.getElementById('register-confirm') as HTMLInputElement;
+
+    if (name.value.trim().length < 2) setFieldError(name, 'Enter your full name.');
+    if (!email.value.trim()) setFieldError(email, 'Enter your email address.');
+    else if (!emailOk(email.value.trim())) setFieldError(email, 'Enter a valid email, like name@example.com.');
+    if (!phone.value.trim()) setFieldError(phone, 'Enter your mobile number.');
+    else if (!phoneOk(phone.value.trim())) {
+      setFieldError(phone, 'Use a Philippine mobile number, like 09171234567.');
+    }
+    if (password.value.length < MIN_PASSWORD_LENGTH) {
+      setFieldError(password, `Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
+    if (!confirm.value) setFieldError(confirm, 'Re-enter your password.');
+    else if (confirm.value !== password.value) setFieldError(confirm, 'Passwords do not match.');
+
+    if (registerForm.querySelector('[aria-invalid="true"]')) {
+      focusFirstInvalid(registerForm);
+      return;
+    }
+
+    const submitBtn = registerForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    setBusy(submitBtn, true, 'Creating account…');
+
+    try {
+      const { profile } = await signUpCustomer({
+        fullName: name.value,
+        email: email.value,
+        phone: phone.value,
+        password: password.value,
+      });
+
+      const role: UserRole = profile?.role === 'admin' ? 'admin' : 'customer';
+      showToast('Account created. Welcome to SHOPYEAH!', 'success');
+      const dest = getSafeNextUrl(getRoleLandingUrl(role));
+      setTimeout(() => {
+        window.location.href = dest;
+      }, 500);
+    } catch (err) {
+      setBusy(submitBtn, false);
+      setFormError(
+        registerForm,
+        err instanceof Error ? err.message : 'Unable to create account right now.'
+      );
+    }
+  });
+
+  switchTab(
+    new URLSearchParams(window.location.search).get('tab') === 'register' ? 'register' : 'login',
+    false
+  );
+}
+
+// Auto-bootstrap when imported directly by auth.html / mobile/auth.html
+if (typeof document !== 'undefined') {
+  const bootAuth = () => {
+    if (initMobileRedirect()) return;
+    initHeaderNav();
+    void updateAccountUI();
+    if (document.getElementById('auth-page-root') || document.getElementById('login-form')) {
+      void initAuthPage();
+    }
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootAuth);
+  } else {
+    bootAuth();
+  }
+}

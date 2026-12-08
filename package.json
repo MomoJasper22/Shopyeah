@@ -1,0 +1,22 @@
+{
+  "name": "shopyeah-ph",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SHOPYEAH Philippines - Full-stack Vanilla TypeScript e-commerce storefront with Supabase and PayMongo",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@vercel/node": "^37.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

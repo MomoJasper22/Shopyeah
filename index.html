@@ -14,7 +14,7 @@
 <body>
     <!-- Top Announcement Bar -->
     <div class="announcement-bar" role="region" aria-label="Promotional announcement">
-        <span><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
+        <span data-cms-key="promo_text"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
     </div>
 
     <!-- Sticky E-Commerce Header -->
@@ -100,31 +100,31 @@
         <section class="hero-banner" aria-label="Promotional Showcase">
             <div class="hero-grid">
                 <div class="hero-content">
-                    <h1 class="hero-title">
+                    <h1 class="hero-title" data-cms-key="hero_title">
                         Upgrade Your Tech Life with <span>SHOPYEAH</span>
                     </h1>
-                    <p class="hero-description">
+                    <p class="hero-description" data-cms-key="hero_subtitle">
                         Discover famous gadgets in the Philippines—from Apple, Samsung, Xiaomi, and ASUS to Sony,
                         Nintendo, and Logitech—at genuine prices with nationwide warranty.
                     </p>
                     <div class="hero-actions">
-                        <a href="product.html" class="btn btn-accent btn-lg">Shop Famous Gadgets</a>
-                        <a href="#categories" class="btn btn-secondary btn-lg">Explore Categories</a>
+                        <a href="product.html" class="btn btn-accent btn-lg" data-cms-key="hero_cta_primary">Shop Famous Gadgets</a>
+                        <a href="#categories" class="btn btn-secondary btn-lg" data-cms-key="hero_cta_secondary">Explore Categories</a>
                     </div>
                 </div>
 
                 <!-- Featured Hero Visual Card -->
                 <div class="hero-card">
                     <img src="https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80"
-                        alt="Apple iPhone 15 Pro Max Highlight" class="hero-card-img" />
+                        alt="Apple iPhone 15 Pro Max Highlight" class="hero-card-img" data-cms-img="hero_banner_url" />
                     <div class="hero-card-meta">
                         <div>
-                            <span
+                            <span data-cms-key="hero_badge_label"
                                 style="font-size: 0.75rem; text-transform: uppercase; color: var(--color-accent); font-weight: 700;">PH
                                 Best Seller</span>
-                            <div class="hero-card-title">iPhone 15 Pro Max</div>
+                            <div class="hero-card-title" data-cms-key="hero_card_title">iPhone 15 Pro Max</div>
                         </div>
-                        <div class="hero-card-price">₱74,990</div>
+                        <div class="hero-card-price" data-cms-key="hero_card_price">₱74,990</div>
                     </div>
                     <button type="button" class="btn btn-block" id="hero-view-deal-btn" data-open-product="1"
                         style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: #fff; cursor: pointer;">
@@ -302,25 +302,25 @@
                         <svg class="section-title-icon flame-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
                         </svg>
-                        <span>PH Best Sellers &amp; Flash Deals</span>
+                        <span data-cms-key="featured_heading">PH Best Sellers &amp; Flash Deals</span>
                     </h2>
-                    <p class="section-subtitle">Top-rated items loved by thousands of Filipino gadget enthusiasts.</p>
+                    <p class="section-subtitle" data-cms-key="featured_subheading">Top-rated items loved by thousands of Filipino gadget enthusiasts.</p>
                 </div>
                 <a href="product.html" class="btn btn-secondary btn-sm">Browse Full Catalog &rarr;</a>
             </div>
 
-            <!-- Dynamically Rendered 8 Featured Products from products.json -->
+            <!-- Dynamically Rendered 8 Featured Products from Supabase -->
             <div class="product-grid" id="featured-product-grid">
-                <!-- Populated dynamically by app.js -->
+                <!-- Populated dynamically by src/store.ts -->
             </div>
         </section>
 
         <!-- Quick Actions & Brand Discovery Strip -->
         <section class="brand-discovery-section">
-            <h2 class="brand-discovery-title">
+            <h2 class="brand-discovery-title" data-cms-key="discovery_title">
                 Looking for a Specific Brand or Gadget?
             </h2>
-            <p class="brand-discovery-desc">
+            <p class="brand-discovery-desc" data-cms-key="about_blurb">
                 Looking for the latest iPhone, Samsung flagship, or Nintendo Switch console? Our customer care
                 specialists are happy to help!
             </p>
@@ -354,7 +354,7 @@
                     </svg>
                     <span>SHOP<span style="color:var(--color-tertiary)">YEAH</span></span>
                 </a>
-                <p>
+                <p data-cms-key="footer_text">
                     Your premier online gadget and electronics storefront in the Philippines. Providing authentic
                     smartphones, laptops, audio gear, and gaming tech with dependable nationwide support.
                 </p>
@@ -407,7 +407,7 @@
     </footer>
 
     <!-- Shared Application Script -->
-    <script src="app.js"></script>
+    <script type="module" src="/src/store.ts"></script>
 </body>
 
 </html>
