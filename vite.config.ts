@@ -62,6 +62,12 @@ export default defineConfig(({ mode }) => {
   const paymongoPublicKey =
     env.NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY || process.env.NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY || '';
 
+  if (!supabaseUrl || !supabasePublishableKey) {
+    console.warn(
+      '[SHOPYEAH BUILD WARNING] SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is empty during vite build. Configure them in Vercel Project Settings -> Environment Variables.'
+    );
+  }
+
   return {
     root: '.',
     publicDir: false,

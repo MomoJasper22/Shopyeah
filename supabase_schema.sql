@@ -138,8 +138,27 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION private.is_admin() FROM PUBLIC;
-GRANT USAGE ON SCHEMA private TO authenticated;
-GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated, service_role;
+
+-- Explicit table & sequence privileges for PostgREST roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT ALL ON public.profiles TO service_role;
+GRANT ALL ON public.products TO service_role;
+GRANT ALL ON public.landing_page_content TO service_role;
+GRANT ALL ON public.orders TO service_role;
+GRANT ALL ON public.order_items TO service_role;
+
+GRANT SELECT, UPDATE ON public.profiles TO authenticated;
+GRANT SELECT ON public.products TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.products TO authenticated;
+GRANT SELECT ON public.landing_page_content TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.landing_page_content TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.orders TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.order_items TO authenticated;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
 
 -- Auto-create profile row when a user signs up in auth.users
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -167,6 +186,18 @@ DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Backfill profiles for any existing auth.users created before this trigger
+INSERT INTO public.profiles (id, email, full_name, phone, avatar_url, role)
+SELECT
+  u.id,
+  COALESCE(u.email, ''),
+  COALESCE(u.raw_user_meta_data ->> 'full_name', ''),
+  COALESCE(u.raw_user_meta_data ->> 'phone', ''),
+  COALESCE(u.raw_user_meta_data ->> 'avatar_url', ''),
+  'customer'
+FROM auth.users u
+ON CONFLICT (id) DO NOTHING;
 
 -- Prevent customers from escalating their own role via REST API
 CREATE OR REPLACE FUNCTION public.prevent_role_escalation()

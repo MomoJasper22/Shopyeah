@@ -266,8 +266,18 @@ export async function initAuthPage(): Promise<void> {
   const registerForm = document.getElementById('register-form') as HTMLFormElement | null;
   if (!loginForm || !registerForm) return;
 
-  const existingProfile = await getCurrentProfile();
+  const existingSession = await getSession();
+  const existingProfile = existingSession ? await getCurrentProfile() : null;
   const nextParam = new URLSearchParams(window.location.search).get('next');
+
+  if (existingSession && !existingProfile) {
+    const loginErrBox = loginForm.querySelector<HTMLElement>('.auth-form-error');
+    if (loginErrBox) {
+      loginErrBox.textContent =
+        'Signed in, but could not load your profile from Supabase. Please run the latest supabase_schema.sql GRANT statements in Supabase SQL Editor.';
+      loginErrBox.hidden = false;
+    }
+  }
 
   if (existingProfile) {
     if (nextParam) {
@@ -404,8 +414,16 @@ export async function initAuthPage(): Promise<void> {
 
     try {
       const { profile } = await signInWithPassword(email.value, password.value);
-      const role: UserRole = profile?.role === 'admin' ? 'admin' : 'customer';
-      const first = (profile?.full_name || email.value).split(/[\s@]+/)[0];
+      if (!profile) {
+        setBusy(submitBtn, false);
+        setFormError(
+          loginForm,
+          'Signed in, but could not read your profile from Supabase. Ensure supabase_schema.sql (including GRANT statements) has been run.'
+        );
+        return;
+      }
+      const role: UserRole = profile.role === 'admin' ? 'admin' : 'customer';
+      const first = (profile.full_name || email.value).split(/[\s@]+/)[0];
       showToast(`Welcome back, ${first}!`, 'success');
 
       const dest =
@@ -469,7 +487,16 @@ export async function initAuthPage(): Promise<void> {
         password: password.value,
       });
 
-      const role: UserRole = profile?.role === 'admin' ? 'admin' : 'customer';
+      if (!profile) {
+        setBusy(submitBtn, false);
+        setFormError(
+          registerForm,
+          'Account created, but could not load your profile from Supabase. Ensure supabase_schema.sql (including GRANT statements) has been run.'
+        );
+        return;
+      }
+
+      const role: UserRole = profile.role === 'admin' ? 'admin' : 'customer';
       showToast('Account created. Welcome to SHOPYEAH!', 'success');
       const dest = getSafeNextUrl(getRoleLandingUrl(role));
       setTimeout(() => {

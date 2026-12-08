@@ -139,16 +139,22 @@ const SUPABASE_URL = import.meta.env.PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-  console.warn('SHOPYEAH: Missing public Supabase configuration environment variables.');
+  console.error(
+    'SHOPYEAH: Missing PUBLIC_SUPABASE_URL or PUBLIC_SUPABASE_PUBLISHABLE_KEY at build time. Ensure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set in Vercel Environment Variables and redeploy.'
+  );
 }
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-  },
-});
+export const supabase = createClient(
+  SUPABASE_URL || 'https://invalid.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY || 'missing-publishable-key',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  }
+);
 
 export function normalizeProduct(row: ProductRow): Product {
   const meta = row.metadata || {};
