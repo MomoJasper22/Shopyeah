@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SHOPYEAH Admin - Profile &amp; Settings</title>
+    <title>SHOPYEAH Admin - Profile &amp; Security</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/admin/admin.css">
@@ -20,11 +20,11 @@
             <nav class="admin-nav" aria-label="Admin Navigation">
                 <a href="/admin/index.html" class="admin-nav-link">
                     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-                    <span>Dashboard &amp; CRUD</span>
+                    <span>Dashboard</span>
                 </a>
                 <a href="/admin/edit-page.html" class="admin-nav-link">
                     <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-                    <span>Edit Landing Page</span>
+                    <span>Edit Storefront</span>
                 </a>
                 <a href="/admin/profile.html" class="admin-nav-link active">
                     <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -48,67 +48,163 @@
             </div>
         </aside>
 
-        <main class="admin-main" style="max-width:860px;margin:0;">
+        <main class="admin-main admin-profile-main">
             <header class="admin-topbar">
                 <div>
                     <h1 class="admin-page-title">Admin Profile &amp; Security</h1>
-                    <p class="admin-page-subtitle">Update your administrator display name, profile photo, and password.</p>
+                    <p class="admin-page-subtitle">Manage your administrator identity, contact details, and account credentials.</p>
                 </div>
             </header>
 
-            <section class="admin-panel">
-                <div style="display:flex;align-items:center;gap:1.25rem;margin-bottom:1.5rem;padding-bottom:1.25rem;border-bottom:1px solid var(--color-border);">
+            <!-- Identity Overview Banner -->
+            <section class="admin-profile-hero" aria-label="Administrator Identity">
+                <div class="admin-profile-hero-left">
                     <div class="admin-profile-avatar-preview" id="admin-prof-avatar-preview">AD</div>
-                    <div>
-                        <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                            Upload Profile Photo
-                            <input type="file" id="admin-prof-avatar-file" accept="image/*" hidden>
-                        </label>
-                        <p style="font-size:0.78rem;color:var(--color-text-muted);margin-top:0.35rem;">Stored securely in Supabase `site-assets` bucket.</p>
+                    <div class="admin-profile-hero-meta">
+                        <div class="admin-profile-hero-name-row">
+                            <h2 class="admin-profile-hero-name" id="admin-prof-hero-name">Administrator</h2>
+                            <span class="admin-role-pill">Store Administrator</span>
+                            <span class="admin-status-pill">Active</span>
+                        </div>
+                        <p class="admin-profile-hero-email" id="admin-prof-hero-email">admin@shopyeah.ph</p>
+                        <p class="admin-profile-hero-hint">JPG, PNG, WebP, GIF, or SVG up to 5 MB.</p>
                     </div>
                 </div>
-
-                <form id="admin-profile-form">
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label class="form-label" for="admin-prof-name">Display Name *</label>
-                            <input type="text" id="admin-prof-name" class="form-input" required>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="admin-prof-phone">Contact Number</label>
-                            <input type="tel" id="admin-prof-phone" class="form-input">
-                        </div>
-                    </div>
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label class="form-label" for="admin-prof-email">Admin Email</label>
-                            <input type="email" id="admin-prof-email" class="form-input" readonly disabled>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="admin-prof-avatar-url">Avatar Image URL</label>
-                            <input type="url" id="admin-prof-avatar-url" class="form-input" placeholder="https://...">
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-lg">Save Profile</button>
-                </form>
+                <div class="admin-profile-hero-actions">
+                    <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                        Upload Photo
+                        <input type="file" id="admin-prof-avatar-file" accept="image/*" hidden>
+                    </label>
+                    <button type="button" class="btn btn-sm btn-danger-outline" id="admin-prof-avatar-clear">Remove Photo</button>
+                </div>
             </section>
 
-            <section class="admin-panel">
-                <h2 class="admin-panel-title" style="margin-bottom:1rem;">Change Password</h2>
-                <form id="admin-password-form">
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label class="form-label" for="admin-pwd-current">Current Password</label>
-                            <input type="password" id="admin-pwd-current" class="form-input" required>
+            <div class="admin-profile-grid">
+                <!-- Left Column: Forms -->
+                <div class="admin-profile-primary">
+                    <section class="admin-panel" aria-labelledby="profile-info-heading">
+                        <div class="admin-panel-header-block">
+                            <h2 class="admin-panel-title" id="profile-info-heading">Personal Information</h2>
+                            <p class="admin-panel-subtitle">Displayed in the admin portal sidebar and audit records.</p>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="admin-pwd-new">New Password (8+ chars)</label>
-                            <input type="password" id="admin-pwd-new" class="form-input" required>
+
+                        <form id="admin-profile-form">
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-name">Display Name *</label>
+                                    <input type="text" id="admin-prof-name" class="form-input" autocomplete="name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-phone">Contact Number</label>
+                                    <input type="tel" id="admin-prof-phone" class="form-input" autocomplete="tel" placeholder="e.g. 09171234567">
+                                </div>
+                            </div>
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-email">Admin Email</label>
+                                    <input type="email" id="admin-prof-email" class="form-input admin-input-readonly" readonly disabled>
+                                    <span class="form-help-text">Managed by authentication credentials.</span>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-avatar-url">Avatar Image URL</label>
+                                    <input type="url" id="admin-prof-avatar-url" class="form-input" placeholder="https://...">
+                                    <span class="form-help-text">Auto-filled on upload, or paste a direct image URL.</span>
+                                </div>
+                            </div>
+                            <div class="admin-form-footer">
+                                <button type="submit" class="btn btn-lg" id="admin-prof-save-btn">Save Profile Changes</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="admin-panel" aria-labelledby="security-heading">
+                        <div class="admin-panel-header-block">
+                            <h2 class="admin-panel-title" id="security-heading">Security &amp; Password</h2>
+                            <p class="admin-panel-subtitle">Verify your current password before setting a new administrator password.</p>
                         </div>
-                    </div>
-                    <button type="submit" class="btn btn-secondary">Update Password</button>
-                </form>
-            </section>
+
+                        <form id="admin-password-form">
+                            <div class="form-group">
+                                <label class="form-label" for="admin-pwd-current">Current Password *</label>
+                                <div class="password-field">
+                                    <input type="password" id="admin-pwd-current" class="form-input" autocomplete="current-password" required>
+                                    <button type="button" class="password-toggle" data-admin-pwd-toggle="admin-pwd-current" aria-pressed="false">Show</button>
+                                </div>
+                            </div>
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-pwd-new">New Password *</label>
+                                    <div class="password-field">
+                                        <input type="password" id="admin-pwd-new" class="form-input" autocomplete="new-password" minlength="8" required>
+                                        <button type="button" class="password-toggle" data-admin-pwd-toggle="admin-pwd-new" aria-pressed="false">Show</button>
+                                    </div>
+                                    <span class="form-help-text">Use at least 8 characters.</span>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-pwd-confirm">Confirm New Password *</label>
+                                    <div class="password-field">
+                                        <input type="password" id="admin-pwd-confirm" class="form-input" autocomplete="new-password" minlength="8" required>
+                                        <button type="button" class="password-toggle" data-admin-pwd-toggle="admin-pwd-confirm" aria-pressed="false">Show</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="admin-form-footer">
+                                <button type="submit" class="btn btn-secondary" id="admin-pwd-save-btn">Update Password</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+
+                <!-- Right Column: Account Summary & Shortcuts -->
+                <aside class="admin-profile-aside" aria-label="Account Details and Actions">
+                    <section class="admin-panel">
+                        <div class="admin-panel-header-block">
+                            <h2 class="admin-panel-title">Account Summary</h2>
+                        </div>
+                        <dl class="admin-meta-list">
+                            <div class="admin-meta-row">
+                                <dt>Access Level</dt>
+                                <dd>Store Administrator</dd>
+                            </div>
+                            <div class="admin-meta-row">
+                                <dt>Member Since</dt>
+                                <dd id="admin-prof-member-since">—</dd>
+                            </div>
+                            <div class="admin-meta-row">
+                                <dt>Last Updated</dt>
+                                <dd id="admin-prof-updated-at">—</dd>
+                            </div>
+                            <div class="admin-meta-row">
+                                <dt>Account ID</dt>
+                                <dd id="admin-prof-account-id" class="admin-mono-id">—</dd>
+                            </div>
+                        </dl>
+                    </section>
+
+                    <section class="admin-panel">
+                        <div class="admin-panel-header-block">
+                            <h2 class="admin-panel-title">Quick Navigation</h2>
+                        </div>
+                        <div class="admin-quick-links">
+                            <a href="/admin/index.html" class="admin-quick-link">
+                                <span>Manage Products &amp; Orders</span>
+                                <span aria-hidden="true">&rarr;</span>
+                            </a>
+                            <a href="/admin/edit-page.html" class="admin-quick-link">
+                                <span>Edit Storefront Pages</span>
+                                <span aria-hidden="true">&rarr;</span>
+                            </a>
+                            <a href="/index.html" class="admin-quick-link">
+                                <span>Open Live Storefront</span>
+                                <span aria-hidden="true">&rarr;</span>
+                            </a>
+                        </div>
+                        <div class="admin-session-box">
+                            <button type="button" class="btn btn-danger-outline btn-block" data-admin-logout>Sign Out of Admin</button>
+                        </div>
+                    </section>
+                </aside>
+            </div>
         </main>
     </div>
 

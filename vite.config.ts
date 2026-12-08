@@ -15,6 +15,8 @@ const HTML_ENTRY_FILES = [
   'mobile/cart.html',
   'mobile/auth.html',
   'mobile/profile.html',
+  'mobile/aboutus.html',
+  'mobile/contact.html',
   'admin/index.html',
   'admin/edit-page.html',
   'admin/profile.html',

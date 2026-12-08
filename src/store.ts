@@ -1797,7 +1797,7 @@ function initContactPage(): void {
             <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem;">
               Thank you, <strong>${escapeHtml(name)}</strong>. Our customer care representative will respond to <strong>${escapeHtml(email)}</strong> within 24 business hours.
             </p>
-            <a href="/product.html" class="btn btn-secondary">Explore Our Catalog</a>
+            <a href="${isMobilePath() ? '/mobile/product.html' : '/product.html'}" class="btn btn-secondary">Explore Our Catalog</a>
           </div>
         `;
     }

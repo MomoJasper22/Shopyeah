@@ -118,3 +118,40 @@ body.admin-loading .admin-mobile-wrap {
   color: #ffffff;
   border-color: var(--color-primary);
 }
+
+.cms-page-tabs-mobile {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+.cms-page-tabs-mobile .cms-page-tab {
+  padding: 0.5rem 0.4rem;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.admin-profile-hero-mobile {
+  padding: 1.1rem;
+  margin-bottom: 1rem;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.admin-profile-hero-mobile .admin-profile-avatar-preview {
+  width: 64px;
+  height: 64px;
+  font-size: 1.35rem;
+}
+
+.admin-profile-hero-mobile .admin-profile-hero-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+}
+
+.admin-mobile-main .admin-panel {
+  padding: 1.15rem;
+  margin-bottom: 1rem;
+}

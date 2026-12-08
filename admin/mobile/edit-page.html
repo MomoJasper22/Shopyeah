@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SHOPYEAH Admin Mobile - Edit Landing Page</title>
+    <title>SHOPYEAH Admin Mobile - Edit Storefront</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/admin/admin.css">
@@ -14,7 +14,7 @@
         <header class="admin-mobile-header">
             <a href="/admin/mobile/index.html" class="admin-mobile-brand">
                 <img src="/logo.svg" alt="SHOPYEAH" width="28" height="28">
-                <span>Page Editor</span>
+                <span>Edit Storefront</span>
             </a>
             <button type="button" class="btn btn-sm" id="cms-publish-btn">Publish</button>
         </header>
@@ -25,13 +25,19 @@
                 <button type="button" class="btn btn-secondary btn-sm cms-mobile-tab" data-cms-view-toggle="preview">Live Preview</button>
             </div>
 
+            <div class="cms-page-tabs cms-page-tabs-mobile" role="tablist" aria-label="Storefront Pages">
+                <button type="button" class="cms-page-tab active" role="tab" aria-selected="true" data-cms-page-tab="home">Home</button>
+                <button type="button" class="cms-page-tab" role="tab" aria-selected="false" data-cms-page-tab="about">About Us</button>
+                <button type="button" class="cms-page-tab" role="tab" aria-selected="false" data-cms-page-tab="contact">Contact Us</button>
+            </div>
+
             <div class="cms-controls-pane" id="cms-sections-container" style="max-height:none;">
-                <p style="color:var(--color-text-muted);">Loading landing page sections…</p>
+                <p style="color:var(--color-text-muted);">Loading storefront sections…</p>
             </div>
 
             <div class="cms-preview-pane" hidden style="position:static;">
-                <div class="cms-preview-bar"><span>Mobile Store Preview</span></div>
-                <iframe id="cms-preview-frame" class="cms-preview-frame" src="/mobile/index.html" title="Live Mobile Preview" style="height:68vh;min-height:460px;"></iframe>
+                <div class="cms-preview-bar"><span id="cms-preview-label">Mobile Storefront Preview — Home</span></div>
+                <iframe id="cms-preview-frame" class="cms-preview-frame" src="/mobile/index.html?view=mobile" title="Live Mobile Preview" style="height:68vh;min-height:460px;"></iframe>
             </div>
         </main>
     </div>
@@ -39,11 +45,11 @@
     <nav class="admin-mobile-bottom-nav" aria-label="Admin Mobile Navigation">
         <a href="/admin/mobile/index.html" class="admin-mobile-nav-link">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-            <span>CRUD</span>
+            <span>Dashboard</span>
         </a>
         <a href="/admin/mobile/edit-page.html" class="admin-mobile-nav-link active">
             <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-            <span>Edit Page</span>
+            <span>Storefront</span>
         </a>
         <a href="/admin/mobile/profile.html" class="admin-mobile-nav-link">
             <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>

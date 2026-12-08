@@ -59,6 +59,17 @@ export function applyLandingContent(content: LandingContentMap): void {
     img.src = content[key];
   });
 
+  document.querySelectorAll<HTMLAnchorElement>('[data-cms-href]').forEach((link) => {
+    const key = link.getAttribute('data-cms-href');
+    if (!key || !(key in content) || !content[key]) return;
+    const rawVal = content[key].trim();
+    if (key === 'contact_email') {
+      link.href = `mailto:${rawVal}`;
+    } else if (key === 'contact_mobile' || key === 'contact_telephone') {
+      link.href = `tel:${rawVal.replace(/\s+/g, '')}`;
+    }
+  });
+
   if (content.hero_product_id) {
     const heroBtn = document.getElementById('hero-view-deal-btn');
     const parsedId = parseInt(content.hero_product_id, 10);

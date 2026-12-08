@@ -13,14 +13,24 @@ const MIN_PASSWORD_LENGTH = 8;
 const DESKTOP_TO_MOBILE: Record<string, string> = {
   '/': '/mobile/index.html',
   '/index.html': '/mobile/index.html',
+  '/product': '/mobile/product.html',
   '/product.html': '/mobile/product.html',
+  '/cart': '/mobile/cart.html',
   '/cart.html': '/mobile/cart.html',
+  '/auth': '/mobile/auth.html',
   '/auth.html': '/mobile/auth.html',
+  '/profile': '/mobile/profile.html',
   '/profile.html': '/mobile/profile.html',
+  '/aboutus': '/mobile/aboutus.html',
+  '/aboutus.html': '/mobile/aboutus.html',
+  '/contact': '/mobile/contact.html',
+  '/contact.html': '/mobile/contact.html',
   '/admin': '/admin/mobile/index.html',
   '/admin/': '/admin/mobile/index.html',
   '/admin/index.html': '/admin/mobile/index.html',
+  '/admin/edit-page': '/admin/mobile/edit-page.html',
   '/admin/edit-page.html': '/admin/mobile/edit-page.html',
+  '/admin/profile': '/admin/mobile/profile.html',
   '/admin/profile.html': '/admin/mobile/profile.html',
 };
 
@@ -28,37 +38,48 @@ const MOBILE_TO_DESKTOP: Record<string, string> = {
   '/mobile': '/index.html',
   '/mobile/': '/index.html',
   '/mobile/index.html': '/index.html',
+  '/mobile/product': '/product.html',
   '/mobile/product.html': '/product.html',
+  '/mobile/cart': '/cart.html',
   '/mobile/cart.html': '/cart.html',
+  '/mobile/auth': '/auth.html',
   '/mobile/auth.html': '/auth.html',
+  '/mobile/profile': '/profile.html',
   '/mobile/profile.html': '/profile.html',
+  '/mobile/aboutus': '/aboutus.html',
+  '/mobile/aboutus.html': '/aboutus.html',
+  '/mobile/contact': '/contact.html',
+  '/mobile/contact.html': '/contact.html',
   '/admin/mobile': '/admin/index.html',
   '/admin/mobile/': '/admin/index.html',
   '/admin/mobile/index.html': '/admin/index.html',
+  '/admin/mobile/edit-page': '/admin/edit-page.html',
   '/admin/mobile/edit-page.html': '/admin/edit-page.html',
+  '/admin/mobile/profile': '/admin/profile.html',
   '/admin/mobile/profile.html': '/admin/profile.html',
 };
 
+let mobileRedirectListenersBound = false;
+
 export function isMobileViewport(): boolean {
-  return window.matchMedia('(max-width: 768px)').matches;
+  const narrowViewport = window.matchMedia('(max-width: 768px)').matches;
+  const touchLandscapePhone =
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches &&
+    window.matchMedia('(max-height: 540px)').matches;
+  const uaDataMobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true;
+  const mobileUserAgent = /Android.*Mobile|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  return narrowViewport || touchLandscapePhone || uaDataMobile || mobileUserAgent;
 }
 
 export function isMobilePath(pathname = window.location.pathname): boolean {
   return pathname.startsWith('/mobile/') || pathname === '/mobile' || pathname.startsWith('/admin/mobile');
 }
 
-/**
- * Redirect between desktop and /mobile or /admin/mobile views based on viewport.
- * Preserves query params and hash; exempts /aboutus.html and /contact.html.
- */
-export function initMobileRedirect(): boolean {
+function checkAndApplyDeviceRedirect(): boolean {
   const path = window.location.pathname;
-  if (path === '/aboutus.html' || path === '/contact.html') {
-    return false;
-  }
-
   const params = new URLSearchParams(window.location.search);
-  if (params.get('view') === 'desktop') {
+  const viewOverride = params.get('view');
+  if (viewOverride === 'desktop' || viewOverride === 'mobile') {
     return false;
   }
 
@@ -68,6 +89,34 @@ export function initMobileRedirect(): boolean {
     window.location.replace(`${target}${window.location.search}${window.location.hash}`);
     return true;
   }
+  return false;
+}
+
+/**
+ * Automatically detect desktop vs mobile and apply the corresponding UI,
+ * both on initial load and dynamically when the viewport size or orientation changes.
+ */
+export function initMobileRedirect(): boolean {
+  if (checkAndApplyDeviceRedirect()) {
+    return true;
+  }
+
+  if (!mobileRedirectListenersBound && typeof window !== 'undefined') {
+    mobileRedirectListenersBound = true;
+    let resizeTimer: number | undefined;
+    const recheck = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        checkAndApplyDeviceRedirect();
+      }, 120);
+    };
+
+    const mql = window.matchMedia('(max-width: 768px)');
+    mql.addEventListener('change', recheck);
+    window.addEventListener('resize', recheck, { passive: true });
+    window.addEventListener('orientationchange', recheck, { passive: true });
+  }
+
   return false;
 }
 
@@ -518,6 +567,10 @@ export async function initAuthPage(): Promise<void> {
 }
 
 // Auto-bootstrap when imported directly by auth.html / mobile/auth.html
+if (typeof window !== 'undefined') {
+  initMobileRedirect();
+}
+
 if (typeof document !== 'undefined') {
   const bootAuth = () => {
     if (initMobileRedirect()) return;

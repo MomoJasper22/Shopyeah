@@ -17,6 +17,16 @@ let adminProducts: ProductRow[] = [];
 let adminOrders: OrderRow[] = [];
 let cmsRows: LandingContentRow[] = [];
 
+type CmsPageKey = 'home' | 'about' | 'contact';
+
+interface DefaultCmsField {
+  key: string;
+  section: string;
+  label: string;
+  content_type: 'text' | 'textarea' | 'image' | 'json';
+  value: string;
+}
+
 const CMS_SECTION_LABELS: Record<string, string> = {
   announcement: 'Announcement Bar',
   hero: 'Hero Banner Copy & Buttons',
@@ -24,7 +34,94 @@ const CMS_SECTION_LABELS: Record<string, string> = {
   featured: 'Best Sellers Heading',
   discovery: 'Brand Discovery & About CTA',
   footer: 'Footer Copy',
+  about_hero: 'About Hero Introduction',
+  about_mv: 'Mission & Vision Cards',
+  about_stats: 'Store Impact & Milestones',
+  about_why: 'Why Shop With SHOPYEAH',
+  about_cta: 'About Page Call-to-Action',
+  contact_header: 'Contact Page Header',
+  contact_channels: 'Contact Channels & Operating Hours',
+  contact_form: 'Contact Form Heading & Copy',
 };
+
+const SECTION_PAGE_MAP: Record<string, CmsPageKey> = {
+  announcement: 'home',
+  hero: 'home',
+  hero_card: 'home',
+  featured: 'home',
+  discovery: 'home',
+  footer: 'home',
+  about_hero: 'about',
+  about_mv: 'about',
+  about_stats: 'about',
+  about_why: 'about',
+  about_cta: 'about',
+  contact_header: 'contact',
+  contact_channels: 'contact',
+  contact_form: 'contact',
+};
+
+const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
+  { key: 'promo_text', section: 'announcement', label: 'Announcement Bar Text', content_type: 'text', value: 'Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code SHOPYEAH100 for ₱100 OFF' },
+  { key: 'hero_title', section: 'hero', label: 'Hero Heading', content_type: 'text', value: 'Upgrade Your Tech Life with SHOPYEAH' },
+  { key: 'hero_subtitle', section: 'hero', label: 'Hero Description', content_type: 'textarea', value: 'Discover famous gadgets in the Philippines—from Apple, Samsung, Xiaomi, and ASUS to Sony, Nintendo, and Logitech—at genuine prices with nationwide warranty.' },
+  { key: 'hero_cta_primary', section: 'hero', label: 'Primary Hero Button', content_type: 'text', value: 'Shop Famous Gadgets' },
+  { key: 'hero_cta_secondary', section: 'hero', label: 'Secondary Hero Button', content_type: 'text', value: 'Explore Categories' },
+  { key: 'hero_badge_label', section: 'hero_card', label: 'Featured Card Label', content_type: 'text', value: 'PH Best Seller' },
+  { key: 'hero_card_title', section: 'hero_card', label: 'Featured Card Title', content_type: 'text', value: 'iPhone 15 Pro Max' },
+  { key: 'hero_card_price', section: 'hero_card', label: 'Featured Card Price', content_type: 'text', value: '₱74,990' },
+  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image URL', content_type: 'image', value: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80' },
+  { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product ID (for View Deal)', content_type: 'text', value: '1' },
+  { key: 'featured_heading', section: 'featured', label: 'Best Sellers Section Heading', content_type: 'text', value: 'PH Best Sellers & Flash Deals' },
+  { key: 'featured_subheading', section: 'featured', label: 'Best Sellers Section Subtitle', content_type: 'text', value: 'Top-rated items loved by thousands of Filipino gadget enthusiasts.' },
+  { key: 'discovery_title', section: 'discovery', label: 'Bottom CTA Heading', content_type: 'text', value: 'Looking for a Specific Brand or Gadget?' },
+  { key: 'about_blurb', section: 'discovery', label: 'Bottom CTA / About Blurb', content_type: 'textarea', value: 'Looking for the latest iPhone, Samsung flagship, or Nintendo Switch console? Our customer care specialists are happy to help!' },
+  { key: 'footer_text', section: 'footer', label: 'Footer Store Description', content_type: 'textarea', value: 'Your premier online gadget and electronics storefront in the Philippines. Providing authentic smartphones, laptops, audio gear, and gaming tech with dependable nationwide support.' },
+  { key: 'about_hero_tag', section: 'about_hero', label: 'About Hero Tag', content_type: 'text', value: 'The SHOPYEAH Story' },
+  { key: 'about_hero_title', section: 'about_hero', label: 'About Hero Heading', content_type: 'text', value: 'Welcome to SHOPYEAH' },
+  { key: 'about_hero_description', section: 'about_hero', label: 'About Hero Description', content_type: 'textarea', value: 'Welcome to our website! We are a dedicated team committed to providing quality products and services to our customers across the Philippines. SHOPYEAH makes famous tech brands—including Apple, Samsung, Xiaomi, ASUS, Sony, and Nintendo—accessible, affordable, and dependable for every Filipino.' },
+  { key: 'about_mission_title', section: 'about_mv', label: 'Mission Card Title', content_type: 'text', value: 'Our Mission' },
+  { key: 'about_mission_text', section: 'about_mv', label: 'Mission Description', content_type: 'textarea', value: 'To provide excellent service and satisfy our customers. We achieve this by sourcing rigorously tested, genuine electronics, providing transparent pricing with zero surprise markups, and delivering prompt, attentive after-sales support.' },
+  { key: 'about_vision_title', section: 'about_mv', label: 'Vision Card Title', content_type: 'text', value: 'Our Vision' },
+  { key: 'about_vision_text', section: 'about_mv', label: 'Vision Description', content_type: 'textarea', value: 'To become a trusted and successful organization. We envision SHOPYEAH as the go-to online destination where tech enthusiasts, students, work-from-home professionals, and modern households discover lifestyle tech with absolute peace of mind.' },
+  { key: 'about_stat_1_value', section: 'about_stats', label: 'Stat 1 Value', content_type: 'text', value: '25,000+' },
+  { key: 'about_stat_1_label', section: 'about_stats', label: 'Stat 1 Label', content_type: 'text', value: 'Happy Filipino Shoppers' },
+  { key: 'about_stat_2_value', section: 'about_stats', label: 'Stat 2 Value', content_type: 'text', value: '100%' },
+  { key: 'about_stat_2_label', section: 'about_stats', label: 'Stat 2 Label', content_type: 'text', value: 'Authentic Quality Gear' },
+  { key: 'about_stat_3_value', section: 'about_stats', label: 'Stat 3 Value', content_type: 'text', value: '99.4%' },
+  { key: 'about_stat_3_label', section: 'about_stats', label: 'Stat 3 Label', content_type: 'text', value: 'On-Time Nationwide Dispatch' },
+  { key: 'about_stat_4_value', section: 'about_stats', label: 'Stat 4 Value', content_type: 'text', value: '4.8 / 5.0' },
+  { key: 'about_stat_4_label', section: 'about_stats', label: 'Stat 4 Label', content_type: 'text', value: 'Average Customer Satisfaction' },
+  { key: 'about_why_title', section: 'about_why', label: 'Why Shop Section Title', content_type: 'text', value: 'Why Shop With SHOPYEAH?' },
+  { key: 'about_why_subtitle', section: 'about_why', label: 'Why Shop Section Subtitle', content_type: 'text', value: 'The four cornerstones behind our trusted e-commerce service.' },
+  { key: 'about_why_1_title', section: 'about_why', label: 'Cornerstone 1 Title', content_type: 'text', value: 'Curated Selection' },
+  { key: 'about_why_1_desc', section: 'about_why', label: 'Cornerstone 1 Description', content_type: 'textarea', value: 'Every product is handpicked and verified for authentic serial numbers, battery safety, and durability.' },
+  { key: 'about_why_2_title', section: 'about_why', label: 'Cornerstone 2 Title', content_type: 'text', value: 'Pocket-Friendly Prices' },
+  { key: 'about_why_2_desc', section: 'about_why', label: 'Cornerstone 2 Description', content_type: 'textarea', value: 'Competitive Philippine Peso pricing without middlemen markups or hidden service fees.' },
+  { key: 'about_why_3_title', section: 'about_why', label: 'Cornerstone 3 Title', content_type: 'text', value: 'Nationwide Express Delivery' },
+  { key: 'about_why_3_desc', section: 'about_why', label: 'Cornerstone 3 Description', content_type: 'textarea', value: 'Partnered with trusted couriers for dependable door-to-door delivery with live tracking.' },
+  { key: 'about_why_4_title', section: 'about_why', label: 'Cornerstone 4 Title', content_type: 'text', value: 'Worry-Free After-Sales' },
+  { key: 'about_why_4_desc', section: 'about_why', label: 'Cornerstone 4 Description', content_type: 'textarea', value: '7-day replacement warranty on manufacturing defects with responsive customer care.' },
+  { key: 'about_cta_title', section: 'about_cta', label: 'About CTA Heading', content_type: 'text', value: 'Ready to Upgrade Your Daily Tech?' },
+  { key: 'about_cta_desc', section: 'about_cta', label: 'About CTA Description', content_type: 'textarea', value: 'Browse through all 25 top-rated smartphones, laptops, headphones, and gaming consoles today.' },
+  { key: 'about_cta_btn', section: 'about_cta', label: 'About CTA Button Label', content_type: 'text', value: 'Explore Products Catalog' },
+  { key: 'contact_page_title', section: 'contact_header', label: 'Contact Page Heading', content_type: 'text', value: 'Contact Customer Care' },
+  { key: 'contact_page_subtitle', section: 'contact_header', label: 'Contact Page Subtitle', content_type: 'textarea', value: 'Have questions about your order, gadget warranties, or product compatibility? We\'re here to help you every step of the way.' },
+  { key: 'contact_email_title', section: 'contact_channels', label: 'Email Card Title', content_type: 'text', value: 'Customer Support Email' },
+  { key: 'contact_email_desc', section: 'contact_channels', label: 'Email Card Description', content_type: 'text', value: 'For order queries, tracking, or support:' },
+  { key: 'contact_email', section: 'contact_channels', label: 'Support Email Address', content_type: 'text', value: 'shopyeah@gmail.com' },
+  { key: 'contact_mobile_title', section: 'contact_channels', label: 'Mobile Card Title', content_type: 'text', value: 'Mobile Contact Number' },
+  { key: 'contact_mobile_desc', section: 'contact_channels', label: 'Mobile Card Description', content_type: 'text', value: 'Call or SMS for immediate inquiries:' },
+  { key: 'contact_mobile', section: 'contact_channels', label: 'Mobile Contact Number', content_type: 'text', value: '09123456789' },
+  { key: 'contact_telephone_title', section: 'contact_channels', label: 'Telephone Card Title', content_type: 'text', value: 'Telephone Landline' },
+  { key: 'contact_telephone_desc', section: 'contact_channels', label: 'Telephone Card Description', content_type: 'text', value: 'Customer hotline:' },
+  { key: 'contact_telephone', section: 'contact_channels', label: 'Telephone Number', content_type: 'text', value: '+2123456' },
+  { key: 'contact_hours_title', section: 'contact_channels', label: 'Operating Hours Title', content_type: 'text', value: 'Operating Hours & Dispatch' },
+  { key: 'contact_hours', section: 'contact_channels', label: 'Operating Hours Schedule', content_type: 'text', value: 'Monday to Saturday: 9:00 AM – 6:00 PM PHT' },
+  { key: 'contact_hours_note', section: 'contact_channels', label: 'Operating Hours Note', content_type: 'textarea', value: 'Orders placed on Sundays are processed early Monday morning.' },
+  { key: 'contact_form_title', section: 'contact_form', label: 'Contact Form Heading', content_type: 'text', value: 'Send Us a Message' },
+  { key: 'contact_form_subtitle', section: 'contact_form', label: 'Contact Form Subtitle', content_type: 'textarea', value: 'Fill out the form below and our dedicated support team will reach back out within 24 hours.' },
+];
 
 function renderAdminIdentity(profile: Profile): void {
   const nameEl = document.getElementById('admin-sidebar-name');
@@ -455,7 +552,7 @@ function initAdminDashboard(): void {
 }
 
 /* ==========================================================================
-   WordPress-Style Visual Landing Page CMS Editor (edit-page.html)
+   WordPress-Style Visual Storefront CMS Editor (edit-page.html)
    ========================================================================== */
 
 function pushLivePreviewPatch(key: string, value: string, contentType: string): void {
@@ -476,6 +573,16 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
     return;
   }
 
+  if (key === 'contact_email' || key === 'contact_mobile' || key === 'contact_telephone') {
+    doc.querySelectorAll<HTMLAnchorElement>(`[data-cms-href="${key}"]`).forEach((link) => {
+      if (key === 'contact_email') {
+        link.href = `mailto:${value.trim()}`;
+      } else {
+        link.href = `tel:${value.trim().replace(/\s+/g, '')}`;
+      }
+    });
+  }
+
   doc.querySelectorAll<HTMLElement>(`[data-cms-key="${key}"]`).forEach((el) => {
     if (key === 'promo_text') {
       el.innerHTML = `<svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>${escapeHtml(value).replace(/SHOPYEAH100/g, '<strong>SHOPYEAH100</strong>')}`;
@@ -485,6 +592,17 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
       el.textContent = value;
     }
   });
+}
+
+function getPreviewUrlForPage(page: CmsPageKey): string {
+  const mobile = isMobilePath();
+  if (page === 'about') {
+    return mobile ? '/mobile/aboutus.html?view=mobile' : '/aboutus.html?view=desktop';
+  }
+  if (page === 'contact') {
+    return mobile ? '/mobile/contact.html?view=mobile' : '/contact.html?view=desktop';
+  }
+  return mobile ? '/mobile/index.html?view=mobile' : '/index.html?view=desktop';
 }
 
 async function initCmsEditorPage(): Promise<void> {
@@ -497,11 +615,38 @@ async function initCmsEditorPage(): Promise<void> {
     .order('section', { ascending: true });
 
   if (error) {
-    showToast('Failed to load CMS content: ' + error.message, 'error');
+    showToast('Failed to load storefront content: ' + error.message, 'error');
     return;
   }
 
-  cmsRows = (data || []) as LandingContentRow[];
+  const dbRows = (data || []) as LandingContentRow[];
+  const byKey = new Map<string, LandingContentRow>();
+  for (const row of dbRows) {
+    byKey.set(row.key, row);
+  }
+  for (const def of DEFAULT_CMS_FIELDS) {
+    if (!byKey.has(def.key)) {
+      byKey.set(def.key, def);
+    }
+  }
+
+  // Preserve predictable section order from DEFAULT_CMS_FIELDS, then append any extra custom keys
+  const orderedRows: LandingContentRow[] = [];
+  const seenKeys = new Set<string>();
+  for (const def of DEFAULT_CMS_FIELDS) {
+    const row = byKey.get(def.key);
+    if (row) {
+      orderedRows.push(row);
+      seenKeys.add(def.key);
+    }
+  }
+  for (const row of dbRows) {
+    if (!seenKeys.has(row.key)) {
+      orderedRows.push(row);
+    }
+  }
+
+  cmsRows = orderedRows;
   const grouped = new Map<string, LandingContentRow[]>();
   for (const row of cmsRows) {
     const list = grouped.get(row.section) || [];
@@ -509,8 +654,11 @@ async function initCmsEditorPage(): Promise<void> {
     grouped.set(row.section, list);
   }
 
+  let activePage: CmsPageKey = 'home';
+
   container.innerHTML = Array.from(grouped.entries())
     .map(([section, rows]) => {
+      const page = SECTION_PAGE_MAP[section] || 'home';
       const fieldsHtml = rows
         .map((row) => {
           if (row.content_type === 'textarea') {
@@ -542,12 +690,68 @@ async function initCmsEditorPage(): Promise<void> {
         .join('');
 
       return `
-        <section class="cms-section-group">
+        <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
           <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
           ${fieldsHtml}
         </section>`;
     })
     .join('');
+
+  const syncAllPreviewInputs = () => {
+    container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
+      const key = input.getAttribute('data-cms-input') || '';
+      const type = input.getAttribute('data-cms-type') || 'text';
+      pushLivePreviewPatch(key, input.value, type);
+    });
+  };
+
+  const previewFrame = document.getElementById('cms-preview-frame') as HTMLIFrameElement | null;
+  previewFrame?.addEventListener('load', () => {
+    syncAllPreviewInputs();
+    // Re-apply after async initCms() completes inside iframe if needed
+    setTimeout(syncAllPreviewInputs, 450);
+  });
+
+  const pageLabels: Record<CmsPageKey, string> = {
+    home: 'Home',
+    about: 'About Us',
+    contact: 'Contact Us',
+  };
+
+  const switchStorefrontPage = (page: CmsPageKey) => {
+    activePage = page;
+    document.querySelectorAll<HTMLButtonElement>('[data-cms-page-tab]').forEach((tab) => {
+      const isSelected = tab.getAttribute('data-cms-page-tab') === page;
+      tab.classList.toggle('active', isSelected);
+      tab.setAttribute('aria-selected', String(isSelected));
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-cms-page]').forEach((sectionEl) => {
+      sectionEl.hidden = sectionEl.getAttribute('data-cms-page') !== page;
+    });
+
+    const targetUrl = getPreviewUrlForPage(page);
+    if (previewFrame && previewFrame.getAttribute('src') !== targetUrl) {
+      previewFrame.src = targetUrl;
+    }
+    const previewLabel = document.getElementById('cms-preview-label');
+    if (previewLabel) {
+      previewLabel.textContent = `${isMobilePath() ? 'Mobile Storefront Preview' : 'Live Storefront Preview'} — ${pageLabels[page]}`;
+    }
+    const openLink = document.getElementById('cms-preview-open-link') as HTMLAnchorElement | null;
+    if (openLink) {
+      openLink.href = targetUrl;
+    }
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('[data-cms-page-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const pageAttr = tab.getAttribute('data-cms-page-tab');
+      if (pageAttr === 'about' || pageAttr === 'contact' || pageAttr === 'home') {
+        switchStorefrontPage(pageAttr);
+      }
+    });
+  });
 
   container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
     input.addEventListener('input', () => {
@@ -583,11 +787,15 @@ async function initCmsEditorPage(): Promise<void> {
       const mode = btn.getAttribute('data-cms-view-toggle');
       const controls = document.querySelector<HTMLElement>('.cms-controls-pane');
       const preview = document.querySelector<HTMLElement>('.cms-preview-pane');
+      const pageTabs = document.querySelector<HTMLElement>('.cms-page-tabs-mobile');
       document.querySelectorAll('[data-cms-view-toggle]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       if (controls && preview) {
         controls.hidden = mode === 'preview';
         preview.hidden = mode !== 'preview';
+      }
+      if (pageTabs) {
+        pageTabs.hidden = false;
       }
     });
   });
@@ -609,6 +817,8 @@ async function initCmsEditorPage(): Promise<void> {
       }
     });
 
+    if (!publishBtn) return;
+    const prevLabel = publishBtn.textContent || 'Publish / Save Changes';
     publishBtn.disabled = true;
     publishBtn.textContent = 'Publishing…';
 
@@ -617,22 +827,28 @@ async function initCmsEditorPage(): Promise<void> {
       .upsert(updates, { onConflict: 'key' });
 
     publishBtn.disabled = false;
-    publishBtn.textContent = 'Publish / Save Changes';
+    publishBtn.textContent = prevLabel;
 
     if (upsertErr) {
       showToast(upsertErr.message, 'error');
       return;
     }
 
-    const frame = document.getElementById('cms-preview-frame') as HTMLIFrameElement | null;
-    if (frame?.contentWindow) frame.contentWindow.location.reload();
-    showToast('Landing page changes published live!', 'success');
+    if (previewFrame?.contentWindow) previewFrame.contentWindow.location.reload();
+    showToast('Storefront changes published live!', 'success');
   });
 }
 
 /* ==========================================================================
    Admin Profile & Settings (admin/profile.html & admin/mobile/profile.html)
    ========================================================================== */
+
+function formatAdminDate(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 function initAdminProfilePage(profile: Profile): void {
   const form = document.getElementById('admin-profile-form') as HTMLFormElement | null;
@@ -643,11 +859,26 @@ function initAdminProfilePage(profile: Profile): void {
   const emailInput = document.getElementById('admin-prof-email') as HTMLInputElement;
   const avatarInput = document.getElementById('admin-prof-avatar-url') as HTMLInputElement;
   const avatarPreview = document.getElementById('admin-prof-avatar-preview');
+  const heroNameEl = document.getElementById('admin-prof-hero-name');
+  const heroEmailEl = document.getElementById('admin-prof-hero-email');
+  const memberSinceEl = document.getElementById('admin-prof-member-since');
+  const updatedAtEl = document.getElementById('admin-prof-updated-at');
+  const accountIdEl = document.getElementById('admin-prof-account-id');
+
+  const syncHeroMeta = (p: Profile) => {
+    const display = p.full_name?.trim() || p.email.split('@')[0];
+    if (heroNameEl) heroNameEl.textContent = display;
+    if (heroEmailEl) heroEmailEl.textContent = p.email;
+    if (memberSinceEl) memberSinceEl.textContent = formatAdminDate(p.created_at);
+    if (updatedAtEl) updatedAtEl.textContent = formatAdminDate(p.updated_at);
+    if (accountIdEl) accountIdEl.textContent = p.id ? `${p.id.slice(0, 8)}…${p.id.slice(-4)}` : '—';
+  };
 
   nameInput.value = profile.full_name || '';
   phoneInput.value = profile.phone || '';
   emailInput.value = profile.email || '';
   avatarInput.value = profile.avatar_url || '';
+  syncHeroMeta(profile);
 
   const renderPreview = (url: string, name: string) => {
     if (!avatarPreview) return;
@@ -659,9 +890,27 @@ function initAdminProfilePage(profile: Profile): void {
       .toUpperCase();
     avatarPreview.innerHTML = url
       ? `<img src="${escapeHtml(url)}" alt="Admin Avatar">`
-      : escapeHtml(initials);
+      : escapeHtml(initials || 'AD');
   };
   renderPreview(profile.avatar_url, profile.full_name);
+
+  avatarInput.addEventListener('input', () => {
+    renderPreview(avatarInput.value.trim(), nameInput.value.trim());
+  });
+
+  nameInput.addEventListener('input', () => {
+    const display = nameInput.value.trim() || profile.email.split('@')[0];
+    if (heroNameEl) heroNameEl.textContent = display;
+    if (!avatarInput.value.trim()) {
+      renderPreview('', display);
+    }
+  });
+
+  document.getElementById('admin-prof-avatar-clear')?.addEventListener('click', () => {
+    avatarInput.value = '';
+    renderPreview('', nameInput.value.trim());
+    showToast('Photo cleared. Save profile to apply.', 'info');
+  });
 
   document.getElementById('admin-prof-avatar-file')?.addEventListener('change', async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -679,6 +928,13 @@ function initAdminProfilePage(profile: Profile): void {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const saveBtn = document.getElementById('admin-prof-save-btn') as HTMLButtonElement | null;
+    const prevText = saveBtn?.textContent || 'Save Profile Changes';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+    }
+
     const { data: updated, error } = await supabase
       .from('profiles')
       .update({
@@ -690,6 +946,11 @@ function initAdminProfilePage(profile: Profile): void {
       .select('*')
       .single();
 
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = prevText;
+    }
+
     if (error) {
       showToast(error.message, 'error');
       return;
@@ -697,18 +958,49 @@ function initAdminProfilePage(profile: Profile): void {
     if (updated) {
       currentAdminProfile = updated as Profile;
       renderAdminIdentity(currentAdminProfile);
+      syncHeroMeta(currentAdminProfile);
+      renderPreview(currentAdminProfile.avatar_url, currentAdminProfile.full_name);
     }
     showToast('Admin profile updated!', 'success');
   });
 
+  document.querySelectorAll<HTMLButtonElement>('[data-admin-pwd-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-admin-pwd-toggle') || '';
+      const input = document.getElementById(targetId) as HTMLInputElement | null;
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-pressed', String(show));
+    });
+  });
+
   document.getElementById('admin-password-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const currentPwd = (document.getElementById('admin-pwd-current') as HTMLInputElement).value;
-    const newPwd = (document.getElementById('admin-pwd-new') as HTMLInputElement).value;
+    const currentPwdInput = document.getElementById('admin-pwd-current') as HTMLInputElement;
+    const newPwdInput = document.getElementById('admin-pwd-new') as HTMLInputElement;
+    const confirmPwdInput = document.getElementById('admin-pwd-confirm') as HTMLInputElement | null;
+    const currentPwd = currentPwdInput.value;
+    const newPwd = newPwdInput.value;
+    const confirmPwd = confirmPwdInput ? confirmPwdInput.value : newPwd;
 
     if (!currentPwd || newPwd.length < 8) {
       showToast('Enter current password and a new password (8+ chars).', 'error');
       return;
+    }
+
+    if (confirmPwd !== newPwd) {
+      showToast('New password and confirmation do not match.', 'error');
+      confirmPwdInput?.focus();
+      return;
+    }
+
+    const pwdBtn = document.getElementById('admin-pwd-save-btn') as HTMLButtonElement | null;
+    const prevText = pwdBtn?.textContent || 'Update Password';
+    if (pwdBtn) {
+      pwdBtn.disabled = true;
+      pwdBtn.textContent = 'Updating…';
     }
 
     const { error: verifyErr } = await supabase.auth.signInWithPassword({
@@ -716,17 +1008,26 @@ function initAdminProfilePage(profile: Profile): void {
       password: currentPwd,
     });
     if (verifyErr) {
+      if (pwdBtn) {
+        pwdBtn.disabled = false;
+        pwdBtn.textContent = prevText;
+      }
       showToast('Current password is incorrect.', 'error');
       return;
     }
 
     const { error: updateErr } = await supabase.auth.updateUser({ password: newPwd });
+    if (pwdBtn) {
+      pwdBtn.disabled = false;
+      pwdBtn.textContent = prevText;
+    }
     if (updateErr) {
       showToast(updateErr.message, 'error');
       return;
     }
-    (document.getElementById('admin-pwd-current') as HTMLInputElement).value = '';
-    (document.getElementById('admin-pwd-new') as HTMLInputElement).value = '';
+    currentPwdInput.value = '';
+    newPwdInput.value = '';
+    if (confirmPwdInput) confirmPwdInput.value = '';
     showToast('Password updated!', 'success');
   });
 }
@@ -745,9 +1046,14 @@ async function initAdminApp(): Promise<void> {
   document.body.classList.remove('admin-loading');
   renderAdminIdentity(profile);
 
-  document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
+  const handleLogout = async () => {
     await signOutUser();
     window.location.href = getAuthPageUrl();
+  };
+
+  document.getElementById('admin-logout-btn')?.addEventListener('click', handleLogout);
+  document.querySelectorAll<HTMLButtonElement>('[data-admin-logout]').forEach((btn) => {
+    btn.addEventListener('click', handleLogout);
   });
 
   // Mobile bottom tabs or store view link adaptation
