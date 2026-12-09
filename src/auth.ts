@@ -323,7 +323,7 @@ export async function initAuthPage(): Promise<void> {
     const loginErrBox = loginForm.querySelector<HTMLElement>('.auth-form-error');
     if (loginErrBox) {
       loginErrBox.textContent =
-        'Signed in, but could not load your profile from Supabase. Please run the latest supabase_schema.sql GRANT statements in Supabase SQL Editor.';
+        'Signed in, but could not load your profile. Please try again or contact support.';
       loginErrBox.hidden = false;
     }
   }
@@ -467,7 +467,7 @@ export async function initAuthPage(): Promise<void> {
         setBusy(submitBtn, false);
         setFormError(
           loginForm,
-          'Signed in, but could not read your profile from Supabase. Ensure supabase_schema.sql (including GRANT statements) has been run.'
+          'Signed in, but could not load your profile. Please try again or contact support.'
         );
         return;
       }
@@ -540,7 +540,7 @@ export async function initAuthPage(): Promise<void> {
         setBusy(submitBtn, false);
         setFormError(
           registerForm,
-          'Account created, but could not load your profile from Supabase. Ensure supabase_schema.sql (including GRANT statements) has been run.'
+          'Account created, but could not load your profile. Please try signing in again.'
         );
         return;
       }

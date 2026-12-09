@@ -456,6 +456,9 @@ function openProductModal(product: ProductRow | null): void {
     product?.metadata?.options_config ? JSON.stringify(product.metadata.options_config, null, 2) : ''
   );
 
+  const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
+  if (fileInput) fileInput.value = '';
+
   modal.classList.add('is-active');
 }
 

@@ -126,11 +126,6 @@
                                 <p class="field-error" id="login-password-error"></p>
                             </div>
 
-                            <label class="check-row">
-                                <input type="checkbox" id="login-remember" checked>
-                                <span>Keep me signed in on this device</span>
-                            </label>
-
                             <button type="submit" class="btn btn-lg btn-block">Sign in</button>
 
                             <p class="auth-switch">New to SHOPYEAH? <button type="button" class="link-btn" data-auth-switch="register">Create an account</button></p>
@@ -177,20 +172,6 @@
 
                             <p class="auth-switch">Already have an account? <button type="button" class="link-btn" data-auth-switch="login">Sign in</button></p>
                         </form>
-                    </div>
-
-                    <!-- Shown when someone is already signed in (with link to profile) -->
-                    <div id="auth-signed-in" hidden>
-                        <dl class="auth-account-details">
-                            <div><dt>Name</dt><dd id="auth-user-name"></dd></div>
-                            <div><dt>Email</dt><dd id="auth-user-email"></dd></div>
-                            <div><dt>Mobile</dt><dd id="auth-user-phone"></dd></div>
-                        </dl>
-                        <div class="auth-signed-in-actions">
-                            <a href="profile.html" class="btn btn-lg">Go to My Profile & Settings</a>
-                            <a href="product.html" class="btn btn-secondary btn-lg">Continue Shopping</a>
-                            <button type="button" class="btn btn-outline btn-lg" id="btn-logout">Log out</button>
-                        </div>
                     </div>
                 </div>
             </div>

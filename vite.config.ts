@@ -61,8 +61,6 @@ export default defineConfig(({ mode }) => {
   const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL || '';
   const supabasePublishableKey =
     env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
-  const paymongoPublicKey =
-    env.NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY || process.env.NEXT_PUBLIC_PAYMONGO_PUBLIC_KEY || '';
 
   if (!supabaseUrl || !supabasePublishableKey) {
     console.warn(
@@ -76,7 +74,6 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.PUBLIC_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(supabasePublishableKey),
-      'import.meta.env.PUBLIC_PAYMONGO_PUBLIC_KEY': JSON.stringify(paymongoPublicKey),
     },
     build: {
       outDir: 'dist',

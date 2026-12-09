@@ -12,6 +12,7 @@ import {
   type ProductOptionsConfig,
   type CartItem,
   type OrderRow,
+  type Profile,
 } from './supabase';
 import {
   initMobileRedirect,
@@ -61,6 +62,7 @@ let activeSortOption = 'featured';
 
 let buyNowMode = false;
 let buyNowModalShown = false;
+let cachedCartProfile: Profile | null | undefined;
 let detailState: DetailState | null = null;
 let detailLastFocus: Element | null = null;
 
@@ -68,7 +70,7 @@ let detailLastFocus: Element | null = null;
    Cart State Management (localStorage + sessionStorage for Buy Now)
    ========================================================================== */
 
-export function getCart(): CartItem[] {
+function getCart(): CartItem[] {
   try {
     const data = localStorage.getItem(CART_STORAGE_KEY);
     return data ? (JSON.parse(data) as CartItem[]) : [];
@@ -78,7 +80,7 @@ export function getCart(): CartItem[] {
   }
 }
 
-export function saveCart(cart: CartItem[]): void {
+function saveCart(cart: CartItem[]): void {
   try {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     syncCartBadgeFromStorage();
@@ -142,7 +144,7 @@ function buildCartItem(product: Product, variant: ComputedVariant, quantity: num
   };
 }
 
-export function addToCart(
+function addToCart(
   product: Product,
   quantity = 1,
   triggerBtn: HTMLButtonElement | null = null,
@@ -183,7 +185,7 @@ export function addToCart(
   showToast(`Added "${v.title}"${v.label ? ` (${v.label})` : ''} to cart!`, 'success');
 }
 
-export async function buyNow(
+async function buyNow(
   product: Product,
   quantity: number,
   variant: ComputedVariant
@@ -236,7 +238,7 @@ function clearCart(): void {
    Products Fetching & Preserved Card UI
    ========================================================================== */
 
-export async function fetchProducts(forceRefresh = false): Promise<Product[]> {
+async function fetchProducts(forceRefresh = false): Promise<Product[]> {
   if (allProducts.length > 0 && !forceRefresh) return allProducts;
 
   const { data, error } = await supabase
@@ -266,11 +268,11 @@ function renderStars(rating: number): string {
   return starsHtml;
 }
 
-export function getProductConfig(product: Product): ProductOptionsConfig | null {
+function getProductConfig(product: Product): ProductOptionsConfig | null {
   return product.optionsConfig;
 }
 
-export function productHasOptions(product: Product): boolean {
+function productHasOptions(product: Product): boolean {
   const config = getProductConfig(product);
   return Boolean(config && config.groups && config.groups.length > 0);
 }
@@ -278,7 +280,7 @@ export function productHasOptions(product: Product): boolean {
 /**
  * Exact preserved Product Card HTML matching original style.css & app.js
  */
-export function createProductCardHTML(product: Product): string {
+function createProductCardHTML(product: Product): string {
   const hasOptions = productHasOptions(product);
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price
@@ -701,7 +703,7 @@ function updateDetailDynamic(): void {
   });
 }
 
-export function openProductDetail(productId: number, triggerEl: Element | null = null): void {
+function openProductDetail(productId: number, triggerEl: Element | null = null): void {
   const product = allProducts.find((p) => p.id === productId);
   if (!product) return;
 
@@ -922,6 +924,7 @@ async function initCartPage(): Promise<void> {
     showToast('PayMongo checkout was cancelled. Your items are still in your cart.', 'info');
   }
 
+  cachedCartProfile = await getCurrentProfile();
   await renderCartView();
   window.addEventListener('cart-updated', () => {
     void renderCartView();
@@ -968,7 +971,10 @@ async function renderCartView(): Promise<void> {
   const grandTotal = Math.max(0, subtotal - promoDiscount + shippingFee);
   const codAllowed = grandTotal <= COD_MAX_AMOUNT;
 
-  const profile = await getCurrentProfile();
+  if (cachedCartProfile === undefined) {
+    cachedCartProfile = await getCurrentProfile();
+  }
+  const profile = cachedCartProfile;
   const savedAddr = profile?.default_address;
   const formattedAddress = savedAddr
     ? [savedAddr.street, savedAddr.barangay, savedAddr.city, savedAddr.province, savedAddr.zip]
@@ -1359,10 +1365,11 @@ function attachCartEventListeners(grandTotal: number): void {
           paymentMethod,
           promoCode,
           isMobile: isMobilePath(),
+          isBuyNow: buyNowMode,
         }),
       });
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         mode?: 'cod' | 'paymongo';
         checkoutUrl?: string;
         trackingId?: string;
@@ -1370,7 +1377,7 @@ function attachCartEventListeners(grandTotal: number): void {
       };
 
       if (!res.ok) {
-        throw new Error(data.error || 'Checkout failed.');
+        throw new Error(data.error || `Checkout failed (HTTP ${res.status}).`);
       }
 
       if (data.mode === 'paymongo' && data.checkoutUrl) {
@@ -1431,7 +1438,7 @@ async function verifyReturnPaymentIfPresent(): Promise<string | null> {
     const res = await fetch(`/api/checkout?order_id=${encodeURIComponent(orderId)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    const data = (await res.json()) as { verified?: boolean; order?: OrderRow };
+    const data = (await res.json().catch(() => ({}))) as { verified?: boolean; order?: OrderRow };
     if (res.ok && data.verified) {
       const mode = sessionStorage.getItem(PENDING_CHECKOUT_MODE_KEY);
       sessionStorage.removeItem(PENDING_CHECKOUT_MODE_KEY);
@@ -1644,7 +1651,14 @@ async function initProfilePage(): Promise<void> {
       .order('created_at', { ascending: false });
 
     const orders = (ordersData || []) as OrderRow[];
-    if (ordersErr || orders.length === 0) {
+    if (ordersErr) {
+      ordersContainer.innerHTML = `
+          <div class="empty-state" style="padding: 2.5rem 1.5rem; text-align: center;">
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-sale-text);">Unable to load order history</h3>
+            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin: 0;">${escapeHtml(ordersErr.message)}</p>
+          </div>
+        `;
+    } else if (orders.length === 0) {
       const shopHref = isMobilePath() ? '/mobile/product.html' : '/product.html';
       ordersContainer.innerHTML = `
           <div class="empty-state" style="padding: 3rem 1.5rem; text-align: center;">

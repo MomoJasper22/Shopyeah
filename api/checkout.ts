@@ -50,6 +50,21 @@ function getSupabaseAdmin() {
   });
 }
 
+function getPaymongoSecret(): { key: string; error?: string } {
+  const key = (process.env.PAYMONGO_SECRET_KEY || '').trim().replace(/^['"]|['"]$/g, '');
+  if (!key) {
+    return { key: '', error: 'PAYMONGO_SECRET_KEY is not configured on the server.' };
+  }
+  if (!key.startsWith('sk_')) {
+    return {
+      key: '',
+      error:
+        'PAYMONGO_SECRET_KEY must be a PayMongo secret key (sk_test_... or sk_live_...), not a public key.',
+    };
+  }
+  return { key };
+}
+
 function getOrigin(req: VercelRequest): string {
   const originHeader = req.headers.origin;
   if (typeof originHeader === 'string' && /^https?:\/\/[^/\s]+$/i.test(originHeader)) {
@@ -213,12 +228,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ verified: false, order });
       }
 
-      const paymongoSecret = process.env.PAYMONGO_SECRET_KEY || '';
-      if (!paymongoSecret) {
-        return res.status(500).json({ error: 'PayMongo secret key not configured.' });
+      const pmAuth = getPaymongoSecret();
+      if (!pmAuth.key) {
+        return res.status(500).json({ error: pmAuth.error });
       }
 
-      const basicAuth = Buffer.from(`${paymongoSecret}:`).toString('base64');
+      const basicAuth = Buffer.from(`${pmAuth.key}:`).toString('base64');
       const pmRes = await fetch(
         `https://api.paymongo.com/v1/checkout_sessions/${encodeURIComponent(order.paymongo_checkout_id)}`,
         {
@@ -264,6 +279,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           );
           return res.status(200).json({ verified: true, order: updatedOrder });
         }
+
+        const { data: latestOrder } = await supabaseAdmin
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('id', order.id)
+          .single();
+        if (latestOrder?.payment_status === 'paid') {
+          return res.status(200).json({ verified: true, order: latestOrder });
+        }
       }
 
       return res.status(200).json({ verified: false, order });
@@ -282,6 +306,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       paymentMethod?: 'cod' | 'gcash' | 'maya' | 'card';
       promoCode?: string;
       isMobile?: boolean;
+      isBuyNow?: boolean;
     };
 
     const items = Array.isArray(body.items) ? body.items : [];
@@ -291,6 +316,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const paymentMethod = body.paymentMethod;
     const promoCode = (body.promoCode || '').trim().toUpperCase();
     const isMobile = Boolean(body.isMobile);
+    const isBuyNow = Boolean(body.isBuyNow);
 
     if (!items.length || items.length > 50) {
       return res.status(400).json({ error: 'Cart items are required.' });
@@ -300,6 +326,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (!paymentMethod || !['cod', 'gcash', 'maya', 'card'].includes(paymentMethod)) {
       return res.status(400).json({ error: 'Invalid payment method.' });
+    }
+
+    const pmAuth = paymentMethod === 'cod' ? { key: '' } : getPaymongoSecret();
+    if (paymentMethod !== 'cod' && !pmAuth.key) {
+      return res.status(500).json({ error: pmAuth.error });
     }
 
     const productIds = [...new Set(items.map((i) => Number(i.productId)).filter((id) => Number.isInteger(id) && id > 0))];
@@ -416,20 +447,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const paymongoSecret = process.env.PAYMONGO_SECRET_KEY || '';
-    if (!paymongoSecret) {
-      return res.status(500).json({ error: 'PayMongo secret key not configured on server.' });
-    }
-
     const origin = getOrigin(req);
     const mobilePrefix = isMobile ? '/mobile' : '';
     const successUrl = `${origin}${mobilePrefix}/profile.html?tab=orders&checkout=success&order_id=${createdOrder.id}`;
-    const cancelUrl = `${origin}${mobilePrefix}/cart.html?checkout=cancelled&order_id=${createdOrder.id}`;
+    const cancelUrl = `${origin}${mobilePrefix}/cart.html?checkout=cancelled&order_id=${createdOrder.id}${isBuyNow ? '&buynow=1' : ''}`;
 
     const paymongoMethod = paymentMethod === 'maya' ? 'paymaya' : paymentMethod;
     const lineItems = buildPaymongoLineItems(resolvedItems, discountAmount, shippingFee);
 
-    const basicAuth = Buffer.from(`${paymongoSecret}:`).toString('base64');
+    const basicAuth = Buffer.from(`${pmAuth.key}:`).toString('base64');
     const pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
       method: 'POST',
       headers: {
@@ -464,14 +490,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }),
     });
 
-    const pmData = (await pmRes.json()) as {
+    const pmData = (await pmRes.json().catch(() => ({}))) as {
       data?: { id?: string; attributes?: { checkout_url?: string } };
-      errors?: Array<{ detail?: string }>;
+      errors?: Array<{ code?: string; detail?: string }>;
     };
 
     if (!pmRes.ok || !pmData.data?.attributes?.checkout_url) {
-      await supabaseAdmin.from('orders').update({ payment_status: 'failed' }).eq('id', createdOrder.id);
-      const errDetail = pmData.errors?.[0]?.detail || 'PayMongo checkout session creation failed.';
+      // Remove unstarted order so failed PayMongo attempts do not pollute order history
+      await supabaseAdmin.from('orders').delete().eq('id', createdOrder.id);
+      const errDetail = pmData.errors?.[0]?.detail || `PayMongo checkout session failed (HTTP ${pmRes.status}).`;
+      if (pmRes.status === 401) {
+        return res.status(502).json({
+          error: `PayMongo rejected PAYMONGO_SECRET_KEY (HTTP 401: ${errDetail}). Verify your active Secret Key (sk_test_... or sk_live_...) in Vercel Production Environment Variables and redeploy.`,
+        });
+      }
       return res.status(502).json({ error: errDetail });
     }
 
