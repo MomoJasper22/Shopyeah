@@ -317,7 +317,7 @@ function renderAccountDropdown(profile: Profile | null): void {
       ${adminItem}
       <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
       <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
-      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile Settings</a>
+      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
       <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
       <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
       <div class="account-dropdown-divider" role="separator"></div>
