@@ -13,6 +13,7 @@ export interface AddressData {
 
 export interface Profile {
   id: string;
+  customer_code?: string;
   email: string;
   full_name: string;
   phone: string;
@@ -47,11 +48,13 @@ export interface ProductMetadata {
   rating?: number;
   reviews?: number;
   image_position?: string;
+  image_zoom?: number;
   options_config?: ProductOptionsConfig;
 }
 
 export interface ProductRow {
   id: number;
+  product_code?: string;
   name: string;
   description: string;
   price: number;
@@ -66,6 +69,7 @@ export interface ProductRow {
 /** Normalized product shape matching the preserved Product Card & Check modal UI */
 export interface Product {
   id: number;
+  productCode: string;
   name: string;
   description: string;
   price: number;
@@ -76,6 +80,7 @@ export interface Product {
   reviews: number;
   image: string;
   imagePosition: string;
+  imageZoom: number;
   stock: number;
   optionsConfig: ProductOptionsConfig | null;
 }
@@ -108,6 +113,7 @@ export interface OrderItemRow {
 export interface OrderRow {
   id: string;
   tracking_id: string;
+  payment_code?: string | null;
   user_id: string;
   customer_name: string;
   customer_phone: string;
@@ -159,15 +165,37 @@ export const supabase = createClient(
   }
 );
 
+export function formatProductCode(id: number, existingCode?: string | null): string {
+  if (existingCode && /^P-\d{4,}$/i.test(existingCode)) return existingCode.toUpperCase();
+  return `P-${String(Math.max(0, Number(id) || 0)).padStart(4, '0')}`;
+}
+
+export function formatCustomerCode(profile: Pick<Profile, 'id' | 'customer_code'>): string {
+  if (profile.customer_code && /^C-[A-Z0-9]{6}$/i.test(profile.customer_code)) {
+    return profile.customer_code.toUpperCase();
+  }
+  return `C-${(profile.id || '000000').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase().padEnd(6, '0')}`;
+}
+
+export function formatPaymentCode(order: Pick<OrderRow, 'id' | 'payment_code'>): string {
+  if (order.payment_code && /^S-[A-Z0-9]{8}$/i.test(order.payment_code)) {
+    return order.payment_code.toUpperCase();
+  }
+  return `S-${(order.id || '00000000').replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase().padEnd(8, '0')}`;
+}
+
 export function normalizeProduct(row: ProductRow): Product {
   const meta = row.metadata || {};
   const price = Number(row.price) || 0;
   const originalPrice = Number(meta.originalPrice) || price;
   const rating = typeof meta.rating === 'number' ? meta.rating : 4.8;
   const reviews = typeof meta.reviews === 'number' ? meta.reviews : 0;
+  const rawZoom = Number(meta.image_zoom);
+  const imageZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
 
   return {
     id: row.id,
+    productCode: formatProductCode(row.id, row.product_code),
     name: row.name,
     description: row.description || '',
     price,
@@ -178,6 +206,7 @@ export function normalizeProduct(row: ProductRow): Product {
     reviews,
     image: row.image_url ? row.image_url.trim() : '',
     imagePosition: meta.image_position || '50% 50%',
+    imageZoom,
     stock: typeof row.stock === 'number' ? row.stock : 0,
     optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
   };

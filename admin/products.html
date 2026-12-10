@@ -142,35 +142,38 @@
                     <input type="number" id="prod-stock" class="form-input" min="0" value="50" required>
                 </div>
 
-                <!-- Upload-Only Product Photo + Position Controls -->
+                <!-- Upload-Only Product Photo + Edit/Drag/Zoom Controls -->
                 <div class="form-group">
-                    <label class="form-label">Product Photo &amp; Position</label>
+                    <label class="form-label">Product Photo</label>
+                    <input type="hidden" id="prod-pos-x" value="50">
+                    <input type="hidden" id="prod-pos-y" value="50">
+                    <input type="hidden" id="prod-zoom" value="1">
                     <div class="admin-media-editor">
                         <div class="admin-media-preview-box" id="prod-image-preview">
                             <div class="media-placeholder" aria-hidden="true"></div>
                         </div>
                         <div class="admin-media-controls">
-                            <div class="admin-media-btn-row">
-                                <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                                    Upload Photo
-                                    <input type="file" id="prod-image-file" accept="image/*" hidden>
-                                </label>
-                                <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove Photo</button>
+                            <div class="admin-media-btn-row" id="prod-photo-idle-bar">
+                                <button type="button" class="btn btn-secondary btn-sm" id="prod-photo-edit-btn">Edit Photo</button>
                             </div>
-                            <div class="admin-pos-controls">
-                                <label class="admin-pos-label">Horizontal: <span id="prod-pos-x-val">50%</span>
-                                    <input type="range" id="prod-pos-x" min="0" max="100" value="50">
-                                </label>
-                                <label class="admin-pos-label">Vertical: <span id="prod-pos-y-val">50%</span>
-                                    <input type="range" id="prod-pos-y" min="0" max="100" value="50">
-                                </label>
-                            </div>
-                            <div class="admin-pos-presets">
-                                <button type="button" class="btn btn-outline btn-xs" data-prod-pos="50,50">Center</button>
-                                <button type="button" class="btn btn-outline btn-xs" data-prod-pos="50,15">Top</button>
-                                <button type="button" class="btn btn-outline btn-xs" data-prod-pos="50,85">Bottom</button>
-                                <button type="button" class="btn btn-outline btn-xs" data-prod-pos="15,50">Left</button>
-                                <button type="button" class="btn btn-outline btn-xs" data-prod-pos="85,50">Right</button>
+                            <div class="admin-photo-edit-bar" id="prod-photo-edit-bar" hidden>
+                                <p class="admin-photo-drag-hint" id="prod-photo-drag-hint">Drag photo up, down, left, or right to position.</p>
+                                <div class="admin-media-btn-row">
+                                    <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                                        Upload Photo
+                                        <input type="file" id="prod-image-file" accept="image/*" hidden>
+                                    </label>
+                                    <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove Photo</button>
+                                </div>
+                                <div class="admin-media-btn-row">
+                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-out" aria-label="Zoom out">Zoom Out (−)</button>
+                                    <span class="admin-zoom-readout" id="prod-zoom-val">100%</span>
+                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-in" aria-label="Zoom in">Zoom In (+)</button>
+                                </div>
+                                <div class="admin-media-btn-row">
+                                    <button type="button" class="btn btn-sm" id="prod-photo-confirm-btn">Confirm Changes</button>
+                                    <button type="button" class="btn btn-outline btn-sm" id="prod-photo-cancel-btn">Cancel</button>
+                                </div>
                             </div>
                         </div>
                     </div>

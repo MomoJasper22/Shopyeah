@@ -5,6 +5,9 @@ import {
   getAccessToken,
   getCurrentProfile,
   setCachedProfile,
+  formatProductCode,
+  formatCustomerCode,
+  formatPaymentCode,
   formatPeso,
   escapeHtml,
   showToast,
@@ -301,13 +304,21 @@ function renderMediaOrPlaceholder(
   alt: string,
   className: string,
   extraAttrs = '',
-  objectPosition = '50% 50%'
+  objectPosition = '50% 50%',
+  zoom = 1
 ): string {
   const clean = (src || '').trim();
   if (!clean) {
     return `<div class="media-placeholder ${className}-placeholder" role="img" aria-label="${escapeHtml(alt)}"></div>`;
   }
-  return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(alt)}" class="${className}" style="object-position:${escapeHtml(objectPosition)};" ${extraAttrs} onerror="this.outerHTML='<div class=&quot;media-placeholder ${className}-placeholder&quot; role=&quot;img&quot; aria-label=&quot;Image loading placeholder&quot;></div>'" />`;
+  const safeZoom = Number.isFinite(zoom) ? Math.min(2.5, Math.max(1, zoom)) : 1;
+  const zoomStyle =
+    className === 'product-image'
+      ? `--img-zoom:${safeZoom};`
+      : safeZoom !== 1
+        ? `transform:scale(${safeZoom});`
+        : '';
+  return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(alt)}" class="${className}" style="object-position:${escapeHtml(objectPosition)};${zoomStyle}" ${extraAttrs} onerror="this.outerHTML='<div class=&quot;media-placeholder ${className}-placeholder&quot; role=&quot;img&quot; aria-label=&quot;Image loading placeholder&quot;></div>'" />`;
 }
 
 /**
@@ -328,7 +339,7 @@ function createProductCardHTML(product: Product): string {
         </div>
         
         <div class="product-image-container" data-open-product="${product.id}">
-          ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"', product.imagePosition)}
+          ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"', product.imagePosition, product.imageZoom)}
         </div>
 
         <div class="product-category-text">${escapeHtml(product.category)}</div>
@@ -633,7 +644,7 @@ function buildDetailHTML(state: DetailState): string {
           <div class="pd-badges">
             ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
           </div>
-          ${renderMediaOrPlaceholder(product.image, title, 'pd-image', '', product.imagePosition)}
+          ${renderMediaOrPlaceholder(product.image, title, 'pd-image', '', product.imagePosition, product.imageZoom)}
         </div>
 
         <div class="pd-info">
@@ -781,6 +792,38 @@ async function initHomePage(): Promise<void> {
       span.textContent = `${count} Product${count === 1 ? '' : 's'}`;
     }
   });
+
+  const syncHeroFeaturedProduct = () => {
+    const rawHeroId = (heroDealBtn?.getAttribute('data-open-product') || '1').trim();
+    const heroProduct =
+      allProducts.find(
+        (p) => String(p.id) === rawHeroId || formatProductCode(p.id, p.productCode).toUpperCase() === rawHeroId.toUpperCase(),
+      ) || allProducts[0];
+    if (heroDealBtn && heroProduct) {
+      heroDealBtn.setAttribute('data-open-product', String(heroProduct.id));
+    }
+    document.querySelectorAll<HTMLImageElement>('.hero-card-media .hero-card-img').forEach((img) => {
+      const wrap = img.closest('.hero-card-media');
+      const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
+      if (heroProduct?.image) {
+        img.src = heroProduct.image;
+        img.alt = heroProduct.name;
+        img.style.objectPosition = heroProduct.imagePosition || '50% 50%';
+        img.style.transform =
+          heroProduct.imageZoom && heroProduct.imageZoom !== 1 ? `scale(${heroProduct.imageZoom})` : '';
+        img.hidden = false;
+        if (placeholder) placeholder.hidden = true;
+      } else {
+        img.removeAttribute('src');
+        img.style.transform = '';
+        img.hidden = true;
+        if (placeholder) placeholder.hidden = false;
+      }
+    });
+  };
+
+  syncHeroFeaturedProduct();
+  document.addEventListener('shopyeah:cms-applied', syncHeroFeaturedProduct);
 
   if (heroDealBtn) {
     heroDealBtn.addEventListener('click', () => {
@@ -1534,6 +1577,10 @@ async function initProfilePage(): Promise<void> {
   const nameEl = document.getElementById('sidebar-user-name');
   const emailEl = document.getElementById('sidebar-user-email');
   const initialsEl = document.getElementById('profile-initials');
+  const customerCodeEl = document.getElementById('profile-customer-code');
+  if (customerCodeEl) {
+    customerCodeEl.textContent = formatCustomerCode(profile);
+  }
 
   const updateSidebarIdentity = (fullName: string, email: string) => {
     const display = fullName || email.split('@')[0];
@@ -1845,7 +1892,7 @@ function renderOrderCardHTML(order: OrderRow): string {
         </div>
 
         <div class="order-card-footer">
-          <div class="order-card-payment">Payment: <strong>${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)}</strong></div>
+          <div class="order-card-payment">Payment: <strong>${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)}</strong> • <span class="order-payment-code">${escapeHtml(formatPaymentCode(order))}</span></div>
           <div class="order-card-total">Order Total: <strong>${formatPeso(order.total_amount)}</strong></div>
         </div>
       </article>

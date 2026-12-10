@@ -295,3 +295,105 @@ body.mobile-customer-body .auth-panel {
     grid-template-columns: 1fr;
   }
 }
+
+/* Locked Mobile Customer Profile Viewport (keep bottom nav visible, compact elements) */
+body.mobile-profile-locked {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+body.mobile-profile-locked .announcement-bar,
+body.mobile-profile-locked .site-header {
+  flex-shrink: 0;
+}
+
+body.mobile-profile-locked main {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-top: 0.5rem;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+body.mobile-profile-locked .profile-page-header {
+  margin-bottom: 0.45rem !important;
+  flex-shrink: 0;
+}
+
+body.mobile-profile-locked .profile-page-header .page-title {
+  font-size: 1.2rem !important;
+}
+
+body.mobile-profile-locked .profile-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: hidden;
+}
+
+body.mobile-profile-locked .profile-sidebar {
+  flex-shrink: 0;
+}
+
+body.mobile-profile-locked .profile-user-summary {
+  padding: 0.55rem 0.75rem;
+  margin-bottom: 0.45rem;
+  gap: 0.65rem;
+}
+
+body.mobile-profile-locked .profile-avatar {
+  width: 42px;
+  height: 42px;
+  font-size: 0.9rem;
+}
+
+body.mobile-profile-locked .profile-user-name {
+  font-size: 0.92rem;
+}
+
+body.mobile-profile-locked .profile-user-email {
+  font-size: 0.75rem;
+}
+
+body.mobile-profile-locked .profile-nav {
+  gap: 0.35rem;
+}
+
+body.mobile-profile-locked .profile-nav-btn {
+  padding: 0.42rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+body.mobile-profile-locked .profile-main-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+}
+
+body.mobile-profile-locked .profile-panel-title {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+body.mobile-profile-locked .profile-form .form-group {
+  margin-bottom: 0.55rem;
+}
+
+body.mobile-profile-locked .profile-form .form-label {
+  font-size: 0.78rem;
+  margin-bottom: 0.2rem;
+}
+
+body.mobile-profile-locked .profile-form .form-input,
+body.mobile-profile-locked .profile-form .form-textarea {
+  padding: 0.45rem 0.65rem;
+  font-size: 0.85rem;
+}

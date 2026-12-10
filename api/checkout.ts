@@ -1,5 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { randomInt } from 'node:crypto';
+
+function generateAlnumCode(prefix: string, length: number): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += chars[randomInt(0, chars.length)];
+  }
+  return `${prefix}-${code}`;
+}
 
 const FREE_SHIPPING_THRESHOLD = 1500;
 const STANDARD_SHIPPING_FEE = 120;
@@ -390,12 +400,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const trackingId = `#SY-${Math.floor(100000 + Math.random() * 900000)}`;
+    const trackingId = generateAlnumCode('O', 9);
+    const paymentCode = generateAlnumCode('S', 8);
 
     const { data: createdOrder, error: createOrderErr } = await supabaseAdmin
       .from('orders')
       .insert({
         tracking_id: trackingId,
+        payment_code: paymentCode,
         user_id: user.id,
         customer_name: customerName,
         customer_phone: customerPhone,
@@ -442,6 +454,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         mode: 'cod',
         orderId: createdOrder.id,
         trackingId: createdOrder.tracking_id,
+        paymentCode: createdOrder.payment_code,
         totalAmount,
         paymentMethod: 'cod',
       });
@@ -523,6 +536,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       checkoutUrl,
       orderId: createdOrder.id,
       trackingId: createdOrder.tracking_id,
+      paymentCode: createdOrder.payment_code,
       totalAmount,
     });
   } catch (err) {

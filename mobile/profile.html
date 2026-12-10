@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/mobile/customer-mobile.css">
 </head>
-<body id="profile-page-root" class="mobile-customer-body">
+<body id="profile-page-root" class="mobile-customer-body mobile-profile-locked">
     <div class="announcement-bar" role="region" aria-label="Promotional announcement">
         <span data-cms-key="promo_text"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code <strong>SHOPYEAH100</strong> for ₱100 OFF</span>
     </div>
@@ -41,7 +41,10 @@
                     <div class="profile-user-info">
                         <h2 class="profile-user-name" id="sidebar-user-name">Loading...</h2>
                         <p class="profile-user-email" id="sidebar-user-email">loading@example.com</p>
-                        <span class="profile-badge-tier">Verified Member</span>
+                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-top:0.2rem;">
+                            <span class="profile-badge-tier">Verified Member</span>
+                            <span class="profile-customer-code" id="profile-customer-code" style="font-size:0.7rem;font-weight:700;color:var(--color-text-muted);font-family:monospace;">C-000000</span>
+                        </div>
                     </div>
                 </div>
 

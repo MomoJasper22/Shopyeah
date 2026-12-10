@@ -4,6 +4,8 @@ import {
   getCachedProfileSync,
   setCachedProfile,
   uploadSiteAsset,
+  formatProductCode,
+  formatPaymentCode,
   formatPeso,
   escapeHtml,
   showToast,
@@ -77,9 +79,7 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'hero_badge_label', section: 'hero_card', label: 'Featured Card Label', content_type: 'text', value: 'PH Best Seller' },
   { key: 'hero_card_title', section: 'hero_card', label: 'Featured Card Title', content_type: 'text', value: 'iPhone 15 Pro Max' },
   { key: 'hero_card_price', section: 'hero_card', label: 'Featured Card Price', content_type: 'text', value: '₱74,990' },
-  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image', content_type: 'image', value: '' },
-  { key: 'hero_banner_position', section: 'hero_card', label: 'Featured Hero Image Position', content_type: 'text', value: '50% 50%' },
-  { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product ID (for View Deal)', content_type: 'text', value: '1' },
+  { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product (P-XXXX)', content_type: 'text', value: '1' },
   { key: 'featured_heading', section: 'featured', label: 'Best Sellers Section Heading', content_type: 'text', value: 'PH Best Sellers & Flash Deals' },
   { key: 'featured_subheading', section: 'featured', label: 'Best Sellers Section Subtitle', content_type: 'text', value: 'Top-rated items loved by thousands of Filipino gadget enthusiasts.' },
   { key: 'discovery_title', section: 'discovery', label: 'Bottom CTA Heading', content_type: 'text', value: 'Looking for a Specific Brand or Gadget?' },
@@ -169,6 +169,7 @@ async function loadDashboardData(forceRefresh = false): Promise<void> {
       adminProducts = cached.products || [];
       adminOrders = cached.orders || [];
       updateStatsUI(cached.stats);
+      renderDashboardAnalytics();
       renderProductsList();
       renderOrdersList();
     }
@@ -217,9 +218,127 @@ async function loadDashboardData(forceRefresh = false): Promise<void> {
 
   setCached(CACHE_KEYS.ADMIN_DASHBOARD, { products: adminProducts, orders: adminOrders, stats }, 'session');
   updateStatsUI(stats);
+  renderDashboardAnalytics();
   renderProductsList();
   renderOrdersList();
   renderLedgerList();
+}
+
+function renderDashboardAnalytics(): void {
+  const stagesEl = document.getElementById('dash-order-stages');
+  const paymentEl = document.getElementById('dash-payment-split');
+  const stockEl = document.getElementById('dash-stock-health');
+  if (!stagesEl && !paymentEl && !stockEl) return;
+
+  const totalOrders = adminOrders.length;
+
+  if (stagesEl) {
+    const stageRows = [
+      { label: 'Processing', count: adminOrders.filter((o) => o.order_status === 'processing').length, tone: 'amber' },
+      { label: 'Shipped', count: adminOrders.filter((o) => o.order_status === 'shipped').length, tone: 'blue' },
+      { label: 'Delivered', count: adminOrders.filter((o) => o.order_status === 'delivered').length, tone: 'green' },
+      { label: 'Cancelled', count: adminOrders.filter((o) => o.order_status === 'cancelled').length, tone: 'slate' },
+    ];
+    stagesEl.innerHTML =
+      totalOrders === 0
+        ? `<p class="admin-analytics-empty">No orders recorded yet.</p>`
+        : stageRows
+            .map((row) => {
+              const pct = Math.round((row.count / totalOrders) * 100);
+              return `
+                <div class="admin-metric-row">
+                  <div class="admin-metric-head">
+                    <span>${escapeHtml(row.label)}</span>
+                    <strong>${row.count} <span class="admin-metric-pct">(${pct}%)</span></strong>
+                  </div>
+                  <div class="admin-metric-track">
+                    <div class="admin-metric-fill is-${row.tone}" style="width:${pct}%"></div>
+                  </div>
+                </div>`;
+            })
+            .join('');
+  }
+
+  if (paymentEl) {
+    const nonCancelled = adminOrders.filter((o) => o.order_status !== 'cancelled');
+    const onlineOrders = nonCancelled.filter((o) => (o.payment_method || '').toLowerCase() !== 'cod');
+    const codOrders = nonCancelled.filter((o) => (o.payment_method || '').toLowerCase() === 'cod');
+    const onlineRev = onlineOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+    const codRev = codOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+    const totalActive = nonCancelled.length || 1;
+    const onlinePct = Math.round((onlineOrders.length / totalActive) * 100);
+    const codPct = Math.round((codOrders.length / totalActive) * 100);
+
+    paymentEl.innerHTML =
+      nonCancelled.length === 0
+        ? `<p class="admin-analytics-empty">No active payments yet.</p>`
+        : `
+          <div class="admin-metric-row">
+            <div class="admin-metric-head">
+              <span>Online Payment (PayMongo)</span>
+              <strong>${onlineOrders.length} (${onlinePct}%)</strong>
+            </div>
+            <div class="admin-metric-track">
+              <div class="admin-metric-fill is-blue" style="width:${onlinePct}%"></div>
+            </div>
+            <div class="admin-metric-sub">Volume: ${formatPeso(onlineRev)}</div>
+          </div>
+          <div class="admin-metric-row">
+            <div class="admin-metric-head">
+              <span>Cash on Delivery (COD)</span>
+              <strong>${codOrders.length} (${codPct}%)</strong>
+            </div>
+            <div class="admin-metric-track">
+              <div class="admin-metric-fill is-green" style="width:${codPct}%"></div>
+            </div>
+            <div class="admin-metric-sub">Volume: ${formatPeso(codRev)}</div>
+          </div>
+        `;
+  }
+
+  if (stockEl) {
+    const totalProds = adminProducts.length;
+    const lowStock = adminProducts.filter((p) => p.stock > 0 && p.stock <= 5).length;
+    const outOfStock = adminProducts.filter((p) => p.stock <= 0).length;
+    const inStock = Math.max(0, totalProds - lowStock - outOfStock);
+
+    const catCounts = new Map<string, number>();
+    for (const p of adminProducts) {
+      const cat = (p.category || 'Uncategorized').trim();
+      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    }
+    const topCats = Array.from(catCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    stockEl.innerHTML =
+      totalProds === 0
+        ? `<p class="admin-analytics-empty">No products in catalog.</p>`
+        : `
+          <div class="admin-health-pills">
+            <span class="admin-health-pill is-ok">${inStock} Healthy</span>
+            <span class="admin-health-pill is-warn">${lowStock} Low (&le;5)</span>
+            <span class="admin-health-pill is-danger">${outOfStock} Out</span>
+          </div>
+          <div class="admin-cat-bars">
+            ${topCats
+              .map(([cat, count]) => {
+                const pct = Math.round((count / totalProds) * 100);
+                return `
+                  <div class="admin-metric-row">
+                    <div class="admin-metric-head">
+                      <span>${escapeHtml(cat)}</span>
+                      <strong>${count}</strong>
+                    </div>
+                    <div class="admin-metric-track">
+                      <div class="admin-metric-fill is-indigo" style="width:${pct}%"></div>
+                    </div>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+        `;
+  }
 }
 
 function updateStatsUI(stats: {
@@ -247,6 +366,7 @@ function renderProductsList(query = ''): void {
         (p) =>
           p.name.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
+          formatProductCode(p.id, p.product_code).toLowerCase().includes(q) ||
           String(p.id) === q
       )
     : adminProducts;
@@ -261,12 +381,12 @@ function renderProductsList(query = ''): void {
           <tr>
             <td>${
               p.image_url
-                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};" />`
+                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};transform:scale(${Number(p.metadata?.image_zoom) || 1});" />`
                 : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
             }</td>
             <td>
               <strong>${escapeHtml(p.name)}</strong>
-              ${p.metadata?.badge ? `<div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(p.metadata.badge)}</div>` : ''}
+              <div style="font-size:0.75rem;color:var(--color-text-muted);font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}${p.metadata?.badge ? ` • ${escapeHtml(p.metadata.badge)}` : ''}</div>
             </td>
             <td>${escapeHtml(p.category)}</td>
             <td><strong>${formatPeso(p.price)}</strong></td>
@@ -294,12 +414,12 @@ function renderProductsList(query = ''): void {
             <div class="admin-mobile-card-top">
               ${
                 p.image_url
-                  ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};" />`
+                  ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};transform:scale(${Number(p.metadata?.image_zoom) || 1});" />`
                   : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
               }
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:700;font-size:0.9375rem;">${escapeHtml(p.name)}</div>
-                <div style="font-size:0.78rem;color:var(--color-text-muted);">${escapeHtml(p.category)} • Stock: ${p.stock}</div>
+                <div style="font-size:0.78rem;color:var(--color-text-muted);"><span style="font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}</span> • ${escapeHtml(p.category)} • Stock: ${p.stock}</div>
                 <div style="font-weight:800;color:var(--color-primary);margin-top:0.2rem;">${formatPeso(p.price)}</div>
               </div>
             </div>
@@ -478,8 +598,8 @@ function renderLedgerList(): void {
           (o) => `
           <tr>
             <td>
-              <strong>${escapeHtml(o.tracking_id)}</strong>
-              <div style="font-size:0.75rem;color:var(--color-text-muted);">${new Date(o.created_at).toLocaleDateString('en-PH')}</div>
+              <strong>${escapeHtml(formatPaymentCode(o))}</strong>
+              <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.tracking_id)} • ${new Date(o.created_at).toLocaleDateString('en-PH')}</div>
             </td>
             <td>
               <div><strong>${escapeHtml(o.customer_name)}</strong></div>
@@ -511,9 +631,10 @@ function renderLedgerList(): void {
           (o) => `
           <article class="admin-mobile-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
-              <strong>${escapeHtml(o.tracking_id)}</strong>
+              <strong>${escapeHtml(formatPaymentCode(o))}</strong>
               <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
             </div>
+            <div style="font-size:0.75rem;color:var(--color-text-muted);margin-bottom:0.2rem;">Order: ${escapeHtml(o.tracking_id)}</div>
             <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${o.payment_method === 'cod' ? 'COD' : 'Online'} • <strong>${escapeHtml(o.payment_status.toUpperCase())}</strong></div>
             ${
               o.paymongo_checkout_id && o.payment_status !== 'paid'
@@ -564,19 +685,65 @@ function parsePosition(pos?: string): { x: number; y: number } {
   return { x: parsePct(parts[0]), y: parsePct(parts[1]) };
 }
 
-function syncProductMediaPreview(imageUrl: string, x: number, y: number): void {
+interface PhotoEditorState {
+  editing: boolean;
+  url: string;
+  x: number;
+  y: number;
+  zoom: number;
+  savedUrl: string;
+  savedX: number;
+  savedY: number;
+  savedZoom: number;
+}
+
+const photoState: PhotoEditorState = {
+  editing: false,
+  url: '',
+  x: 50,
+  y: 50,
+  zoom: 1,
+  savedUrl: '',
+  savedX: 50,
+  savedY: 50,
+  savedZoom: 1,
+};
+
+function syncProductMediaPreview(): void {
   const box = document.getElementById('prod-image-preview');
-  const xVal = document.getElementById('prod-pos-x-val');
-  const yVal = document.getElementById('prod-pos-y-val');
-  if (xVal) xVal.textContent = `${x}%`;
-  if (yVal) yVal.textContent = `${y}%`;
+  const zoomVal = document.getElementById('prod-zoom-val');
+  const idleBar = document.getElementById('prod-photo-idle-bar');
+  const editBar = document.getElementById('prod-photo-edit-bar');
+  const dragHint = document.getElementById('prod-photo-drag-hint');
+
+  if (zoomVal) zoomVal.textContent = `${Math.round(photoState.zoom * 100)}%`;
+  if (idleBar) idleBar.hidden = photoState.editing;
+  if (editBar) editBar.hidden = !photoState.editing;
+  if (dragHint) dragHint.hidden = !photoState.url.trim();
+
   if (!box) return;
-  const clean = imageUrl.trim();
+  box.classList.toggle('is-editing', photoState.editing && Boolean(photoState.url.trim()));
+  const clean = photoState.url.trim();
   if (clean) {
-    box.innerHTML = `<img src="${escapeHtml(clean)}" alt="Product preview" style="width:100%;height:100%;object-fit:cover;object-position:${x}% ${y}%;" />`;
+    box.innerHTML = `<img src="${escapeHtml(clean)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:cover;object-position:${photoState.x}% ${photoState.y}%;transform:scale(${photoState.zoom});pointer-events:none;" />`;
   } else {
     box.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
   }
+}
+
+function commitPhotoEditorState(): void {
+  photoState.savedUrl = photoState.url;
+  photoState.savedX = photoState.x;
+  photoState.savedY = photoState.y;
+  photoState.savedZoom = photoState.zoom;
+  const setVal = (id: string, v: string) => {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) el.value = v;
+  };
+  setVal('prod-image-url', photoState.savedUrl);
+  setVal('prod-pos-x', String(Math.round(photoState.savedX)));
+  setVal('prod-pos-y', String(Math.round(photoState.savedY)));
+  setVal('prod-zoom', photoState.savedZoom.toFixed(2));
 }
 
 function openProductModal(product: ProductRow | null): void {
@@ -593,6 +760,15 @@ function openProductModal(product: ProductRow | null): void {
   };
 
   const pos = parsePosition(product?.metadata?.image_position);
+  const rawZoom = Number(product?.metadata?.image_zoom);
+  const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+
+  photoState.editing = false;
+  photoState.url = product?.image_url || '';
+  photoState.x = pos.x;
+  photoState.y = pos.y;
+  photoState.zoom = zoom;
+  commitPhotoEditorState();
 
   setVal('prod-id', product ? String(product.id) : '');
   setVal('prod-name', product?.name || '');
@@ -601,9 +777,6 @@ function openProductModal(product: ProductRow | null): void {
   setVal('prod-original-price', product?.metadata?.originalPrice ? String(product.metadata.originalPrice) : '');
   setVal('prod-badge', product?.metadata?.badge || '');
   setVal('prod-stock', product ? String(product.stock) : '50');
-  setVal('prod-image-url', product?.image_url || '');
-  setVal('prod-pos-x', String(pos.x));
-  setVal('prod-pos-y', String(pos.y));
   setVal('prod-description', product?.description || '');
   setVal(
     'prod-options-json',
@@ -612,7 +785,7 @@ function openProductModal(product: ProductRow | null): void {
 
   const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
   if (fileInput) fileInput.value = '';
-  syncProductMediaPreview(product?.image_url || '', pos.x, pos.y);
+  syncProductMediaPreview();
 
   modal.classList.add('is-active');
 }
@@ -627,34 +800,88 @@ function initAdminProductsPage(): void {
   if (!form) return;
 
   const modal = document.getElementById('admin-product-modal');
-  const urlInput = document.getElementById('prod-image-url') as HTMLInputElement | null;
-  const posXInput = document.getElementById('prod-pos-x') as HTMLInputElement | null;
-  const posYInput = document.getElementById('prod-pos-y') as HTMLInputElement | null;
+  const previewBox = document.getElementById('prod-image-preview');
+  const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
 
-  const refreshPreview = () => {
-    const x = parseInt(posXInput?.value || '50', 10);
-    const y = parseInt(posYInput?.value || '50', 10);
-    syncProductMediaPreview(urlInput?.value || '', x, y);
-  };
-
-  posXInput?.addEventListener('input', refreshPreview);
-  posYInput?.addEventListener('input', refreshPreview);
-
-  document.querySelectorAll<HTMLButtonElement>('[data-prod-pos]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [px, py] = (btn.getAttribute('data-prod-pos') || '50,50').split(',');
-      if (posXInput) posXInput.value = px;
-      if (posYInput) posYInput.value = py;
-      refreshPreview();
-    });
+  document.getElementById('prod-photo-edit-btn')?.addEventListener('click', () => {
+    photoState.editing = true;
+    syncProductMediaPreview();
   });
 
-  document.getElementById('prod-image-clear')?.addEventListener('click', () => {
-    if (urlInput) urlInput.value = '';
-    const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
+  document.getElementById('prod-photo-confirm-btn')?.addEventListener('click', () => {
+    commitPhotoEditorState();
+    photoState.editing = false;
+    syncProductMediaPreview();
+    showToast('Photo changes staged. Click Save Product to publish.', 'info');
+  });
+
+  document.getElementById('prod-photo-cancel-btn')?.addEventListener('click', () => {
+    photoState.url = photoState.savedUrl;
+    photoState.x = photoState.savedX;
+    photoState.y = photoState.savedY;
+    photoState.zoom = photoState.savedZoom;
+    photoState.editing = false;
     if (fileInput) fileInput.value = '';
-    refreshPreview();
-    showToast('Photo removed. Save product to apply.', 'info');
+    syncProductMediaPreview();
+  });
+
+  document.getElementById('prod-zoom-in')?.addEventListener('click', () => {
+    photoState.zoom = Math.min(2.5, Number((photoState.zoom + 0.15).toFixed(2)));
+    syncProductMediaPreview();
+  });
+
+  document.getElementById('prod-zoom-out')?.addEventListener('click', () => {
+    photoState.zoom = Math.max(1, Number((photoState.zoom - 0.15).toFixed(2)));
+    syncProductMediaPreview();
+  });
+
+  if (previewBox && !previewBox.dataset.dragBound) {
+    previewBox.dataset.dragBound = 'true';
+    let dragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let startPosX = 50;
+    let startPosY = 50;
+
+    previewBox.addEventListener('pointerdown', (e) => {
+      if (!photoState.editing || !photoState.url.trim()) return;
+      dragging = true;
+      startClientX = e.clientX;
+      startClientY = e.clientY;
+      startPosX = photoState.x;
+      startPosY = photoState.y;
+      previewBox.classList.add('is-dragging');
+      previewBox.setPointerCapture(e.pointerId);
+    });
+
+    previewBox.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const rect = previewBox.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dxPct = ((e.clientX - startClientX) / rect.width) * 100;
+      const dyPct = ((e.clientY - startClientY) / rect.height) * 100;
+      photoState.x = Math.min(100, Math.max(0, Math.round(startPosX - dxPct)));
+      photoState.y = Math.min(100, Math.max(0, Math.round(startPosY - dyPct)));
+      const img = previewBox.querySelector<HTMLImageElement>('img');
+      if (img) img.style.objectPosition = `${photoState.x}% ${photoState.y}%`;
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      previewBox.classList.remove('is-dragging');
+    };
+    previewBox.addEventListener('pointerup', endDrag);
+    previewBox.addEventListener('pointercancel', endDrag);
+  }
+
+  document.getElementById('prod-image-clear')?.addEventListener('click', () => {
+    photoState.url = '';
+    photoState.x = 50;
+    photoState.y = 50;
+    photoState.zoom = 1;
+    if (fileInput) fileInput.value = '';
+    syncProductMediaPreview();
   });
 
   document.getElementById('admin-btn-new-product')?.addEventListener('click', () => openProductModal(null));
@@ -668,16 +895,18 @@ function initAdminProductsPage(): void {
   });
 
   // Image file upload to `site-assets`
-  const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
   fileInput?.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
     try {
       showToast('Uploading image to site-assets…', 'info');
       const url = await uploadSiteAsset(file, 'products');
-      if (urlInput) urlInput.value = url;
-      refreshPreview();
-      showToast('Product image uploaded!', 'success');
+      photoState.url = url;
+      photoState.x = 50;
+      photoState.y = 50;
+      photoState.zoom = 1;
+      syncProductMediaPreview();
+      showToast('Product image uploaded! Drag/zoom or click Confirm Changes.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed', 'error');
     }
@@ -685,6 +914,11 @@ function initAdminProductsPage(): void {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (photoState.editing) {
+      commitPhotoEditorState();
+      photoState.editing = false;
+      syncProductMediaPreview();
+    }
     const idStr = (document.getElementById('prod-id') as HTMLInputElement).value.trim();
     const name = (document.getElementById('prod-name') as HTMLInputElement).value.trim();
     const category = (document.getElementById('prod-category') as HTMLSelectElement).value;
@@ -692,9 +926,10 @@ function initAdminProductsPage(): void {
     const originalPriceVal = (document.getElementById('prod-original-price') as HTMLInputElement).value.trim();
     const badge = (document.getElementById('prod-badge') as HTMLInputElement).value.trim();
     const stock = parseInt((document.getElementById('prod-stock') as HTMLInputElement).value, 10);
-    const imageUrl = (document.getElementById('prod-image-url') as HTMLInputElement).value.trim();
-    const posX = parseInt(posXInput?.value || '50', 10);
-    const posY = parseInt(posYInput?.value || '50', 10);
+    const imageUrl = photoState.savedUrl.trim();
+    const posX = Math.round(photoState.savedX);
+    const posY = Math.round(photoState.savedY);
+    const zoom = Number(photoState.savedZoom.toFixed(2));
     const description = (document.getElementById('prod-description') as HTMLTextAreaElement).value.trim();
     const optionsRaw = (document.getElementById('prod-options-json') as HTMLTextAreaElement).value.trim();
 
@@ -714,6 +949,7 @@ function initAdminProductsPage(): void {
       originalPrice: originalPriceVal ? Number(originalPriceVal) : price,
       badge: badge || undefined,
       image_position: `${posX}% ${posY}%`,
+      image_zoom: zoom,
       rating: existing?.metadata?.rating ?? 4.8,
       reviews: existing?.metadata?.reviews ?? 0,
     };
@@ -819,14 +1055,6 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
     return;
   }
 
-  if (key === 'hero_banner_position') {
-    const pos = value.trim() || '50% 50%';
-    doc.querySelectorAll<HTMLImageElement>('[data-cms-img="hero_banner_url"]').forEach((img) => {
-      img.style.objectPosition = pos;
-    });
-    return;
-  }
-
   if (key === 'promo_speed') {
     const parsed = Number(value);
     const seconds = Number.isFinite(parsed) ? Math.min(60, Math.max(5, parsed)) : 18;
@@ -837,8 +1065,37 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
   }
 
   if (key === 'hero_product_id') {
+    const clean = value.trim();
+    const product =
+      adminProducts.find(
+        (p) =>
+          String(p.id) === clean ||
+          formatProductCode(p.id, p.product_code).toUpperCase() === clean.toUpperCase(),
+      ) || adminProducts[0];
     const heroBtn = doc.getElementById('hero-view-deal-btn');
-    if (heroBtn && value) heroBtn.setAttribute('data-open-product', value);
+    if (heroBtn && (product || clean)) {
+      heroBtn.setAttribute('data-open-product', product ? String(product.id) : clean);
+    }
+    doc.querySelectorAll<HTMLImageElement>('[data-cms-img="hero_banner_url"]').forEach((img) => {
+      const wrap = img.closest('.hero-card-media');
+      const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
+      const imgUrl = (product?.image_url || '').trim();
+      const pos = (product?.metadata?.image_position || '50% 50%').trim();
+      const zoom = Number(product?.metadata?.image_zoom) || 1;
+      if (imgUrl) {
+        img.src = imgUrl;
+        img.alt = product?.name || 'Featured Product';
+        img.style.objectPosition = pos;
+        img.style.transform = zoom !== 1 ? `scale(${zoom})` : '';
+        img.hidden = false;
+        if (placeholder) placeholder.hidden = true;
+      } else {
+        img.removeAttribute('src');
+        img.style.transform = '';
+        img.hidden = true;
+        if (placeholder) placeholder.hidden = false;
+      }
+    });
     return;
   }
 
@@ -881,6 +1138,16 @@ async function initCmsEditorPage(): Promise<void> {
   const container = document.getElementById('cms-sections-container');
   if (!container) return;
 
+  if (adminProducts.length === 0) {
+    const { data: prodData } = await supabase
+      .from('products')
+      .select('*')
+      .order('id', { ascending: true });
+    if (prodData) {
+      adminProducts = prodData as ProductRow[];
+    }
+  }
+
   const { data, error } = await supabase
     .from('landing_page_content')
     .select('*')
@@ -913,7 +1180,7 @@ async function initCmsEditorPage(): Promise<void> {
     }
   }
   for (const row of dbRows) {
-    if (!seenKeys.has(row.key)) {
+    if (!seenKeys.has(row.key) && row.key !== 'hero_banner_url' && row.key !== 'hero_banner_position') {
       orderedRows.push(row);
     }
   }
@@ -964,27 +1231,30 @@ async function initCmsEditorPage(): Promise<void> {
                 </div>
               </div>`;
           }
-          if (row.key === 'hero_banner_position') {
-            const pos = parsePosition(row.value);
+          if (row.key === 'hero_product_id') {
+            const cleanVal = (row.value || '').trim();
+            const selectedProduct =
+              adminProducts.find(
+                (p) =>
+                  String(p.id) === cleanVal ||
+                  formatProductCode(p.id, p.product_code).toUpperCase() === cleanVal.toUpperCase(),
+              ) || adminProducts[0];
+            const selectedId = selectedProduct ? String(selectedProduct.id) : cleanVal;
+            const optionsHtml = adminProducts.length > 0
+              ? adminProducts
+                  .map((p) => {
+                    const isSel = String(p.id) === selectedId;
+                    return `<option value="${p.id}" ${isSel ? 'selected' : ''}>${escapeHtml(formatProductCode(p.id, p.product_code))} — ${escapeHtml(p.name)}</option>`;
+                  })
+                  .join('')
+              : `<option value="${escapeHtml(cleanVal || '1')}">${escapeHtml(cleanVal || 'P-0001')}</option>`;
             return `
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label">${escapeHtml(row.label || row.key)}</label>
-                <input type="hidden" id="cms-${escapeHtml(row.key)}" value="${pos.x}% ${pos.y}%" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text" />
-                <div class="admin-pos-controls">
-                  <label class="admin-pos-label">Horizontal: <span id="cms-pos-x-val">${pos.x}%</span>
-                    <input type="range" id="cms-pos-x" min="0" max="100" value="${pos.x}">
-                  </label>
-                  <label class="admin-pos-label">Vertical: <span id="cms-pos-y-val">${pos.y}%</span>
-                    <input type="range" id="cms-pos-y" min="0" max="100" value="${pos.y}">
-                  </label>
-                </div>
-                <div class="admin-pos-presets" style="margin-top:0.35rem;">
-                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,50">Center</button>
-                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,15">Top</button>
-                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,85">Bottom</button>
-                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="15,50">Left</button>
-                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="85,50">Right</button>
-                </div>
+                <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
+                <select id="cms-${escapeHtml(row.key)}" class="form-select" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text">
+                  ${optionsHtml}
+                </select>
+                <span class="form-hint" style="margin-top:0.25rem;display:block;font-size:0.75rem;color:var(--color-text-muted);">Automatically pulls the product photo &amp; View Deal target.</span>
               </div>`;
           }
           if (row.key === 'promo_speed') {
@@ -1028,7 +1298,7 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
-  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
+  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
       const type = input.getAttribute('data-cms-type') || 'text';
       pushLivePreviewPatch(key, input.value, type);
@@ -1094,12 +1364,34 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
-  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
-    input.addEventListener('input', () => {
+  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
+    const onFieldChange = () => {
       const key = input.getAttribute('data-cms-input') || '';
       const type = input.getAttribute('data-cms-type') || 'text';
       pushLivePreviewPatch(key, input.value, type);
-    });
+
+      if (key === 'hero_product_id') {
+        const selected = adminProducts.find((p) => String(p.id) === input.value.trim());
+        if (selected) {
+          const titleInput = document.getElementById('cms-hero_card_title') as HTMLInputElement | null;
+          const priceInput = document.getElementById('cms-hero_card_price') as HTMLInputElement | null;
+          const badgeInput = document.getElementById('cms-hero_badge_label') as HTMLInputElement | null;
+          if (titleInput) {
+            titleInput.value = selected.name;
+            pushLivePreviewPatch('hero_card_title', titleInput.value, 'text');
+          }
+          if (priceInput) {
+            priceInput.value = `₱${selected.price.toLocaleString('en-PH')}`;
+            pushLivePreviewPatch('hero_card_price', priceInput.value, 'text');
+          }
+          if (badgeInput && selected.metadata?.badge) {
+            badgeInput.value = selected.metadata.badge;
+            pushLivePreviewPatch('hero_badge_label', badgeInput.value, 'text');
+          }
+        }
+      }
+    };
+    input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', onFieldChange);
   });
 
   const syncHeroPosFromSliders = () => {
@@ -1197,7 +1489,7 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
-  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
+  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
       const existing = cmsRows.find((r) => r.key === key);
       if (existing) {

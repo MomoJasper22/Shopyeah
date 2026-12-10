@@ -87,13 +87,12 @@ export function applyLandingContent(content: LandingContentMap): void {
 
   document.querySelectorAll<HTMLImageElement>('[data-cms-img]').forEach((img) => {
     const key = img.getAttribute('data-cms-img');
-    if (!key) return;
+    if (!key || key === 'hero_banner_url') return;
     const val = (content[key] || '').trim();
     const wrap = img.closest('.hero-card-media');
     const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
     if (val) {
       img.src = val;
-      img.style.objectPosition = (content.hero_banner_position || '50% 50%').trim();
       img.hidden = false;
       if (placeholder) placeholder.hidden = true;
     } else {
@@ -116,11 +115,12 @@ export function applyLandingContent(content: LandingContentMap): void {
 
   if (content.hero_product_id) {
     const heroBtn = document.getElementById('hero-view-deal-btn');
-    const parsedId = parseInt(content.hero_product_id, 10);
-    if (heroBtn && Number.isInteger(parsedId) && parsedId > 0) {
-      heroBtn.setAttribute('data-open-product', String(parsedId));
+    const rawHero = content.hero_product_id.trim();
+    if (heroBtn && rawHero) {
+      heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
+  document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: content }));
 }
 
 function ensureDefaultAnnouncementMarquee(): void {

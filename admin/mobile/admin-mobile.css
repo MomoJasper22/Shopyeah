@@ -77,7 +77,16 @@ body.admin-loading .admin-mobile-wrap {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.admin-analytics-mobile {
+  gap: 0.75rem;
+}
+
+.admin-analytics-mobile .admin-analytics-card {
+  margin-bottom: 0;
+  padding: 0.9rem;
 }
 
 .admin-mobile-card {
@@ -193,4 +202,87 @@ body.admin-loading .admin-mobile-wrap {
 .admin-mobile-main .admin-panel {
   padding: 1.15rem;
   margin-bottom: 1rem;
+}
+
+/* Locked Mobile Admin Profile Viewport */
+body.admin-mobile-profile-locked {
+  height: 100dvh;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+body.admin-mobile-profile-locked .admin-mobile-wrap {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+body.admin-mobile-profile-locked .admin-mobile-header {
+  flex-shrink: 0;
+}
+
+body.admin-mobile-profile-locked .admin-mobile-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.6rem 0.875rem calc(66px + env(safe-area-inset-bottom, 0px));
+}
+
+body.admin-mobile-profile-locked .admin-profile-hero-mobile {
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+body.admin-mobile-profile-locked .admin-profile-hero-mobile .admin-profile-avatar-preview {
+  width: 48px;
+  height: 48px;
+  font-size: 1rem;
+}
+
+body.admin-mobile-profile-locked .admin-mobile-main .admin-panel {
+  padding: 0.75rem 0.85rem;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+body.admin-mobile-profile-locked .admin-panel-header-block {
+  margin-bottom: 0.45rem;
+}
+
+body.admin-mobile-profile-locked .admin-form-grid {
+  gap: 0.5rem;
+}
+
+body.admin-mobile-profile-locked .form-group {
+  margin-bottom: 0.45rem;
+}
+
+body.admin-mobile-profile-locked .form-label {
+  font-size: 0.76rem;
+  margin-bottom: 0.2rem;
+}
+
+body.admin-mobile-profile-locked .form-input {
+  padding: 0.42rem 0.6rem;
+  font-size: 0.84rem;
+}
+
+body.admin-mobile-profile-locked .admin-meta-row {
+  padding: 0.35rem 0;
+  font-size: 0.8rem;
+}
+
+body.admin-mobile-profile-locked .admin-mobile-profile-logout {
+  margin-top: auto;
+  border-color: #fecaca;
+  color: #b91c1c;
+  background: #fff5f5;
+  font-weight: 700;
+  flex-shrink: 0;
 }

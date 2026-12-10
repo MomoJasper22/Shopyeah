@@ -321,7 +321,7 @@ function renderAccountDropdown(profile: Profile | null): void {
       <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
       <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
       <div class="account-dropdown-divider" role="separator"></div>
-      <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log out</button>
+      <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log Out</button>
     `;
 
     dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
