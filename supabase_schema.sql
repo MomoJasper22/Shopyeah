@@ -1268,6 +1268,8 @@ VALUES
   ('hero_card_title', 'hero_card', 'Featured Card Title', 'text', 'iPhone 15 Pro Max'),
   ('hero_card_price', 'hero_card', 'Featured Card Price', 'text', '₱74,990'),
   ('hero_product_id', 'hero_card', 'Featured Product (P-XXXX)', 'text', '1'),
+  ('hero_featured_items', 'hero_card', 'Hero Featured Products', 'json', '[{"id":"slide-1","product_id":"1","badge_label":"PH Best Seller","title":"iPhone 15 Pro Max","price":"₱74,990"}]'),
+  ('hero_carousel_interval', 'hero_card', 'Hero Auto-Swipe Interval (seconds)', 'text', '5'),
   ('featured_heading', 'featured', 'Best Sellers Section Heading', 'text', 'PH Best Sellers & Flash Deals'),
   ('featured_subheading', 'featured', 'Best Sellers Section Subtitle', 'text', 'Top-rated items loved by thousands of Filipino gadget enthusiasts.'),
   ('discovery_title', 'discovery', 'Bottom CTA Heading', 'text', 'Looking for a Specific Brand or Gadget?'),

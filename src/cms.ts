@@ -1,7 +1,77 @@
-import { supabase, escapeHtml, type LandingContentMap, type LandingContentRow } from './supabase';
+import {
+  supabase,
+  escapeHtml,
+  type HeroFeaturedItem,
+  type LandingContentMap,
+  type LandingContentRow,
+} from './supabase';
 import { CACHE_KEYS, getCached, setCached } from './cache';
 
 let cachedContent: LandingContentMap | null = null;
+let previewListenerBound = false;
+
+export function getLatestLandingContent(): LandingContentMap {
+  return cachedContent || {};
+}
+
+export function parsePesoPrice(raw?: string | number | null): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  const cleaned = String(raw ?? '')
+    .replace(/[₱,\s]|php/gi, '')
+    .trim();
+  if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export function parseHeroCarouselInterval(raw?: string | number | null): number {
+  const str = String(raw ?? '').trim();
+  if (!str) return 5;
+  const n = Number(str);
+  if (!Number.isFinite(n)) return 5;
+  if (n <= 0) return 0;
+  return Math.min(60, Math.max(1, Math.round(n)));
+}
+
+export function parseHeroFeaturedItems(content: LandingContentMap): HeroFeaturedItem[] {
+  const rawJson = (content.hero_featured_items || '').trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const normalized: HeroFeaturedItem[] = [];
+        parsed.forEach((entry, idx) => {
+          if (!entry || typeof entry !== 'object') return;
+          const rec = entry as Record<string, unknown>;
+          const productId = String(rec.product_id ?? '').trim();
+          if (!productId) return;
+          normalized.push({
+            id: String(rec.id || `slide-${idx + 1}`).trim() || `slide-${idx + 1}`,
+            product_id: productId,
+            badge_label: String(rec.badge_label ?? '').trim(),
+            title: String(rec.title ?? '').trim(),
+            price: String(rec.price ?? '').trim(),
+          });
+        });
+        if (normalized.length > 0) return normalized;
+      }
+    } catch {
+      /* fallback to legacy keys */
+    }
+  }
+
+  return [
+    {
+      id: 'slide-1',
+      product_id: (content.hero_product_id || '1').trim() || '1',
+      badge_label: (content.hero_badge_label ?? 'PH Best Seller').trim(),
+      title: (content.hero_card_title ?? 'iPhone 15 Pro Max').trim(),
+      price: (content.hero_card_price ?? '₱74,990').trim(),
+    },
+  ];
+}
 
 export async function fetchLandingContent(forceRefresh = false): Promise<LandingContentMap> {
   if (!forceRefresh) {
@@ -58,6 +128,7 @@ export function applyAnnouncementSpeed(rawSpeed?: string): void {
 
 export function applyLandingContent(content: LandingContentMap): void {
   if (!content || !Object.keys(content).length) return;
+  cachedContent = { ...(cachedContent || {}), ...content };
 
   if (content.promo_speed) {
     applyAnnouncementSpeed(content.promo_speed);
@@ -120,7 +191,26 @@ export function applyLandingContent(content: LandingContentMap): void {
       heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
-  document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: content }));
+  document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: cachedContent || content }));
+}
+
+function bindLivePreviewListener(): void {
+  if (typeof window === 'undefined' || previewListenerBound) return;
+  previewListenerBound = true;
+  window.addEventListener('message', (event: MessageEvent) => {
+    if (event.origin !== window.location.origin) return;
+    const payload = event.data as { type?: string; content?: LandingContentMap } | null;
+    if (!payload || payload.type !== 'shopyeah:cms-preview' || !payload.content) return;
+    cachedContent = { ...payload.content };
+    applyLandingContent(cachedContent);
+  });
+  if (window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage({ type: 'shopyeah:cms-preview-ready' }, window.location.origin);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 function ensureDefaultAnnouncementMarquee(): void {
@@ -134,6 +224,7 @@ function ensureDefaultAnnouncementMarquee(): void {
 }
 
 export async function initCms(): Promise<LandingContentMap> {
+  bindLivePreviewListener();
   ensureDefaultAnnouncementMarquee();
   const stored = getCached<LandingContentMap>(CACHE_KEYS.CMS, 5 * 60 * 1000, 'session');
   if (stored) {

@@ -17,6 +17,8 @@ import {
   type CartItem,
   type OrderRow,
   type Profile,
+  type HeroFeaturedItem,
+  type LandingContentMap,
 } from './supabase';
 import { CACHE_KEYS, getCached, setCached, invalidateCachePrefix } from './cache';
 import {
@@ -25,11 +27,18 @@ import {
   updateAccountUI,
   syncCartBadgeFromStorage,
   requireAuth,
+  signOutUser,
   getAuthPageUrl,
   getProfilePageUrl,
   isMobilePath,
 } from './auth';
-import { initCms } from './cms';
+import {
+  initCms,
+  getLatestLandingContent,
+  parseHeroFeaturedItems,
+  parseHeroCarouselInterval,
+  parsePesoPrice,
+} from './cms';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const PROMO_CODE_STORAGE_KEY = 'shopyeah_applied_promo';
@@ -43,11 +52,17 @@ const PROMO_DISCOUNT_AMOUNT = 100;
 const COD_MAX_AMOUNT = 5000;
 const MAX_QTY = 10;
 
+interface HeroDealOverride {
+  price: number;
+  slideId: string;
+}
+
 interface DetailState {
   product: Product;
   config: ProductOptionsConfig | null;
   selections: Record<string, string>;
   qty: number;
+  heroDealOverride?: HeroDealOverride | null;
 }
 
 interface ComputedVariant {
@@ -57,6 +72,8 @@ interface ComputedVariant {
   label: string;
   price: number;
   originalPrice: number;
+  heroDeal?: boolean;
+  heroSlideId?: string;
 }
 
 let allProducts: Product[] = [];
@@ -145,6 +162,7 @@ function buildCartItem(product: Product, variant: ComputedVariant, quantity: num
     quantity,
     variantLabel: variant.label,
     options: variant.options,
+    ...(variant.heroDeal ? { heroDeal: true, heroSlideId: variant.heroSlideId } : {}),
   };
 }
 
@@ -420,7 +438,11 @@ function defaultSelections(config: ProductOptionsConfig | null): Record<string, 
   return selections;
 }
 
-function computeVariant(product: Product, selections: Record<string, string>): ComputedVariant {
+function computeVariant(
+  product: Product,
+  selections: Record<string, string>,
+  heroDealOverride: HeroDealOverride | null = null
+): ComputedVariant {
   const config = getProductConfig(product);
   const options: Record<string, string> = {};
   const labels: string[] = [];
@@ -436,14 +458,21 @@ function computeVariant(product: Product, selections: Record<string, string>): C
     }
   });
 
-  const originalBase = product.originalPrice || product.price;
+  const basePrice = heroDealOverride ? heroDealOverride.price : product.price;
+  const originalBase = heroDealOverride
+    ? Math.max(product.originalPrice || product.price, product.price)
+    : product.originalPrice || product.price;
+  const dealMarker = heroDealOverride ? `hero:${heroDealOverride.slideId}` : '';
+
   return {
-    key: [product.id, ...labels].join('|'),
+    key: [product.id, ...(dealMarker ? [dealMarker] : []), ...labels].join('|'),
     title: (config && config.title) || product.name,
     options,
     label: labels.join(', '),
-    price: Math.max(0, product.price + delta),
+    price: Math.max(0, basePrice + delta),
     originalPrice: Math.max(0, originalBase + delta),
+    heroDeal: Boolean(heroDealOverride),
+    heroSlideId: heroDealOverride?.slideId,
   };
 }
 
@@ -512,7 +541,11 @@ function ensureDetailModal(): HTMLElement {
           showToast(`Maximum quantity of ${MAX_QTY} per item`, 'info');
         }
         detailState.qty = val;
-        const v = computeVariant(detailState.product, detailState.selections);
+        const v = computeVariant(
+          detailState.product,
+          detailState.selections,
+          detailState.heroDealOverride || null
+        );
         const totalEl = document.getElementById('pd-total');
         if (totalEl) totalEl.textContent = formatPeso(v.price * val);
         const decBtn = document.getElementById('pd-qty-dec') as HTMLButtonElement | null;
@@ -553,8 +586,8 @@ function ensureDetailModal(): HTMLElement {
           detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
         }
       }
-      const { product, selections, qty } = detailState;
-      addToCart(product, qty, addBtn, computeVariant(product, selections));
+      const { product, selections, qty, heroDealOverride } = detailState;
+      addToCart(product, qty, addBtn, computeVariant(product, selections, heroDealOverride || null));
       return;
     }
 
@@ -566,8 +599,8 @@ function ensureDetailModal(): HTMLElement {
           detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
         }
       }
-      const { product, selections, qty } = detailState;
-      void buyNow(product, qty, computeVariant(product, selections));
+      const { product, selections, qty, heroDealOverride } = detailState;
+      void buyNow(product, qty, computeVariant(product, selections, heroDealOverride || null));
     }
   });
 
@@ -700,8 +733,8 @@ function buildDetailHTML(state: DetailState): string {
 
 function updateDetailDynamic(): void {
   if (!detailState) return;
-  const { product, selections, qty } = detailState;
-  const v = computeVariant(product, selections);
+  const { product, selections, qty, heroDealOverride } = detailState;
+  const v = computeVariant(product, selections, heroDealOverride || null);
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
   const priceEl = byId('pd-price');
@@ -738,13 +771,23 @@ function updateDetailDynamic(): void {
   });
 }
 
-function openProductDetail(productId: number, triggerEl: Element | null = null): void {
+function openProductDetail(
+  productId: number,
+  triggerEl: Element | null = null,
+  heroDealOverride: HeroDealOverride | null = null
+): void {
   const product = allProducts.find((p) => p.id === productId);
   if (!product) return;
 
   const overlay = ensureDetailModal();
   const config = getProductConfig(product);
-  detailState = { product, config, selections: defaultSelections(config), qty: 1 };
+  detailState = {
+    product,
+    config,
+    selections: defaultSelections(config),
+    qty: 1,
+    heroDealOverride,
+  };
   detailLastFocus = triggerEl || document.activeElement;
 
   const body = document.getElementById('pd-body');
@@ -775,8 +818,14 @@ function closeProductDetail(): void {
 
 async function initHomePage(): Promise<void> {
   const featuredGrid = document.getElementById('featured-product-grid');
-  const heroDealBtn = document.getElementById('hero-view-deal-btn');
-  if (!featuredGrid && !heroDealBtn) return;
+  const heroCard = document.getElementById('hero-featured-card');
+  const heroTrack = document.getElementById('hero-carousel-track');
+  const heroViewport = document.getElementById('hero-carousel-viewport');
+  const heroPrevBtn = document.getElementById('hero-carousel-prev') as HTMLButtonElement | null;
+  const heroNextBtn = document.getElementById('hero-carousel-next') as HTMLButtonElement | null;
+  const heroDots = document.getElementById('hero-carousel-dots');
+  const legacyHeroDealBtn = document.getElementById('hero-view-deal-btn');
+  if (!featuredGrid && !heroTrack && !legacyHeroDealBtn) return;
 
   await fetchProducts();
 
@@ -793,47 +842,384 @@ async function initHomePage(): Promise<void> {
     }
   });
 
-  const syncHeroFeaturedProduct = () => {
-    const rawHeroId = (heroDealBtn?.getAttribute('data-open-product') || '1').trim();
-    const heroProduct =
-      allProducts.find(
-        (p) => String(p.id) === rawHeroId || formatProductCode(p.id, p.productCode).toUpperCase() === rawHeroId.toUpperCase(),
-      ) || allProducts[0];
-    if (heroDealBtn && heroProduct) {
-      heroDealBtn.setAttribute('data-open-product', String(heroProduct.id));
-    }
-    document.querySelectorAll<HTMLImageElement>('.hero-card-media .hero-card-img').forEach((img) => {
-      const wrap = img.closest('.hero-card-media');
-      const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
-      if (heroProduct?.image) {
-        img.src = heroProduct.image;
-        img.alt = heroProduct.name;
-        img.style.objectPosition = heroProduct.imagePosition || '50% 50%';
-        img.style.transform =
-          heroProduct.imageZoom && heroProduct.imageZoom !== 1 ? `scale(${heroProduct.imageZoom})` : '';
-        img.hidden = false;
-        if (placeholder) placeholder.hidden = true;
-      } else {
-        img.removeAttribute('src');
-        img.style.transform = '';
-        img.hidden = true;
-        if (placeholder) placeholder.hidden = false;
-      }
-    });
+  interface HeroCarouselController {
+    slideCount: number;
+    trackIndex: number;
+    intervalSec: number;
+    paused: boolean;
+    lastSwipeEndAt: number;
+    timerId: number | null;
+    snapTimerId: number | null;
+    goNext: () => void;
+    goPrev: () => void;
+    goToSlide: (realIdx: number) => void;
+    goToTrack: (idx: number, animate: boolean) => void;
+    restartTimer: () => void;
+    stopTimer: () => void;
+  }
+
+  const carousel: HeroCarouselController = {
+    slideCount: 1,
+    trackIndex: 0,
+    intervalSec: 5,
+    paused: false,
+    lastSwipeEndAt: 0,
+    timerId: null,
+    snapTimerId: null,
+    goNext: () => {},
+    goPrev: () => {},
+    goToSlide: () => {},
+    goToTrack: () => {},
+    restartTimer: () => {},
+    stopTimer: () => {},
   };
 
-  syncHeroFeaturedProduct();
-  document.addEventListener('shopyeah:cms-applied', syncHeroFeaturedProduct);
+  const resolveHeroProduct = (rawId: string): Product | undefined => {
+    const clean = (rawId || '1').trim();
+    return (
+      allProducts.find(
+        (p) =>
+          String(p.id) === clean ||
+          formatProductCode(p.id, p.productCode).toUpperCase() === clean.toUpperCase()
+      ) || allProducts[0]
+    );
+  };
 
-  if (heroDealBtn) {
-    heroDealBtn.addEventListener('click', () => {
-      const pid = parseInt(heroDealBtn.getAttribute('data-open-product') || '1', 10);
-      openProductDetail(pid, heroDealBtn);
+  const formatSlidePriceDisplay = (rawPrice: string, product?: Product): string => {
+    const trimmed = rawPrice.trim();
+    if (trimmed) {
+      const numeric = parsePesoPrice(trimmed);
+      if (numeric !== null && !trimmed.includes('₱') && !/php/i.test(trimmed)) {
+        return formatPeso(numeric);
+      }
+      return trimmed;
+    }
+    return product ? formatPeso(product.price) : '';
+  };
+
+  const buildSlideHTML = (item: HeroFeaturedItem, isClone = false): string => {
+    const product = resolveHeroProduct(item.product_id);
+    const title = item.title || product?.name || 'Featured Product';
+    const badge = item.badge_label || product?.badge || '';
+    const displayPrice = formatSlidePriceDisplay(item.price, product);
+    const parsedOverride = parsePesoPrice(item.price);
+    const productId = product ? product.id : parseInt(item.product_id, 10) || 1;
+    const mediaHtml = renderMediaOrPlaceholder(
+      product?.image || '',
+      title,
+      'hero-card-img',
+      'draggable="false"',
+      product?.imagePosition || '50% 50%',
+      product?.imageZoom || 1
+    );
+
+    return `
+      <div class="hero-slide" ${isClone ? 'aria-hidden="true"' : ''}>
+        <div class="hero-card-media">${mediaHtml}</div>
+        <div class="hero-card-meta">
+          <div>
+            ${badge ? `<span class="hero-card-badge">${escapeHtml(badge)}</span>` : ''}
+            <div class="hero-card-title">${escapeHtml(title)}</div>
+          </div>
+          <div class="hero-card-price">${escapeHtml(displayPrice)}</div>
+        </div>
+        <button
+          type="button"
+          class="btn btn-block hero-view-deal-btn"
+          data-open-product="${productId}"
+          data-hero-slide-id="${escapeHtml(item.id)}"
+          data-hero-deal-price="${parsedOverride !== null ? String(parsedOverride) : ''}"
+          ${isClone ? 'tabindex="-1"' : ''}
+        >
+          View Deal
+        </button>
+      </div>
+    `;
+  };
+
+  const syncHeroCarousel = (cmsContent?: LandingContentMap) => {
+    if (!heroTrack) return;
+    const content = cmsContent && Object.keys(cmsContent).length ? cmsContent : getLatestLandingContent();
+    const items = parseHeroFeaturedItems(content);
+    const intervalSec = parseHeroCarouselInterval(content.hero_carousel_interval);
+
+    carousel.stopTimer();
+    if (carousel.snapTimerId !== null) {
+      window.clearTimeout(carousel.snapTimerId);
+      carousel.snapTimerId = null;
+    }
+
+    const count = items.length;
+    carousel.slideCount = count;
+    carousel.intervalSec = intervalSec;
+
+    if (count <= 1) {
+      heroTrack.innerHTML = buildSlideHTML(items[0]);
+      carousel.trackIndex = 0;
+      heroTrack.style.transition = 'none';
+      heroTrack.style.transform = 'translate3d(0%, 0, 0)';
+      if (heroPrevBtn) heroPrevBtn.hidden = true;
+      if (heroNextBtn) heroNextBtn.hidden = true;
+      if (heroDots) {
+        heroDots.innerHTML = '';
+        heroDots.hidden = true;
+      }
+      return;
+    }
+
+    // Clone last slide before index 0 and first slide after index N-1 for seamless swipe-left wrap
+    const firstClone = buildSlideHTML(items[0], true);
+    const lastClone = buildSlideHTML(items[count - 1], true);
+    heroTrack.innerHTML = lastClone + items.map((it) => buildSlideHTML(it, false)).join('') + firstClone;
+
+    if (heroPrevBtn) heroPrevBtn.hidden = false;
+    if (heroNextBtn) heroNextBtn.hidden = false;
+    if (heroDots) {
+      heroDots.hidden = false;
+      heroDots.innerHTML = items
+        .map(
+          (it, idx) =>
+            `<button type="button" class="hero-carousel-dot${idx === 0 ? ' active' : ''}" data-hero-dot="${idx}" aria-label="Show featured product ${idx + 1}: ${escapeHtml(it.title || 'Product')}"></button>`
+        )
+        .join('');
+    }
+
+    const updateDots = (realIdx: number) => {
+      if (!heroDots) return;
+      heroDots.querySelectorAll<HTMLButtonElement>('.hero-carousel-dot').forEach((dot, idx) => {
+        dot.classList.toggle('active', idx === realIdx);
+      });
+    };
+
+    const setTrackTransform = (idx: number, animate: boolean) => {
+      heroTrack.style.transition = animate ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      heroTrack.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
+    };
+
+    const normalizeIfCloned = () => {
+      if (carousel.trackIndex >= count + 1) {
+        carousel.trackIndex = 1;
+        setTrackTransform(1, false);
+        void heroTrack.offsetWidth;
+      } else if (carousel.trackIndex <= 0) {
+        carousel.trackIndex = count;
+        setTrackTransform(count, false);
+        void heroTrack.offsetWidth;
+      }
+    };
+
+    carousel.goToTrack = (idx: number, animate: boolean) => {
+      carousel.trackIndex = idx;
+      setTrackTransform(idx, animate);
+      const realIdx = ((idx - 1) % count + count) % count;
+      updateDots(realIdx);
+
+      if (carousel.snapTimerId !== null) {
+        window.clearTimeout(carousel.snapTimerId);
+        carousel.snapTimerId = null;
+      }
+      if (animate && (idx <= 0 || idx >= count + 1)) {
+        carousel.snapTimerId = window.setTimeout(() => {
+          normalizeIfCloned();
+          carousel.snapTimerId = null;
+        }, 470);
+      }
+    };
+
+    carousel.goNext = () => {
+      normalizeIfCloned();
+      carousel.goToTrack(carousel.trackIndex + 1, true);
+    };
+
+    carousel.goPrev = () => {
+      normalizeIfCloned();
+      carousel.goToTrack(carousel.trackIndex - 1, true);
+    };
+
+    carousel.goToSlide = (realIdx: number) => {
+      const clamped = Math.max(0, Math.min(count - 1, realIdx));
+      carousel.goToTrack(clamped + 1, true);
+    };
+
+    carousel.stopTimer = () => {
+      if (carousel.timerId !== null) {
+        window.clearInterval(carousel.timerId);
+        carousel.timerId = null;
+      }
+    };
+
+    carousel.restartTimer = () => {
+      carousel.stopTimer();
+      if (count > 1 && intervalSec > 0) {
+        carousel.timerId = window.setInterval(() => {
+          if (!carousel.paused && !document.hidden) {
+            carousel.goNext();
+          }
+        }, intervalSec * 1000);
+      }
+    };
+
+    carousel.trackIndex = 1;
+    setTrackTransform(1, false);
+    updateDots(0);
+    carousel.restartTimer();
+  };
+
+  if (heroTrack && !heroTrack.dataset.carouselBound) {
+    heroTrack.dataset.carouselBound = 'true';
+
+    heroTrack.addEventListener('transitionend', (e) => {
+      if (e.target !== heroTrack || e.propertyName !== 'transform') return;
+      if (carousel.slideCount <= 1) return;
+      if (carousel.trackIndex >= carousel.slideCount + 1) {
+        carousel.goToTrack(1, false);
+      } else if (carousel.trackIndex <= 0) {
+        carousel.goToTrack(carousel.slideCount, false);
+      }
+    });
+
+    heroTrack.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('.hero-view-deal-btn') as HTMLButtonElement | null;
+      if (!btn) return;
+      if (Date.now() - carousel.lastSwipeEndAt < 250) {
+        e.preventDefault();
+        return;
+      }
+      const pid = parseInt(btn.getAttribute('data-open-product') || '1', 10);
+      const rawDealPrice = btn.getAttribute('data-hero-deal-price');
+      const slideId = btn.getAttribute('data-hero-slide-id') || 'slide-1';
+      const parsedDeal = rawDealPrice ? parsePesoPrice(rawDealPrice) : null;
+      const override: HeroDealOverride | null =
+        parsedDeal !== null ? { price: parsedDeal, slideId } : null;
+      openProductDetail(pid, btn, override);
     });
   }
 
+  if (heroPrevBtn && !heroPrevBtn.dataset.bound) {
+    heroPrevBtn.dataset.bound = 'true';
+    heroPrevBtn.addEventListener('click', () => {
+      carousel.goPrev();
+      carousel.restartTimer();
+    });
+  }
+
+  if (heroNextBtn && !heroNextBtn.dataset.bound) {
+    heroNextBtn.dataset.bound = 'true';
+    heroNextBtn.addEventListener('click', () => {
+      carousel.goNext();
+      carousel.restartTimer();
+    });
+  }
+
+  if (heroDots && !heroDots.dataset.bound) {
+    heroDots.dataset.bound = 'true';
+    heroDots.addEventListener('click', (e) => {
+      const dot = (e.target as HTMLElement).closest('[data-hero-dot]') as HTMLElement | null;
+      if (!dot) return;
+      const idx = parseInt(dot.getAttribute('data-hero-dot') || '0', 10);
+      carousel.goToSlide(idx);
+      carousel.restartTimer();
+    });
+  }
+
+  if (heroCard && !heroCard.dataset.hoverBound) {
+    heroCard.dataset.hoverBound = 'true';
+    heroCard.addEventListener('mouseenter', () => {
+      carousel.paused = true;
+    });
+    heroCard.addEventListener('mouseleave', () => {
+      carousel.paused = false;
+    });
+  }
+
+  if (heroViewport && !heroViewport.dataset.swipeBound) {
+    heroViewport.dataset.swipeBound = 'true';
+    let tracking = false;
+    let swiping = false;
+    let startX = 0;
+    let startY = 0;
+    let currentDx = 0;
+    let activePointerId = -1;
+
+    heroViewport.addEventListener('pointerdown', (e) => {
+      if (carousel.slideCount <= 1) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('.hero-carousel-btn')) return;
+
+      tracking = true;
+      swiping = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      currentDx = 0;
+      activePointerId = e.pointerId;
+      carousel.paused = true;
+    });
+
+    heroViewport.addEventListener('pointermove', (e) => {
+      if (!tracking || e.pointerId !== activePointerId || !heroTrack) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      if (!swiping) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+          swiping = true;
+          try {
+            heroViewport.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+          heroTrack.style.transition = 'none';
+        } else if (Math.abs(dy) > 12) {
+          tracking = false;
+          carousel.paused = false;
+          return;
+        }
+      }
+
+      if (swiping) {
+        currentDx = dx;
+        heroTrack.style.transform = `translate3d(calc(-${carousel.trackIndex * 100}% + ${dx}px), 0, 0)`;
+      }
+    });
+
+    const finishSwipe = (e: PointerEvent) => {
+      if (!tracking || e.pointerId !== activePointerId) return;
+      tracking = false;
+      carousel.paused = false;
+      if (swiping) {
+        swiping = false;
+        carousel.lastSwipeEndAt = Date.now();
+        try {
+          if (heroViewport.hasPointerCapture(e.pointerId)) {
+            heroViewport.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          /* ignore */
+        }
+        if (currentDx < -40) {
+          carousel.goNext();
+        } else if (currentDx > 40) {
+          carousel.goPrev();
+        } else {
+          carousel.goToTrack(carousel.trackIndex, true);
+        }
+        carousel.restartTimer();
+      }
+      currentDx = 0;
+    };
+
+    heroViewport.addEventListener('pointerup', finishSwipe);
+    heroViewport.addEventListener('pointercancel', finishSwipe);
+  }
+
+  syncHeroCarousel(getLatestLandingContent());
+  document.addEventListener('shopyeah:cms-applied', (e) => {
+    const custom = e as CustomEvent<LandingContentMap>;
+    syncHeroCarousel(custom.detail);
+  });
+
   document.querySelectorAll<HTMLElement>('[data-open-product]').forEach((el) => {
-    if (el === heroDealBtn) return;
+    if (el.closest('#hero-carousel-track')) return;
     el.addEventListener('click', () => {
       const pid = parseInt(el.getAttribute('data-open-product') || '', 10);
       if (pid) openProductDetail(pid, el.matches('button') ? el : null);
@@ -1455,6 +1841,8 @@ function attachCartEventListeners(grandTotal: number): void {
             productId: i.id,
             quantity: i.quantity,
             options: i.options || {},
+            heroDeal: Boolean(i.heroDeal),
+            heroSlideId: i.heroSlideId || undefined,
           })),
           customerName,
           customerPhone,
@@ -1681,7 +2069,18 @@ async function initProfilePage(): Promise<void> {
     btn.addEventListener('click', () => {
       const tab = btn.getAttribute('data-tab') || 'personal';
       activateProfileTab(tab, true);
+      if (window.matchMedia('(max-width: 900px)').matches && btn.classList.contains('active')) {
+        btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     });
+  });
+
+  document.getElementById('mobile-profile-logout-btn')?.addEventListener('click', async () => {
+    await signOutUser();
+    showToast('You have been logged out', 'info');
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl();
+    }, 300);
   });
 
   const mql = window.matchMedia('(max-width: 900px)');

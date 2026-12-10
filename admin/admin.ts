@@ -12,9 +12,12 @@ import {
   type ProductRow,
   type OrderRow,
   type LandingContentRow,
+  type LandingContentMap,
+  type HeroFeaturedItem,
   type Profile,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
+import { parseHeroFeaturedItems, parseHeroCarouselInterval } from '../src/cms';
 import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
 
 let currentAdminProfile: Profile | null = null;
@@ -80,6 +83,14 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'hero_card_title', section: 'hero_card', label: 'Featured Card Title', content_type: 'text', value: 'iPhone 15 Pro Max' },
   { key: 'hero_card_price', section: 'hero_card', label: 'Featured Card Price', content_type: 'text', value: '₱74,990' },
   { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product (P-XXXX)', content_type: 'text', value: '1' },
+  {
+    key: 'hero_featured_items',
+    section: 'hero_card',
+    label: 'Hero Featured Products',
+    content_type: 'json',
+    value: '[{"id":"slide-1","product_id":"1","badge_label":"PH Best Seller","title":"iPhone 15 Pro Max","price":"₱74,990"}]',
+  },
+  { key: 'hero_carousel_interval', section: 'hero_card', label: 'Hero Auto-Swipe Interval (seconds)', content_type: 'text', value: '5' },
   { key: 'featured_heading', section: 'featured', label: 'Best Sellers Section Heading', content_type: 'text', value: 'PH Best Sellers & Flash Deals' },
   { key: 'featured_subheading', section: 'featured', label: 'Best Sellers Section Subtitle', content_type: 'text', value: 'Top-rated items loved by thousands of Filipino gadget enthusiasts.' },
   { key: 'discovery_title', section: 'discovery', label: 'Bottom CTA Heading', content_type: 'text', value: 'Looking for a Specific Brand or Gadget?' },
@@ -1186,6 +1197,14 @@ async function initCmsEditorPage(): Promise<void> {
   }
 
   cmsRows = orderedRows;
+  const initialMap: LandingContentMap = {};
+  for (const r of orderedRows) {
+    initialMap[r.key] = r.value;
+  }
+
+  let heroSlides: HeroFeaturedItem[] = parseHeroFeaturedItems(initialMap);
+  let heroIntervalSec = parseHeroCarouselInterval(initialMap.hero_carousel_interval);
+
   const grouped = new Map<string, LandingContentRow[]>();
   for (const row of cmsRows) {
     const list = grouped.get(row.section) || [];
@@ -1195,9 +1214,85 @@ async function initCmsEditorPage(): Promise<void> {
 
   let activePage: CmsPageKey = 'home';
 
+  const renderHeroSlidesHTML = (): string => {
+    return heroSlides
+      .map((slide, idx) => {
+        const cleanVal = (slide.product_id || '').trim();
+        const selectedProduct =
+          adminProducts.find(
+            (p) =>
+              String(p.id) === cleanVal ||
+              formatProductCode(p.id, p.product_code).toUpperCase() === cleanVal.toUpperCase(),
+          ) || adminProducts[0];
+        const selectedId = selectedProduct ? String(selectedProduct.id) : cleanVal || '1';
+        const optionsHtml =
+          adminProducts.length > 0
+            ? adminProducts
+                .map((p) => {
+                  const isSel = String(p.id) === selectedId;
+                  return `<option value="${p.id}" ${isSel ? 'selected' : ''}>${escapeHtml(formatProductCode(p.id, p.product_code))} — ${escapeHtml(p.name)}</option>`;
+                })
+                .join('')
+            : `<option value="${escapeHtml(cleanVal || '1')}">${escapeHtml(cleanVal || 'P-0001')}</option>`;
+
+        return `
+          <div class="cms-hero-slide-card" data-hero-slide-idx="${idx}">
+            <div class="cms-hero-slide-head">
+              <span class="cms-hero-slide-badge">Product #${idx + 1}</span>
+              <div class="cms-hero-slide-actions">
+                <button type="button" class="btn btn-secondary btn-xs" data-hero-move="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move product ${idx + 1} up">↑</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-hero-move="${idx}" data-dir="1" ${idx === heroSlides.length - 1 ? 'disabled' : ''} aria-label="Move product ${idx + 1} down">↓</button>
+                <button type="button" class="btn btn-danger-outline btn-xs" data-hero-remove="${idx}" ${heroSlides.length <= 1 ? 'disabled' : ''}>Remove</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="cms-hero-prod-${idx}">Product (P-XXXX)</label>
+              <select id="cms-hero-prod-${idx}" class="form-select" data-hero-slide-field="product_id" data-hero-slide-idx="${idx}">
+                ${optionsHtml}
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="cms-hero-badge-${idx}">Featured Card Label</label>
+              <input type="text" id="cms-hero-badge-${idx}" class="form-input" value="${escapeHtml(slide.badge_label)}" data-hero-slide-field="badge_label" data-hero-slide-idx="${idx}" placeholder="e.g. PH Best Seller" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="cms-hero-title-${idx}">Featured Card Title</label>
+              <input type="text" id="cms-hero-title-${idx}" class="form-input" value="${escapeHtml(slide.title)}" data-hero-slide-field="title" data-hero-slide-idx="${idx}" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="cms-hero-price-${idx}">Featured Card Deal Price</label>
+              <input type="text" id="cms-hero-price-${idx}" class="form-input" value="${escapeHtml(slide.price)}" data-hero-slide-field="price" data-hero-slide-idx="${idx}" placeholder="e.g. ₱69,990" />
+              <span class="form-hint" style="margin-top:0.2rem;display:block;font-size:0.73rem;color:var(--color-text-muted);">Manual price overrides the product price when customers click View Deal.</span>
+            </div>
+          </div>`;
+      })
+      .join('');
+  };
+
   container.innerHTML = Array.from(grouped.entries())
     .map(([section, rows]) => {
       const page = SECTION_PAGE_MAP[section] || 'home';
+      if (section === 'hero_card') {
+        return `
+          <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
+            <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="cms-hero_carousel_interval">Auto-Swipe Interval (seconds, 0 = manual)</label>
+              <div class="cms-speed-control">
+                <button type="button" class="btn btn-secondary btn-sm" data-hero-interval-step="-1" title="Faster (decrease seconds)">Faster (−)</button>
+                <input type="number" id="cms-hero_carousel_interval" class="form-input cms-speed-input" min="0" max="60" step="1" value="${heroIntervalSec}" />
+                <span class="cms-speed-unit">sec</span>
+                <button type="button" class="btn btn-secondary btn-sm" data-hero-interval-step="1" title="Slower (increase seconds)">Slower (+)</button>
+              </div>
+              <span class="form-hint" style="margin-top:0.25rem;display:block;font-size:0.75rem;color:var(--color-text-muted);">Automatically swipes left every N seconds when 2 or more products are added.</span>
+            </div>
+            <div id="cms-hero-slides-list" class="cms-hero-slides-list">
+              ${renderHeroSlidesHTML()}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm btn-block" id="cms-add-hero-slide-btn">+ Add Featured Product</button>
+          </section>`;
+      }
+
       const fieldsHtml = rows
         .map((row) => {
           if (row.content_type === 'textarea') {
@@ -1231,32 +1326,6 @@ async function initCmsEditorPage(): Promise<void> {
                 </div>
               </div>`;
           }
-          if (row.key === 'hero_product_id') {
-            const cleanVal = (row.value || '').trim();
-            const selectedProduct =
-              adminProducts.find(
-                (p) =>
-                  String(p.id) === cleanVal ||
-                  formatProductCode(p.id, p.product_code).toUpperCase() === cleanVal.toUpperCase(),
-              ) || adminProducts[0];
-            const selectedId = selectedProduct ? String(selectedProduct.id) : cleanVal;
-            const optionsHtml = adminProducts.length > 0
-              ? adminProducts
-                  .map((p) => {
-                    const isSel = String(p.id) === selectedId;
-                    return `<option value="${p.id}" ${isSel ? 'selected' : ''}>${escapeHtml(formatProductCode(p.id, p.product_code))} — ${escapeHtml(p.name)}</option>`;
-                  })
-                  .join('')
-              : `<option value="${escapeHtml(cleanVal || '1')}">${escapeHtml(cleanVal || 'P-0001')}</option>`;
-            return `
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
-                <select id="cms-${escapeHtml(row.key)}" class="form-select" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text">
-                  ${optionsHtml}
-                </select>
-                <span class="form-hint" style="margin-top:0.25rem;display:block;font-size:0.75rem;color:var(--color-text-muted);">Automatically pulls the product photo &amp; View Deal target.</span>
-              </div>`;
-          }
           if (row.key === 'promo_speed') {
             const spd = Math.min(60, Math.max(5, Number(row.value) || 18));
             return `
@@ -1286,30 +1355,156 @@ async function initCmsEditorPage(): Promise<void> {
     })
     .join('');
 
-  const syncAllPreviewInputs = () => {
-    container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const delta = Number(btn.getAttribute('data-speed-step') || '0');
-      const speedInput = document.getElementById('cms-promo_speed') as HTMLInputElement | null;
-      if (!speedInput) return;
-      const next = Math.min(60, Math.max(5, (Number(speedInput.value) || 18) + delta));
-      speedInput.value = String(next);
-      pushLivePreviewPatch('promo_speed', String(next), 'text');
-    });
-  });
-
-  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
-      const key = input.getAttribute('data-cms-input') || '';
-      const type = input.getAttribute('data-cms-type') || 'text';
-      pushLivePreviewPatch(key, input.value, type);
-    });
+  const buildCurrentCmsMap = (): LandingContentMap => {
+    const map: LandingContentMap = { ...initialMap };
+    container
+      .querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]')
+      .forEach((input) => {
+        const key = input.getAttribute('data-cms-input') || '';
+        if (key) map[key] = input.value;
+      });
+    const first = heroSlides[0];
+    map.hero_featured_items = JSON.stringify(heroSlides);
+    map.hero_carousel_interval = String(heroIntervalSec);
+    if (first) {
+      map.hero_product_id = first.product_id;
+      map.hero_badge_label = first.badge_label;
+      map.hero_card_title = first.title;
+      map.hero_card_price = first.price;
+    }
+    return map;
   };
 
   const previewFrame = document.getElementById('cms-preview-frame') as HTMLIFrameElement | null;
+
+  const pushFullPreviewToFrame = () => {
+    const win = previewFrame?.contentWindow;
+    if (!win) return;
+    win.postMessage({ type: 'shopyeah:cms-preview', content: buildCurrentCmsMap() }, window.location.origin);
+  };
+
+  const syncAllPreviewInputs = () => {
+    container
+      .querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]')
+      .forEach((input) => {
+        const key = input.getAttribute('data-cms-input') || '';
+        const type = input.getAttribute('data-cms-type') || 'text';
+        pushLivePreviewPatch(key, input.value, type);
+      });
+    pushFullPreviewToFrame();
+  };
+
+  const slidesListEl = document.getElementById('cms-hero-slides-list');
+  const rerenderHeroSlidesAndSync = () => {
+    if (slidesListEl) {
+      slidesListEl.innerHTML = renderHeroSlidesHTML();
+    }
+    pushFullPreviewToFrame();
+  };
+
+  slidesListEl?.addEventListener('change', (e) => {
+    const target = e.target as HTMLElement;
+    if (!target.matches('select[data-hero-slide-field="product_id"]')) return;
+    const select = target as HTMLSelectElement;
+    const idx = parseInt(select.getAttribute('data-hero-slide-idx') || '-1', 10);
+    if (idx < 0 || !heroSlides[idx]) return;
+    heroSlides[idx].product_id = select.value.trim();
+
+    const selected = adminProducts.find((p) => String(p.id) === select.value.trim());
+    if (selected) {
+      heroSlides[idx].title = selected.name;
+      heroSlides[idx].price = `₱${Number(selected.price).toLocaleString('en-PH')}`;
+      if (selected.metadata?.badge) {
+        heroSlides[idx].badge_label = selected.metadata.badge;
+      }
+      const titleEl = document.getElementById(`cms-hero-title-${idx}`) as HTMLInputElement | null;
+      const priceEl = document.getElementById(`cms-hero-price-${idx}`) as HTMLInputElement | null;
+      const badgeEl = document.getElementById(`cms-hero-badge-${idx}`) as HTMLInputElement | null;
+      if (titleEl) titleEl.value = heroSlides[idx].title;
+      if (priceEl) priceEl.value = heroSlides[idx].price;
+      if (badgeEl) badgeEl.value = heroSlides[idx].badge_label;
+    }
+    pushFullPreviewToFrame();
+  });
+
+  slidesListEl?.addEventListener('input', (e) => {
+    const target = e.target as HTMLInputElement;
+    const field = target.getAttribute('data-hero-slide-field') as keyof HeroFeaturedItem | null;
+    const idx = parseInt(target.getAttribute('data-hero-slide-idx') || '-1', 10);
+    if (!field || field === 'product_id' || idx < 0 || !heroSlides[idx]) return;
+    heroSlides[idx][field] = target.value;
+    pushFullPreviewToFrame();
+  });
+
+  slidesListEl?.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const moveBtn = target.closest<HTMLButtonElement>('[data-hero-move]');
+    if (moveBtn) {
+      const idx = parseInt(moveBtn.getAttribute('data-hero-move') || '-1', 10);
+      const dir = parseInt(moveBtn.getAttribute('data-dir') || '0', 10);
+      const nextIdx = idx + dir;
+      if (idx >= 0 && nextIdx >= 0 && nextIdx < heroSlides.length) {
+        const [moved] = heroSlides.splice(idx, 1);
+        heroSlides.splice(nextIdx, 0, moved);
+        rerenderHeroSlidesAndSync();
+      }
+      return;
+    }
+
+    const removeBtn = target.closest<HTMLButtonElement>('[data-hero-remove]');
+    if (removeBtn) {
+      if (heroSlides.length <= 1) return;
+      const idx = parseInt(removeBtn.getAttribute('data-hero-remove') || '-1', 10);
+      if (idx >= 0 && idx < heroSlides.length) {
+        heroSlides.splice(idx, 1);
+        rerenderHeroSlidesAndSync();
+      }
+    }
+  });
+
+  document.getElementById('cms-add-hero-slide-btn')?.addEventListener('click', () => {
+    const usedIds = new Set(heroSlides.map((s) => s.product_id));
+    const nextProd =
+      adminProducts.find((p) => !usedIds.has(String(p.id))) || adminProducts[0];
+    const newId = `slide-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    heroSlides.push({
+      id: newId,
+      product_id: nextProd ? String(nextProd.id) : '1',
+      badge_label: nextProd?.metadata?.badge || 'Featured Deal',
+      title: nextProd?.name || 'Featured Gadget',
+      price: nextProd ? `₱${Number(nextProd.price).toLocaleString('en-PH')}` : '₱0',
+    });
+    rerenderHeroSlidesAndSync();
+  });
+
+  const intervalInput = document.getElementById('cms-hero_carousel_interval') as HTMLInputElement | null;
+  intervalInput?.addEventListener('input', () => {
+    heroIntervalSec = parseHeroCarouselInterval(intervalInput.value);
+    pushFullPreviewToFrame();
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-hero-interval-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const delta = Number(btn.getAttribute('data-hero-interval-step') || '0');
+      const cur = intervalInput ? Number(intervalInput.value) || 0 : heroIntervalSec;
+      const next = Math.min(60, Math.max(0, cur + delta));
+      heroIntervalSec = next;
+      if (intervalInput) intervalInput.value = String(next);
+      pushFullPreviewToFrame();
+    });
+  });
+
   previewFrame?.addEventListener('load', () => {
     syncAllPreviewInputs();
-    // Re-apply after async initCms() completes inside iframe if needed
+    // Re-apply after async initCms() and fetchProducts() complete inside iframe
     setTimeout(syncAllPreviewInputs, 450);
+    setTimeout(pushFullPreviewToFrame, 900);
+  });
+
+  window.addEventListener('message', (event: MessageEvent) => {
+    if (event.origin !== window.location.origin) return;
+    if ((event.data as { type?: string } | null)?.type === 'shopyeah:cms-preview-ready') {
+      syncAllPreviewInputs();
+    }
   });
 
   const pageLabels: Record<CmsPageKey, string> = {
@@ -1369,27 +1564,6 @@ async function initCmsEditorPage(): Promise<void> {
       const key = input.getAttribute('data-cms-input') || '';
       const type = input.getAttribute('data-cms-type') || 'text';
       pushLivePreviewPatch(key, input.value, type);
-
-      if (key === 'hero_product_id') {
-        const selected = adminProducts.find((p) => String(p.id) === input.value.trim());
-        if (selected) {
-          const titleInput = document.getElementById('cms-hero_card_title') as HTMLInputElement | null;
-          const priceInput = document.getElementById('cms-hero_card_price') as HTMLInputElement | null;
-          const badgeInput = document.getElementById('cms-hero_badge_label') as HTMLInputElement | null;
-          if (titleInput) {
-            titleInput.value = selected.name;
-            pushLivePreviewPatch('hero_card_title', titleInput.value, 'text');
-          }
-          if (priceInput) {
-            priceInput.value = `₱${selected.price.toLocaleString('en-PH')}`;
-            pushLivePreviewPatch('hero_card_price', priceInput.value, 'text');
-          }
-          if (badgeInput && selected.metadata?.badge) {
-            badgeInput.value = selected.metadata.badge;
-            pushLivePreviewPatch('hero_badge_label', badgeInput.value, 'text');
-          }
-        }
-      }
     };
     input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', onFieldChange);
   });
@@ -1468,6 +1642,9 @@ async function initCmsEditorPage(): Promise<void> {
       if (controls && preview) {
         controls.hidden = mode === 'preview';
         preview.hidden = mode !== 'preview';
+        if (mode === 'preview') {
+          syncAllPreviewInputs();
+        }
       }
       if (pageTabs) {
         pageTabs.hidden = false;
@@ -1478,21 +1655,13 @@ async function initCmsEditorPage(): Promise<void> {
   const publishBtn = document.getElementById('cms-publish-btn') as HTMLButtonElement | null;
   publishBtn?.addEventListener('click', async () => {
     const updates: Array<{ key: string; section: string; label: string; content_type: string; value: string }> = [];
-    container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const delta = Number(btn.getAttribute('data-speed-step') || '0');
-      const speedInput = document.getElementById('cms-promo_speed') as HTMLInputElement | null;
-      if (!speedInput) return;
-      const next = Math.min(60, Math.max(5, (Number(speedInput.value) || 18) + delta));
-      speedInput.value = String(next);
-      pushLivePreviewPatch('promo_speed', String(next), 'text');
-    });
-  });
+    const seenUpdateKeys = new Set<string>();
 
-  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
+    container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
       const existing = cmsRows.find((r) => r.key === key);
-      if (existing) {
+      if (existing && !seenUpdateKeys.has(key)) {
+        seenUpdateKeys.add(key);
         updates.push({
           key,
           section: existing.section,
@@ -1502,6 +1671,29 @@ async function initCmsEditorPage(): Promise<void> {
         });
       }
     });
+
+    const currentMap = buildCurrentCmsMap();
+    const heroKeys = [
+      'hero_featured_items',
+      'hero_carousel_interval',
+      'hero_product_id',
+      'hero_badge_label',
+      'hero_card_title',
+      'hero_card_price',
+    ];
+    for (const hKey of heroKeys) {
+      const def = cmsRows.find((r) => r.key === hKey) || DEFAULT_CMS_FIELDS.find((d) => d.key === hKey);
+      if (def && !seenUpdateKeys.has(hKey)) {
+        seenUpdateKeys.add(hKey);
+        updates.push({
+          key: hKey,
+          section: def.section,
+          label: def.label,
+          content_type: def.content_type,
+          value: currentMap[hKey] ?? def.value,
+        });
+      }
+    }
 
     if (!publishBtn) return;
     const prevLabel = publishBtn.textContent || 'Publish / Save Changes';

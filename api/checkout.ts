@@ -21,6 +21,14 @@ interface CheckoutRequestItem {
   productId: number;
   quantity: number;
   options?: Record<string, string>;
+  heroDeal?: boolean;
+  heroSlideId?: string;
+}
+
+interface HeroFeaturedItemRow {
+  id: string;
+  product_id: string;
+  price: string;
 }
 
 interface OptionValue {
@@ -37,6 +45,7 @@ interface OptionGroup {
 
 interface ProductRow {
   id: number;
+  product_code?: string | null;
   name: string;
   price: number;
   image_url: string;
@@ -47,6 +56,79 @@ interface ProductRow {
       groups?: OptionGroup[];
     };
   } | null;
+}
+
+function parsePesoPrice(raw?: string | number | null): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  const cleaned = String(raw ?? '')
+    .replace(/[₱,\s]|php/gi, '')
+    .trim();
+  if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function parseHeroSlides(contentMap: Record<string, string>): HeroFeaturedItemRow[] {
+  const rawJson = (contentMap.hero_featured_items || '').trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const slides: HeroFeaturedItemRow[] = [];
+        parsed.forEach((entry, idx) => {
+          if (!entry || typeof entry !== 'object') return;
+          const rec = entry as Record<string, unknown>;
+          const productId = String(rec.product_id ?? '').trim();
+          if (!productId) return;
+          slides.push({
+            id: String(rec.id || `slide-${idx + 1}`).trim() || `slide-${idx + 1}`,
+            product_id: productId,
+            price: String(rec.price ?? '').trim(),
+          });
+        });
+        if (slides.length > 0) return slides;
+      }
+    } catch {
+      /* fallback to legacy keys */
+    }
+  }
+
+  if (contentMap.hero_product_id || contentMap.hero_card_price) {
+    return [
+      {
+        id: 'slide-1',
+        product_id: (contentMap.hero_product_id || '1').trim() || '1',
+        price: (contentMap.hero_card_price || '').trim(),
+      },
+    ];
+  }
+  return [];
+}
+
+function slideMatchesProduct(slideProductId: string, product: ProductRow): boolean {
+  const clean = slideProductId.trim().toUpperCase();
+  if (!clean) return false;
+  if (clean === String(product.id)) return true;
+  const canonicalCode = (product.product_code || `P-${String(product.id).padStart(4, '0')}`).toUpperCase();
+  return clean === canonicalCode;
+}
+
+function resolveHeroDealBasePrice(
+  product: ProductRow,
+  reqItem: CheckoutRequestItem,
+  heroSlides: HeroFeaturedItemRow[]
+): number | null {
+  if (!reqItem.heroDeal || !heroSlides.length) return null;
+  const slideId = (reqItem.heroSlideId || '').trim();
+  const matched =
+    (slideId
+      ? heroSlides.find((s) => s.id === slideId && slideMatchesProduct(s.product_id, product))
+      : undefined) ||
+    heroSlides.find((s) => slideMatchesProduct(s.product_id, product));
+  if (!matched) return null;
+  return parsePesoPrice(matched.price);
 }
 
 function getSupabaseAdmin() {
@@ -90,7 +172,11 @@ function getOrigin(req: VercelRequest): string {
   return `${proto}://${host}`;
 }
 
-function resolveCanonicalItem(product: ProductRow, requestedOptions: Record<string, string> = {}) {
+function resolveCanonicalItem(
+  product: ProductRow,
+  requestedOptions: Record<string, string> = {},
+  overrideBasePrice: number | null = null
+) {
   const config = product.metadata?.options_config;
   const groups = config?.groups || [];
   const labels: string[] = [];
@@ -108,7 +194,8 @@ function resolveCanonicalItem(product: ProductRow, requestedOptions: Record<stri
     }
   }
 
-  const unitPrice = Math.max(0, Number(product.price) + delta);
+  const basePrice = overrideBasePrice !== null ? overrideBasePrice : Number(product.price);
+  const unitPrice = Math.max(0, basePrice + delta);
   const title = config?.title || product.name;
   return {
     productId: product.id,
@@ -350,11 +437,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const { data: productsData, error: productsError } = await supabaseAdmin
       .from('products')
-      .select('id, name, price, image_url, stock, metadata')
+      .select('id, product_code, name, price, image_url, stock, metadata')
       .in('id', productIds);
 
     if (productsError || !productsData?.length) {
       return res.status(400).json({ error: 'Unable to load products for checkout.' });
+    }
+
+    let heroSlides: HeroFeaturedItemRow[] = [];
+    if (items.some((i) => Boolean(i.heroDeal))) {
+      const { data: cmsData } = await supabaseAdmin
+        .from('landing_page_content')
+        .select('key, value')
+        .in('key', ['hero_featured_items', 'hero_product_id', 'hero_card_price']);
+      const cmsMap: Record<string, string> = {};
+      for (const row of (cmsData || []) as Array<{ key: string; value: string }>) {
+        cmsMap[row.key] = row.value;
+      }
+      heroSlides = parseHeroSlides(cmsMap);
     }
 
     const productMap = new Map<number, ProductRow>();
@@ -381,7 +481,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (product.stock < qty) {
         return res.status(400).json({ error: `Insufficient stock for ${product.name}.` });
       }
-      const canonical = resolveCanonicalItem(product, reqItem.options || {});
+      const dealOverridePrice = resolveHeroDealBasePrice(product, reqItem, heroSlides);
+      const canonical = resolveCanonicalItem(product, reqItem.options || {}, dealOverridePrice);
       resolvedItems.push({
         ...canonical,
         quantity: qty,

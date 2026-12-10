@@ -472,6 +472,50 @@ body.admin-loading .admin-shell {
   letter-spacing: 0.04em;
 }
 
+.cms-hero-slides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cms-hero-slide-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cms-hero-slide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.cms-hero-slide-badge {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cms-hero-slide-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cms-hero-slide-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .cms-image-row {
   display: flex;
   gap: 0.5rem;

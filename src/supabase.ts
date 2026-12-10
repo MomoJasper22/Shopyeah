@@ -85,6 +85,14 @@ export interface Product {
   optionsConfig: ProductOptionsConfig | null;
 }
 
+export interface HeroFeaturedItem {
+  id: string;
+  product_id: string;
+  badge_label: string;
+  title: string;
+  price: string;
+}
+
 export interface CartItem {
   id: number;
   key: string;
@@ -96,6 +104,8 @@ export interface CartItem {
   quantity: number;
   variantLabel: string;
   options: Record<string, string>;
+  heroDeal?: boolean;
+  heroSlideId?: string;
 }
 
 export interface OrderItemRow {
