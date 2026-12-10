@@ -377,7 +377,10 @@ function renderProductsList(query = ''): void {
     } else {
       tbody.innerHTML = filtered
         .map(
-          (p) => `
+          (p) => {
+            const stockTone = p.stock <= 0 ? 'is-danger' : p.stock <= 5 ? 'is-warn' : 'is-ok';
+            const stockLabel = p.stock <= 0 ? 'Out of stock' : p.stock <= 5 ? `Low (${p.stock})` : `${p.stock} in stock`;
+            return `
           <tr>
             <td>${
               p.image_url
@@ -390,14 +393,15 @@ function renderProductsList(query = ''): void {
             </td>
             <td>${escapeHtml(p.category)}</td>
             <td><strong>${formatPeso(p.price)}</strong></td>
-            <td>${p.stock}</td>
+            <td><span class="admin-health-pill ${stockTone}">${stockLabel}</span></td>
             <td>
               <div class="admin-row-actions">
                 <button type="button" class="btn btn-secondary btn-sm" data-edit-product="${p.id}">Edit</button>
                 <button type="button" class="btn btn-sm btn-danger-outline" data-delete-product="${p.id}">Delete</button>
               </div>
             </td>
-          </tr>`
+          </tr>`;
+          }
         )
         .join('');
     }
@@ -409,7 +413,10 @@ function renderProductsList(query = ''): void {
     } else {
       mobileList.innerHTML = filtered
         .map(
-          (p) => `
+          (p) => {
+            const stockTone = p.stock <= 0 ? 'is-danger' : p.stock <= 5 ? 'is-warn' : 'is-ok';
+            const stockLabel = p.stock <= 0 ? 'Out of stock' : p.stock <= 5 ? `Low (${p.stock})` : `Stock: ${p.stock}`;
+            return `
           <article class="admin-mobile-card">
             <div class="admin-mobile-card-top">
               ${
@@ -419,15 +426,19 @@ function renderProductsList(query = ''): void {
               }
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:700;font-size:0.9375rem;">${escapeHtml(p.name)}</div>
-                <div style="font-size:0.78rem;color:var(--color-text-muted);"><span style="font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}</span> • ${escapeHtml(p.category)} • Stock: ${p.stock}</div>
-                <div style="font-weight:800;color:var(--color-primary);margin-top:0.2rem;">${formatPeso(p.price)}</div>
+                <div class="admin-mobile-card-meta" style="margin-bottom:0.25rem;"><span style="font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}</span> • ${escapeHtml(p.category)}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                  <span style="font-weight:800;color:var(--color-primary);font-variant-numeric:tabular-nums;">${formatPeso(p.price)}</span>
+                  <span class="admin-health-pill ${stockTone}">${stockLabel}</span>
+                </div>
               </div>
             </div>
             <div class="admin-mobile-card-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-edit-product="${p.id}">Edit</button>
               <button type="button" class="btn btn-sm btn-danger-outline" data-delete-product="${p.id}">Delete</button>
             </div>
-          </article>`
+          </article>`;
+          }
         )
         .join('');
     }
@@ -518,19 +529,33 @@ function renderOrdersList(): void {
     } else {
       mobileList.innerHTML = filteredOrders
         .map(
-          (o) => `
+          (o) => {
+            const itemsSummary = (o.order_items || [])
+              .map((i) => `${escapeHtml(i.product_name)} ×${i.quantity}`)
+              .join(', ');
+            const dateStr = new Date(o.created_at).toLocaleDateString('en-PH');
+            return `
           <article class="admin-mobile-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
-              <strong>${escapeHtml(o.tracking_id)}</strong>
-              <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
+            <div class="admin-mobile-card-head">
+              <div>
+                <strong>${escapeHtml(o.tracking_id)}</strong>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(dateStr)}</div>
+              </div>
+              <span style="font-weight:800;color:var(--color-primary);font-variant-numeric:tabular-nums;">${formatPeso(o.total_amount)}</span>
             </div>
-            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${escapeHtml(o.payment_method.toUpperCase())} (${escapeHtml(o.payment_status)})</div>
-            <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem;">
-              <select class="form-select" data-order-status="${o.id}" style="flex:1;padding:0.45rem 0.6rem;">
+            <div class="admin-mobile-card-meta">
+              <strong>${escapeHtml(o.customer_name)}</strong>${o.customer_phone ? ` • ${escapeHtml(o.customer_phone)}` : ''}
+              <div>${escapeHtml(o.payment_method.toUpperCase())} • <span class="ledger-status-pill ledger-status-${escapeHtml(o.payment_status)}">${escapeHtml(o.payment_status)}</span></div>
+            </div>
+            ${itemsSummary ? `<div class="admin-mobile-card-items">${itemsSummary}</div>` : ''}
+            <div style="display:flex;flex-direction:column;gap:0.25rem;">
+              <label for="mobile-order-status-${o.id}" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;color:var(--color-text-muted);">Order Stage</label>
+              <select id="mobile-order-status-${o.id}" class="form-select" data-order-status="${o.id}" style="width:100%;padding:0.5rem 0.7rem;">
                 ${statusOptions(o.order_status)}
               </select>
             </div>
-          </article>`
+          </article>`;
+          }
         )
         .join('');
     }
@@ -628,20 +653,28 @@ function renderLedgerList(): void {
     } else {
       mobileList.innerHTML = filtered
         .map(
-          (o) => `
+          (o) => {
+            const dateStr = new Date(o.created_at).toLocaleDateString('en-PH');
+            return `
           <article class="admin-mobile-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
-              <strong>${escapeHtml(formatPaymentCode(o))}</strong>
-              <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
+            <div class="admin-mobile-card-head">
+              <div>
+                <strong>${escapeHtml(formatPaymentCode(o))}</strong>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.tracking_id)} • ${escapeHtml(dateStr)}</div>
+              </div>
+              <span style="font-weight:800;color:var(--color-primary);font-variant-numeric:tabular-nums;">${formatPeso(o.total_amount)}</span>
             </div>
-            <div style="font-size:0.75rem;color:var(--color-text-muted);margin-bottom:0.2rem;">Order: ${escapeHtml(o.tracking_id)}</div>
-            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${o.payment_method === 'cod' ? 'COD' : 'Online'} • <strong>${escapeHtml(o.payment_status.toUpperCase())}</strong></div>
+            <div class="admin-mobile-card-meta" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:${o.paymongo_checkout_id && o.payment_status !== 'paid' ? '0.6rem' : '0'};">
+              <span>${escapeHtml(o.customer_name)} • ${o.payment_method === 'cod' ? 'COD' : 'Online'}</span>
+              <span class="ledger-status-pill ledger-status-${escapeHtml(o.payment_status)}">${escapeHtml(o.payment_status)}</span>
+            </div>
             ${
               o.paymongo_checkout_id && o.payment_status !== 'paid'
-                ? `<button type="button" class="btn btn-secondary btn-sm btn-block" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
+                ? `<button type="button" class="btn btn-secondary btn-sm btn-block" style="min-height:44px;" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
                 : ''
             }
-          </article>`
+          </article>`;
+          }
         )
         .join('');
     }

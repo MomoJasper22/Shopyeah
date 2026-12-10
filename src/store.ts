@@ -863,6 +863,8 @@ async function initCatalogPage(): Promise<void> {
   if (sortParam) activeSortOption = sortParam;
 
   const pillsContainer = document.getElementById('category-filter-pills');
+  const categorySelect = (document.getElementById('header-filter-category') ||
+    document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
   if (pillsContainer) {
     const pills = pillsContainer.querySelectorAll<HTMLButtonElement>('.filter-pill');
     pills.forEach((pill) => {
@@ -872,13 +874,12 @@ async function initCatalogPage(): Promise<void> {
         pills.forEach((p) => p.classList.remove('active'));
         pill.classList.add('active');
         activeCategory = cat;
+        if (categorySelect) categorySelect.value = cat;
         renderFilteredCatalog();
       });
     });
   }
 
-  const categorySelect = (document.getElementById('header-filter-category') ||
-    document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
   if (categorySelect) {
     const matchOpt = Array.from(categorySelect.options).find(
       (o) => o.value.toLowerCase() === activeCategory.toLowerCase()
@@ -887,6 +888,14 @@ async function initCatalogPage(): Promise<void> {
     activeCategory = categorySelect.value;
     categorySelect.addEventListener('change', (e) => {
       activeCategory = (e.target as HTMLSelectElement).value;
+      if (pillsContainer) {
+        pillsContainer.querySelectorAll<HTMLButtonElement>('.filter-pill').forEach((p) => {
+          p.classList.toggle(
+            'active',
+            (p.getAttribute('data-category') || 'All').toLowerCase() === activeCategory.toLowerCase()
+          );
+        });
+      }
       renderFilteredCatalog();
     });
   }
@@ -920,12 +929,23 @@ async function initCatalogPage(): Promise<void> {
 
   const sortSelect = (document.getElementById('header-filter-sort') ||
     document.getElementById('catalog-sort-select')) as HTMLSelectElement | null;
+  const inlineSortSelect = document.getElementById('catalog-sort-select') as HTMLSelectElement | null;
+  const syncSortValue = (val: string) => {
+    activeSortOption = val;
+    if (sortSelect && sortSelect !== inlineSortSelect) sortSelect.value = val;
+    if (inlineSortSelect) inlineSortSelect.value = val;
+  };
   if (sortSelect) {
     const matchSort = Array.from(sortSelect.options).find((o) => o.value === activeSortOption);
-    sortSelect.value = matchSort ? matchSort.value : 'featured';
-    activeSortOption = sortSelect.value;
+    syncSortValue(matchSort ? matchSort.value : 'featured');
     sortSelect.addEventListener('change', (e) => {
-      activeSortOption = (e.target as HTMLSelectElement).value;
+      syncSortValue((e.target as HTMLSelectElement).value);
+      renderFilteredCatalog();
+    });
+  }
+  if (inlineSortSelect && inlineSortSelect !== sortSelect) {
+    inlineSortSelect.addEventListener('change', (e) => {
+      syncSortValue((e.target as HTMLSelectElement).value);
       renderFilteredCatalog();
     });
   }
@@ -974,7 +994,7 @@ function renderFilteredCatalog(): void {
           <div class="empty-state-icon">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           </div>
-          <h3>No products found</h3>
+          <h2>No products found</h2>
           <p>We couldn't find any items matching "${escapeHtml(activeSearchQuery)}" in ${escapeHtml(activeCategory)}. Try clearing filters or using different keywords.</p>
           <button type="button" class="btn btn-secondary" id="reset-catalog-filters-btn">Reset Filters</button>
         </div>
@@ -1050,7 +1070,7 @@ async function renderCartView(): Promise<void> {
               <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
             </svg>
           </div>
-          <h3>No products in your cart yet</h3>
+          <h2>No products in your cart yet</h2>
           <p>Explore our best-selling smartphones, laptops, audio gear, and gaming tech to fill your cart.</p>
           <a href="${productsLink}" class="btn btn-lg">Go to Products</a>
         </div>

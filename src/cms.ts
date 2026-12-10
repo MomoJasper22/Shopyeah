@@ -40,20 +40,12 @@ function formatPromoSegment(value: string): string {
 }
 
 export function applyAnnouncementMarquee(el: HTMLElement, value: string): void {
-  const seg = formatPromoSegment(value);
-  const group = `${seg}${seg}${seg}`;
-  el.classList.add('announcement-track');
-  el.innerHTML = `<span class="announcement-group">${group}</span><span class="announcement-group" aria-hidden="true">${group}</span>`;
+  el.classList.remove('announcement-track');
+  el.innerHTML = formatPromoSegment(value);
 }
 
-export function applyAnnouncementSpeed(rawSpeed?: string): void {
-  const parsed = Number(rawSpeed);
-  const seconds = Number.isFinite(parsed) ? Math.min(60, Math.max(5, parsed)) : 18;
-  const offsetSec = -((Date.now() % (seconds * 1000)) / 1000);
-  document.querySelectorAll<HTMLElement>('.announcement-bar').forEach((bar) => {
-    bar.style.setProperty('--announcement-speed', `${seconds}s`);
-    bar.style.setProperty('--announcement-delay', `${offsetSec.toFixed(3)}s`);
-  });
+export function applyAnnouncementSpeed(_rawSpeed?: string): void {
+  // Static announcement banner is used for readability and WCAG compliance.
 }
 
 export function applyLandingContent(content: LandingContentMap): void {
@@ -124,9 +116,8 @@ export function applyLandingContent(content: LandingContentMap): void {
 }
 
 function ensureDefaultAnnouncementMarquee(): void {
-  applyAnnouncementSpeed();
   document.querySelectorAll<HTMLElement>('[data-cms-key="promo_text"]').forEach((el) => {
-    if (!el.classList.contains('announcement-track')) {
+    if (!el.querySelector('.announcement-item')) {
       const text = (el.textContent || '').trim() || 'Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code SHOPYEAH100 for ₱100 OFF';
       applyAnnouncementMarquee(el, text);
     }

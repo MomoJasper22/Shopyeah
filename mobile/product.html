@@ -82,12 +82,40 @@
     </header>
 
     <main>
-        <div class="page-header" style="margin-bottom: 1.25rem;">
-            <h1 class="page-title" style="font-size: 1.5rem;">Gadgets Catalog</h1>
+        <div class="page-header" style="margin-bottom: 0.75rem; text-align: left;">
+            <div class="mobile-catalog-meta-row">
+                <h1 class="page-title" style="font-size: 1.4rem; margin-bottom: 0;">Gadgets Catalog</h1>
+                <span class="product-count-meta" id="product-count-meta">Loading…</span>
+            </div>
         </div>
 
+        <div class="mobile-catalog-pills" id="category-filter-pills" role="group" aria-label="Filter by category">
+            <button type="button" class="filter-pill active" data-category="All">All</button>
+            <button type="button" class="filter-pill" data-category="Smartphones">Smartphones</button>
+            <button type="button" class="filter-pill" data-category="Laptops">Laptops</button>
+            <button type="button" class="filter-pill" data-category="Audio">Audio</button>
+            <button type="button" class="filter-pill" data-category="Tablets">Tablets</button>
+            <button type="button" class="filter-pill" data-category="Wearables">Wearables</button>
+            <button type="button" class="filter-pill" data-category="Accessories">Accessories</button>
+            <button type="button" class="filter-pill" data-category="Gaming">Gaming</button>
+        </div>
+
+        <h2 class="sr-only">Catalog Products</h2>
         <div class="product-grid" id="product-grid" aria-label="Product Catalog List"></div>
     </main>
+
+    <footer class="site-footer">
+        <div class="footer-bottom">
+            <div class="footer-bottom-container">
+                <p data-cms-key="footer_text">SHOPYEAH Philippines — Authentic gadgets delivered nationwide.</p>
+                <p class="mobile-footer-links">
+                    <a href="/mobile/aboutus.html">About Us</a>
+                    <a href="/mobile/contact.html">Contact Us</a>
+                    <a href="/product.html?view=desktop">Desktop View</a>
+                </p>
+            </div>
+        </div>
+    </footer>
 
     <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
         <a href="/mobile/index.html" class="mobile-bottom-link">

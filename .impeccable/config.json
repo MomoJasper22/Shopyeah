@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-10T07:18:40.673Z",
+        "reason": "agent verified: hidden img slot hydrated dynamically from Supabase in src/store.ts and admin/admin.ts"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "mobile/index.html"
+        ],
+        "createdAt": "2026-12-10T07:18:40.759Z",
+        "reason": "agent verified: hidden img slot hydrated dynamically from Supabase in src/store.ts and admin/admin.ts"
+      }
+    ]
+  }
+}

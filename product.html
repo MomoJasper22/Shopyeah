@@ -86,6 +86,15 @@
                 </form>
             </div>
 
+            <nav class="desktop-nav" aria-label="Primary Navigation">
+                <ul class="nav-links">
+                    <li><a href="index.html">Home</a></li>
+                    <li><a href="product.html" class="active" aria-current="page">Products</a></li>
+                    <li><a href="aboutus.html">About Us</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </nav>
+
             <!-- Header Actions: Cart first, Login/Account second -->
             <div class="header-actions">
                 <a href="cart.html" class="cart-btn" aria-label="View shopping cart">
@@ -143,7 +152,35 @@
             </p>
         </div>
 
+        <!-- Catalog Quick Filters & Sort -->
+        <section class="catalog-toolbar" aria-label="Catalog Filters">
+            <div class="catalog-top-controls">
+                <div class="catalog-sort-group">
+                    <label for="catalog-sort-select" class="catalog-sort-label">Sort by:</label>
+                    <select id="catalog-sort-select" class="catalog-sort-select" aria-label="Sort products">
+                        <option value="featured">Featured / Best Deals</option>
+                        <option value="price-low">Price: Low to High</option>
+                        <option value="price-high">Price: High to Low</option>
+                        <option value="name-az">Name: A–Z</option>
+                        <option value="rating">Highest Rated</option>
+                    </select>
+                </div>
+                <span class="product-count-meta" id="product-count-meta">Loading products…</span>
+            </div>
+            <div class="category-filter-pills" id="category-filter-pills" role="group" aria-label="Filter by category">
+                <button type="button" class="filter-pill active" data-category="All">All Products</button>
+                <button type="button" class="filter-pill" data-category="Smartphones">Smartphones</button>
+                <button type="button" class="filter-pill" data-category="Laptops">Laptops</button>
+                <button type="button" class="filter-pill" data-category="Audio">Audio</button>
+                <button type="button" class="filter-pill" data-category="Tablets">Tablets</button>
+                <button type="button" class="filter-pill" data-category="Wearables">Wearables</button>
+                <button type="button" class="filter-pill" data-category="Accessories">Accessories</button>
+                <button type="button" class="filter-pill" data-category="Gaming">Gaming</button>
+            </div>
+        </section>
+
         <!-- Dynamic Product Grid -->
+        <h2 class="sr-only">Catalog Products</h2>
         <div class="product-grid" id="product-grid" aria-label="Product Catalog List">
             <!-- Dynamically populated from Supabase by src/store.ts -->
         </div>
