@@ -1226,7 +1226,8 @@ VALUES
   ('hero_badge_label', 'hero_card', 'Featured Card Label', 'text', 'PH Best Seller'),
   ('hero_card_title', 'hero_card', 'Featured Card Title', 'text', 'iPhone 15 Pro Max'),
   ('hero_card_price', 'hero_card', 'Featured Card Price', 'text', '₱74,990'),
-  ('hero_banner_url', 'hero_card', 'Featured Hero Image URL', 'image', ''),
+  ('hero_banner_url', 'hero_card', 'Featured Hero Image', 'image', ''),
+  ('hero_banner_position', 'hero_card', 'Featured Hero Image Position', 'text', '50% 50%'),
   ('hero_product_id', 'hero_card', 'Featured Product ID (for View Deal)', 'text', '1'),
   ('featured_heading', 'featured', 'Best Sellers Section Heading', 'text', 'PH Best Sellers & Flash Deals'),
   ('featured_subheading', 'featured', 'Best Sellers Section Subtitle', 'text', 'Top-rated items loved by thousands of Filipino gadget enthusiasts.'),
@@ -1288,10 +1289,9 @@ ALTER TABLE public.orders
   ADD CONSTRAINT orders_payment_method_check
   CHECK (payment_method IN ('cod', 'online', 'gcash', 'maya', 'card'));
 
--- Clear legacy Unsplash stock URLs so missing photos use animated placeholders
+-- Delete all product photos so admins upload actual photos
 UPDATE public.products
-SET image_url = ''
-WHERE image_url LIKE 'https://images.unsplash.com/%';
+SET image_url = '';
 
 UPDATE public.landing_page_content
 SET value = ''

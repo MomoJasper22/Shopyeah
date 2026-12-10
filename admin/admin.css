@@ -237,6 +237,40 @@ body.admin-loading .admin-shell {
   box-shadow: var(--shadow-xs);
 }
 
+.admin-stat-card-link {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  cursor: pointer;
+}
+
+.admin-stat-card-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--admin-accent);
+  box-shadow: var(--shadow-md);
+}
+
+.admin-stat-hint {
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--admin-accent);
+}
+
+.admin-stats-dashboard {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.admin-stats-dashboard .admin-stat-card {
+  padding: 1.5rem 1.65rem;
+}
+
+.admin-stats-dashboard .admin-stat-value {
+  font-size: 2rem;
+}
+
 .admin-stat-label {
   font-size: 0.8125rem;
   font-weight: 600;
@@ -817,11 +851,171 @@ body.admin-loading .admin-shell {
   }
 }
 
-/* Admin Profile Stack & Subtle Security Disclosure */
+/* Media Upload & Focal Position Controls */
+.admin-media-editor,
+.cms-upload-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background: var(--admin-base-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+}
+
+.admin-media-preview-box,
+.cms-upload-thumb {
+  width: 112px;
+  height: 112px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.admin-media-controls,
+.cms-upload-actions {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.admin-media-btn-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.admin-pos-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.admin-pos-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.admin-pos-label input[type="range"] {
+  width: 100%;
+  accent-color: var(--admin-accent);
+}
+
+.admin-pos-presets {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.btn-xs {
+  min-height: 28px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  border-radius: var(--radius-xs);
+}
+
+/* Payment Ledger */
+.admin-ledger-summary-pills {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.admin-ledger-pill {
+  background: var(--admin-base-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  padding: 0.45rem 0.9rem;
+  font-size: 0.825rem;
+  color: var(--color-text-muted);
+}
+
+.admin-ledger-pill strong {
+  color: var(--color-primary-dark);
+}
+
+.ledger-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.ledger-status-paid {
+  background: var(--color-success-light);
+  color: #065f46;
+}
+
+.ledger-status-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ledger-status-unpaid {
+  background: var(--admin-secondary-tint);
+  color: var(--color-text-muted);
+}
+
+.ledger-status-failed {
+  background: var(--color-sale-light);
+  color: var(--color-sale-text);
+}
+
+/* Admin Profile Stack & Fixed 100vh Sizing */
 .admin-profile-stack {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.admin-profile-main-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 1.15rem;
+  align-items: stretch;
+}
+
+.admin-meta-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.admin-fixed-page .admin-profile-hero {
+  padding: 1rem 1.25rem;
+  margin-bottom: 0.9rem;
+  flex-shrink: 0;
+}
+
+body.admin-fixed-page .admin-profile-avatar-preview {
+  width: 62px;
+  height: 62px;
+  font-size: 1.35rem;
+}
+
+body.admin-fixed-page .admin-profile-card,
+body.admin-fixed-page .admin-account-summary-panel {
+  padding: 1rem 1.2rem;
+}
+
+body.admin-fixed-page .admin-panel-header-block {
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+body.admin-fixed-page .admin-profile-stack {
+  overflow-y: auto;
 }
 
 .admin-security-subtle {

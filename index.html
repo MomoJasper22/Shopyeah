@@ -44,20 +44,53 @@
                 <span>SHOP<span class="brand-highlight">YEAH</span></span>
             </a>
 
-            <!-- Desktop Header Search -->
-            <form class="header-search-form" id="header-search-form" role="search">
-                <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <input type="search" id="header-search-input" class="header-search-input" placeholder="Search gadgets by keyword..." aria-label="Search products" autocomplete="off" />
-                <button type="button" id="header-search-clear" class="header-search-clear" aria-label="Clear search">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
+            <!-- Desktop Header Filter & Search -->
+            <div class="header-search-cluster" id="header-search-cluster">
+                <div class="header-filter-wrap">
+                    <button type="button" class="header-filter-btn" id="header-filter-btn" aria-haspopup="true" aria-expanded="false" aria-controls="header-filter-menu">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                        <span>Filter</span>
+                    </button>
+                    <div class="header-filter-menu" id="header-filter-menu" hidden>
+                        <div class="header-filter-group">
+                            <label class="header-filter-label" for="header-filter-sort">Sort by</label>
+                            <select id="header-filter-sort" class="catalog-sort-select" aria-label="Sort products">
+                                <option value="featured">Featured / Best Deals</option>
+                                <option value="price-low">Price: Low to High</option>
+                                <option value="price-high">Price: High to Low</option>
+                                <option value="name-az">Name: A–Z</option>
+                                <option value="rating">Highest Rated</option>
+                            </select>
+                        </div>
+                        <div class="header-filter-group">
+                            <label class="header-filter-label" for="header-filter-category">Category</label>
+                            <select id="header-filter-category" class="catalog-sort-select" aria-label="Filter by category">
+                                <option value="All">All Products</option>
+                                <option value="Smartphones">Smartphones</option>
+                                <option value="Laptops">Laptops</option>
+                                <option value="Audio">Audio</option>
+                                <option value="Tablets">Tablets</option>
+                                <option value="Wearables">Wearables</option>
+                                <option value="Accessories">Accessories</option>
+                                <option value="Gaming">Gaming</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <form class="header-search-form" id="header-search-form" role="search">
+                    <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
-                </button>
-            </form>
+                    <input type="search" id="header-search-input" class="header-search-input" placeholder="Search gadgets by keyword..." aria-label="Search products" autocomplete="off" />
+                    <button type="button" id="header-search-clear" class="header-search-clear" aria-label="Clear search">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </form>
+            </div>
 
             <!-- Header Actions: Cart first, Login/Account second -->
             <div class="header-actions">

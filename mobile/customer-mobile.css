@@ -16,8 +16,40 @@ body.mobile-customer-body .header-container {
   padding: 0.65rem 1rem;
 }
 
-body.mobile-customer-body .site-header .cart-btn {
+body.mobile-customer-body .site-header .cart-btn,
+body.mobile-customer-body .site-header .hamburger-btn {
   display: none;
+}
+
+.mobile-header-search-row {
+  padding: 0 0.875rem 0.65rem;
+}
+
+.mobile-header-search-row .header-search-cluster {
+  max-width: none;
+  margin: 0;
+  gap: 0.45rem;
+}
+
+.mobile-header-search-row .header-filter-btn {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8125rem;
+  min-height: 38px;
+}
+
+.mobile-header-search-row .header-search-input {
+  padding: 0.5rem 2.15rem 0.5rem 2.35rem;
+  font-size: 0.875rem;
+}
+
+.mobile-header-search-row .header-search-icon {
+  left: 0.8rem;
+  width: 16px;
+  height: 16px;
+}
+
+.mobile-header-search-row .header-filter-menu {
+  width: min(260px, calc(100vw - 1.75rem));
 }
 
 body.mobile-customer-body .brand-logo {

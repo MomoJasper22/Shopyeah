@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/admin/admin.css">
 </head>
-<body class="admin-body admin-loading">
+<body class="admin-body admin-loading admin-fixed-page">
     <div class="admin-shell">
         <aside class="admin-sidebar">
             <a href="/admin/index.html" class="admin-brand">
@@ -22,9 +22,17 @@
                     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
                     <span>Dashboard</span>
                 </a>
+                <a href="/admin/products.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                    <span>Products Catalog</span>
+                </a>
                 <a href="/admin/orders.html" class="admin-nav-link">
                     <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
                     <span>Customer Orders</span>
+                </a>
+                <a href="/admin/ledger.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                    <span>Payment Ledger</span>
                 </a>
                 <a href="/admin/edit-page.html" class="admin-nav-link">
                     <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
@@ -79,70 +87,64 @@
                 </div>
             </section>
 
-            <!-- Primary Personal Info + Account Summary -->
+            <!-- Primary Personal Info + Account Summary (Compact 2-Column) -->
             <div class="admin-profile-stack">
-                <section class="admin-panel admin-profile-card" aria-labelledby="profile-info-heading">
-                    <div class="admin-panel-header-block">
-                        <h2 class="admin-panel-title" id="profile-info-heading">Personal Information</h2>
-                        <p class="admin-panel-subtitle">Displayed in the admin portal sidebar and audit records.</p>
-                    </div>
-
-                    <form id="admin-profile-form" class="admin-profile-form">
-                        <div class="form-grid-2">
-                            <div class="form-group">
-                                <label class="form-label" for="admin-prof-name">Display Name *</label>
-                                <input type="text" id="admin-prof-name" class="form-input" autocomplete="name" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="admin-prof-phone">Contact Number</label>
-                                <input type="tel" id="admin-prof-phone" class="form-input" autocomplete="tel" placeholder="e.g. 09171234567">
-                            </div>
+                <div class="admin-profile-main-grid">
+                    <section class="admin-panel admin-profile-card" aria-labelledby="profile-info-heading">
+                        <div class="admin-panel-header-block">
+                            <h2 class="admin-panel-title" id="profile-info-heading">Personal Information</h2>
+                            <p class="admin-panel-subtitle">Displayed in the admin portal sidebar and audit records.</p>
                         </div>
-                        <div class="form-grid-2">
+
+                        <form id="admin-profile-form" class="admin-profile-form">
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-name">Display Name *</label>
+                                    <input type="text" id="admin-prof-name" class="form-input" autocomplete="name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="admin-prof-phone">Contact Number</label>
+                                    <input type="tel" id="admin-prof-phone" class="form-input" autocomplete="tel" placeholder="e.g. 09171234567">
+                                </div>
+                            </div>
+                            <input type="hidden" id="admin-prof-avatar-url">
                             <div class="form-group">
                                 <label class="form-label" for="admin-prof-email">Admin Email</label>
                                 <input type="email" id="admin-prof-email" class="form-input admin-input-readonly" readonly disabled>
-                                <span class="form-help-text">Managed by authentication credentials.</span>
+                                <span class="form-help-text">Managed by authentication credentials. Use "Upload Photo" above to update your avatar.</span>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label" for="admin-prof-avatar-url">Avatar Image URL</label>
-                                <input type="url" id="admin-prof-avatar-url" class="form-input" placeholder="https://...">
-                                <span class="form-help-text">Auto-filled on upload, or paste a direct image URL.</span>
+                            <div class="admin-form-footer">
+                                <button type="submit" class="btn" id="admin-prof-save-btn">Save Profile Changes</button>
                             </div>
-                        </div>
-                        <div class="admin-form-footer">
-                            <button type="submit" class="btn btn-lg" id="admin-prof-save-btn">Save Profile Changes</button>
-                        </div>
-                    </form>
-                </section>
+                        </form>
+                    </section>
 
-                <!-- Full-Width Account Summary -->
-                <section class="admin-panel admin-account-summary-panel" aria-label="Account Summary">
-                    <div class="admin-panel-head" style="margin-bottom: 1rem;">
-                        <div>
+                    <!-- Account Summary -->
+                    <section class="admin-panel admin-account-summary-panel" aria-label="Account Summary">
+                        <div class="admin-panel-header-block">
                             <h2 class="admin-panel-title">Account Summary</h2>
                             <p class="admin-panel-subtitle">Administrator privileges and account metadata.</p>
                         </div>
-                    </div>
-                    <dl class="admin-meta-grid">
-                        <div class="admin-meta-cell">
-                            <dt>Access Level</dt>
-                            <dd>Store Administrator</dd>
-                        </div>
-                        <div class="admin-meta-cell">
-                            <dt>Member Since</dt>
-                            <dd id="admin-prof-member-since">—</dd>
-                        </div>
-                        <div class="admin-meta-cell">
-                            <dt>Last Updated</dt>
-                            <dd id="admin-prof-updated-at">—</dd>
-                        </div>
-                        <div class="admin-meta-cell">
-                            <dt>Account ID</dt>
-                            <dd id="admin-prof-account-id" class="admin-mono-id">—</dd>
-                        </div>
-                    </dl>
-                </section>
+                        <dl class="admin-meta-grid admin-meta-grid-2">
+                            <div class="admin-meta-cell">
+                                <dt>Access Level</dt>
+                                <dd>Store Administrator</dd>
+                            </div>
+                            <div class="admin-meta-cell">
+                                <dt>Member Since</dt>
+                                <dd id="admin-prof-member-since">—</dd>
+                            </div>
+                            <div class="admin-meta-cell">
+                                <dt>Last Updated</dt>
+                                <dd id="admin-prof-updated-at">—</dd>
+                            </div>
+                            <div class="admin-meta-cell">
+                                <dt>Account ID</dt>
+                                <dd id="admin-prof-account-id" class="admin-mono-id">—</dd>
+                            </div>
+                        </dl>
+                    </section>
+                </div>
 
                 <!-- Subtle Collapsible Security & Password -->
                 <details class="admin-security-subtle" aria-labelledby="security-heading">

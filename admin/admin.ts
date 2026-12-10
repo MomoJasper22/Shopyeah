@@ -19,6 +19,9 @@ let currentAdminProfile: Profile | null = null;
 let adminProducts: ProductRow[] = [];
 let adminOrders: OrderRow[] = [];
 let cmsRows: LandingContentRow[] = [];
+let activeOrderStage = 'all';
+let activeLedgerMethod = 'all';
+let activeLedgerStatus = 'all';
 
 type CmsPageKey = 'home' | 'about' | 'contact';
 
@@ -74,7 +77,8 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'hero_badge_label', section: 'hero_card', label: 'Featured Card Label', content_type: 'text', value: 'PH Best Seller' },
   { key: 'hero_card_title', section: 'hero_card', label: 'Featured Card Title', content_type: 'text', value: 'iPhone 15 Pro Max' },
   { key: 'hero_card_price', section: 'hero_card', label: 'Featured Card Price', content_type: 'text', value: '₱74,990' },
-  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image URL', content_type: 'image', value: '' },
+  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image', content_type: 'image', value: '' },
+  { key: 'hero_banner_position', section: 'hero_card', label: 'Featured Hero Image Position', content_type: 'text', value: '50% 50%' },
   { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product ID (for View Deal)', content_type: 'text', value: '1' },
   { key: 'featured_heading', section: 'featured', label: 'Best Sellers Section Heading', content_type: 'text', value: 'PH Best Sellers & Flash Deals' },
   { key: 'featured_subheading', section: 'featured', label: 'Best Sellers Section Subtitle', content_type: 'text', value: 'Top-rated items loved by thousands of Filipino gadget enthusiasts.' },
@@ -215,6 +219,7 @@ async function loadDashboardData(forceRefresh = false): Promise<void> {
   updateStatsUI(stats);
   renderProductsList();
   renderOrdersList();
+  renderLedgerList();
 }
 
 function updateStatsUI(stats: {
@@ -256,12 +261,12 @@ function renderProductsList(query = ''): void {
           <tr>
             <td>${
               p.image_url
-                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" />`
+                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};" />`
                 : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
             }</td>
             <td>
               <strong>${escapeHtml(p.name)}</strong>
-              <div style="font-size:0.75rem;color:var(--color-text-muted);">#${p.id}${p.metadata?.badge ? ` • ${escapeHtml(p.metadata.badge)}` : ''}</div>
+              ${p.metadata?.badge ? `<div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(p.metadata.badge)}</div>` : ''}
             </td>
             <td>${escapeHtml(p.category)}</td>
             <td><strong>${formatPeso(p.price)}</strong></td>
@@ -289,7 +294,7 @@ function renderProductsList(query = ''): void {
             <div class="admin-mobile-card-top">
               ${
                 p.image_url
-                  ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" />`
+                  ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" style="object-position:${escapeHtml(p.metadata?.image_position || '50% 50%')};" />`
                   : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
               }
               <div style="flex:1;min-width:0;">
@@ -337,6 +342,12 @@ function renderProductsList(query = ''): void {
 function renderOrdersList(): void {
   const tbody = document.getElementById('admin-orders-tbody');
   const mobileList = document.getElementById('admin-orders-cards');
+  if (!tbody && !mobileList) return;
+
+  const filteredOrders =
+    activeOrderStage === 'all'
+      ? adminOrders
+      : adminOrders.filter((o) => o.order_status === activeOrderStage);
 
   const statusOptions = (current: string) =>
     ['processing', 'shipped', 'delivered', 'cancelled']
@@ -347,10 +358,10 @@ function renderOrdersList(): void {
       .join('');
 
   if (tbody) {
-    if (!adminOrders.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--color-text-muted);padding:2rem;">No orders placed yet.</td></tr>`;
+    if (!filteredOrders.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--color-text-muted);padding:2rem;">No orders match this stage.</td></tr>`;
     } else {
-      tbody.innerHTML = adminOrders
+      tbody.innerHTML = filteredOrders
         .map((o) => {
           const itemsSummary = (o.order_items || [])
             .map((i) => `${escapeHtml(i.product_name)} ×${i.quantity}`)
@@ -365,7 +376,7 @@ function renderOrdersList(): void {
                 <div><strong>${escapeHtml(o.customer_name)}</strong></div>
                 <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.customer_phone)}</div>
               </td>
-              <td style="max-width:240px;font-size:0.8rem;">${itemsSummary}</td>
+              <td style="max-width:260px;font-size:0.8rem;">${itemsSummary}</td>
               <td>
                 <strong>${formatPeso(o.total_amount)}</strong>
                 <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.payment_method.toUpperCase())} (${escapeHtml(o.payment_status)})</div>
@@ -375,13 +386,6 @@ function renderOrdersList(): void {
                   ${statusOptions(o.order_status)}
                 </select>
               </td>
-              <td>
-                ${
-                  o.paymongo_checkout_id && o.payment_status !== 'paid'
-                    ? `<button type="button" class="btn btn-secondary btn-sm" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
-                    : '<span style="font-size:0.75rem;color:var(--color-text-muted);">—</span>'
-                }
-              </td>
             </tr>`;
         })
         .join('');
@@ -389,10 +393,10 @@ function renderOrdersList(): void {
   }
 
   if (mobileList) {
-    if (!adminOrders.length) {
-      mobileList.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);padding:1.5rem;">No orders placed yet.</p>`;
+    if (!filteredOrders.length) {
+      mobileList.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);padding:1.5rem;">No orders match this stage.</p>`;
     } else {
-      mobileList.innerHTML = adminOrders
+      mobileList.innerHTML = filteredOrders
         .map(
           (o) => `
           <article class="admin-mobile-card">
@@ -405,11 +409,6 @@ function renderOrdersList(): void {
               <select class="form-select" data-order-status="${o.id}" style="flex:1;padding:0.45rem 0.6rem;">
                 ${statusOptions(o.order_status)}
               </select>
-              ${
-                o.paymongo_checkout_id && o.payment_status !== 'paid'
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-sync-paymongo="${o.id}">Sync</button>`
-                  : ''
-              }
             </div>
           </article>`
         )
@@ -442,6 +441,90 @@ function renderOrdersList(): void {
       await loadDashboardData(true);
     });
   });
+}
+
+function renderLedgerList(): void {
+  const tbody = document.getElementById('admin-ledger-tbody');
+  const mobileList = document.getElementById('admin-ledger-cards');
+  const confirmedEl = document.getElementById('ledger-confirmed-total');
+  const pendingEl = document.getElementById('ledger-pending-total');
+
+  const confirmedTotal = adminOrders
+    .filter((o) => o.order_status !== 'cancelled' && (o.payment_status === 'paid' || o.order_status === 'delivered'))
+    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  const pendingTotal = adminOrders
+    .filter((o) => o.order_status !== 'cancelled' && o.payment_status !== 'paid' && o.order_status !== 'delivered')
+    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+
+  if (confirmedEl) confirmedEl.textContent = formatPeso(confirmedTotal);
+  if (pendingEl) pendingEl.textContent = formatPeso(pendingTotal);
+
+  if (!tbody && !mobileList) return;
+
+  const filtered = adminOrders.filter((o) => {
+    const methodMatch =
+      activeLedgerMethod === 'all' ||
+      (activeLedgerMethod === 'online' ? o.payment_method !== 'cod' : o.payment_method === 'cod');
+    const statusMatch = activeLedgerStatus === 'all' || o.payment_status === activeLedgerStatus;
+    return methodMatch && statusMatch;
+  });
+
+  if (tbody) {
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);padding:2rem;">No ledger entries match these filters.</td></tr>`;
+    } else {
+      tbody.innerHTML = filtered
+        .map(
+          (o) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(o.tracking_id)}</strong>
+              <div style="font-size:0.75rem;color:var(--color-text-muted);">${new Date(o.created_at).toLocaleDateString('en-PH')}</div>
+            </td>
+            <td>
+              <div><strong>${escapeHtml(o.customer_name)}</strong></div>
+              <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.customer_phone)}</div>
+            </td>
+            <td>${o.payment_method === 'cod' ? 'Cash on Delivery' : 'Online Payment'}</td>
+            <td><span class="ledger-status-pill ledger-status-${escapeHtml(o.payment_status)}">${escapeHtml(o.payment_status)}</span></td>
+            <td style="text-transform:capitalize;">${escapeHtml(o.order_status)}</td>
+            <td><strong>${formatPeso(o.total_amount)}</strong></td>
+            <td>
+              ${
+                o.paymongo_checkout_id && o.payment_status !== 'paid'
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
+                  : `<span style="font-size:0.75rem;color:var(--color-text-muted);">${o.paymongo_checkout_id ? 'Verified' : '—'}</span>`
+              }
+            </td>
+          </tr>`
+        )
+        .join('');
+    }
+  }
+
+  if (mobileList) {
+    if (!filtered.length) {
+      mobileList.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);padding:1.5rem;">No ledger entries found.</p>`;
+    } else {
+      mobileList.innerHTML = filtered
+        .map(
+          (o) => `
+          <article class="admin-mobile-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+              <strong>${escapeHtml(o.tracking_id)}</strong>
+              <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
+            </div>
+            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${o.payment_method === 'cod' ? 'COD' : 'Online'} • <strong>${escapeHtml(o.payment_status.toUpperCase())}</strong></div>
+            ${
+              o.paymongo_checkout_id && o.payment_status !== 'paid'
+                ? `<button type="button" class="btn btn-secondary btn-sm btn-block" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
+                : ''
+            }
+          </article>`
+        )
+        .join('');
+    }
+  }
 
   document.querySelectorAll<HTMLButtonElement>('[data-sync-paymongo]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -470,18 +553,46 @@ function renderOrdersList(): void {
   });
 }
 
+function parsePosition(pos?: string): { x: number; y: number } {
+  const parts = String(pos || '50% 50%')
+    .trim()
+    .split(/\s+/);
+  const parsePct = (s?: string) => {
+    const n = parseInt((s || '50').replace('%', ''), 10);
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50;
+  };
+  return { x: parsePct(parts[0]), y: parsePct(parts[1]) };
+}
+
+function syncProductMediaPreview(imageUrl: string, x: number, y: number): void {
+  const box = document.getElementById('prod-image-preview');
+  const xVal = document.getElementById('prod-pos-x-val');
+  const yVal = document.getElementById('prod-pos-y-val');
+  if (xVal) xVal.textContent = `${x}%`;
+  if (yVal) yVal.textContent = `${y}%`;
+  if (!box) return;
+  const clean = imageUrl.trim();
+  if (clean) {
+    box.innerHTML = `<img src="${escapeHtml(clean)}" alt="Product preview" style="width:100%;height:100%;object-fit:cover;object-position:${x}% ${y}%;" />`;
+  } else {
+    box.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
+  }
+}
+
 function openProductModal(product: ProductRow | null): void {
   const modal = document.getElementById('admin-product-modal');
   const titleEl = document.getElementById('admin-product-modal-title');
   const form = document.getElementById('admin-product-form') as HTMLFormElement | null;
   if (!modal || !form) return;
 
-  if (titleEl) titleEl.textContent = product ? `Edit Product #${product.id}` : 'Add New Product';
+  if (titleEl) titleEl.textContent = product ? `Edit Product: ${product.name}` : 'Add New Product';
 
   const setVal = (id: string, value: string) => {
     const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
     if (el) el.value = value;
   };
+
+  const pos = parsePosition(product?.metadata?.image_position);
 
   setVal('prod-id', product ? String(product.id) : '');
   setVal('prod-name', product?.name || '');
@@ -491,6 +602,8 @@ function openProductModal(product: ProductRow | null): void {
   setVal('prod-badge', product?.metadata?.badge || '');
   setVal('prod-stock', product ? String(product.stock) : '50');
   setVal('prod-image-url', product?.image_url || '');
+  setVal('prod-pos-x', String(pos.x));
+  setVal('prod-pos-y', String(pos.y));
   setVal('prod-description', product?.description || '');
   setVal(
     'prod-options-json',
@@ -499,15 +612,51 @@ function openProductModal(product: ProductRow | null): void {
 
   const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
   if (fileInput) fileInput.value = '';
+  syncProductMediaPreview(product?.image_url || '', pos.x, pos.y);
 
   modal.classList.add('is-active');
 }
 
 function initAdminDashboard(): void {
+  if (!document.getElementById('stat-total-products')) return;
+  void loadDashboardData();
+}
+
+function initAdminProductsPage(): void {
   const form = document.getElementById('admin-product-form') as HTMLFormElement | null;
   if (!form) return;
 
   const modal = document.getElementById('admin-product-modal');
+  const urlInput = document.getElementById('prod-image-url') as HTMLInputElement | null;
+  const posXInput = document.getElementById('prod-pos-x') as HTMLInputElement | null;
+  const posYInput = document.getElementById('prod-pos-y') as HTMLInputElement | null;
+
+  const refreshPreview = () => {
+    const x = parseInt(posXInput?.value || '50', 10);
+    const y = parseInt(posYInput?.value || '50', 10);
+    syncProductMediaPreview(urlInput?.value || '', x, y);
+  };
+
+  posXInput?.addEventListener('input', refreshPreview);
+  posYInput?.addEventListener('input', refreshPreview);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-prod-pos]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [px, py] = (btn.getAttribute('data-prod-pos') || '50,50').split(',');
+      if (posXInput) posXInput.value = px;
+      if (posYInput) posYInput.value = py;
+      refreshPreview();
+    });
+  });
+
+  document.getElementById('prod-image-clear')?.addEventListener('click', () => {
+    if (urlInput) urlInput.value = '';
+    const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
+    if (fileInput) fileInput.value = '';
+    refreshPreview();
+    showToast('Photo removed. Save product to apply.', 'info');
+  });
+
   document.getElementById('admin-btn-new-product')?.addEventListener('click', () => openProductModal(null));
   document.getElementById('admin-modal-close')?.addEventListener('click', () => modal?.classList.remove('is-active'));
   modal?.addEventListener('click', (e) => {
@@ -526,8 +675,8 @@ function initAdminDashboard(): void {
     try {
       showToast('Uploading image to site-assets…', 'info');
       const url = await uploadSiteAsset(file, 'products');
-      const urlInput = document.getElementById('prod-image-url') as HTMLInputElement | null;
       if (urlInput) urlInput.value = url;
+      refreshPreview();
       showToast('Product image uploaded!', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed', 'error');
@@ -544,6 +693,8 @@ function initAdminDashboard(): void {
     const badge = (document.getElementById('prod-badge') as HTMLInputElement).value.trim();
     const stock = parseInt((document.getElementById('prod-stock') as HTMLInputElement).value, 10);
     const imageUrl = (document.getElementById('prod-image-url') as HTMLInputElement).value.trim();
+    const posX = parseInt(posXInput?.value || '50', 10);
+    const posY = parseInt(posYInput?.value || '50', 10);
     const description = (document.getElementById('prod-description') as HTMLTextAreaElement).value.trim();
     const optionsRaw = (document.getElementById('prod-options-json') as HTMLTextAreaElement).value.trim();
 
@@ -562,6 +713,7 @@ function initAdminDashboard(): void {
       ...(existing?.metadata || {}),
       originalPrice: originalPriceVal ? Number(originalPriceVal) : price,
       badge: badge || undefined,
+      image_position: `${posX}% ${posY}%`,
       rating: existing?.metadata?.rating ?? 4.8,
       reviews: existing?.metadata?.reviews ?? 0,
     };
@@ -602,7 +754,41 @@ function initAdminOrdersPage(): void {
     document.getElementById('admin-orders-tbody') || document.getElementById('admin-orders-cards')
   );
   if (!hasOrdersView) return;
-  if (document.getElementById('admin-product-form')) return;
+
+  const statusParam = new URLSearchParams(window.location.search).get('status');
+  const stageSelect = document.getElementById('admin-order-stage-filter') as HTMLSelectElement | null;
+  if (statusParam && ['all', 'processing', 'shipped', 'delivered', 'cancelled'].includes(statusParam)) {
+    activeOrderStage = statusParam;
+    if (stageSelect) stageSelect.value = statusParam;
+  }
+
+  stageSelect?.addEventListener('change', () => {
+    activeOrderStage = stageSelect.value;
+    renderOrdersList();
+  });
+
+  void loadDashboardData();
+}
+
+function initAdminLedgerPage(): void {
+  const hasLedgerView = Boolean(
+    document.getElementById('admin-ledger-tbody') || document.getElementById('admin-ledger-cards')
+  );
+  if (!hasLedgerView) return;
+
+  const methodSelect = document.getElementById('ledger-method-filter') as HTMLSelectElement | null;
+  const statusSelect = document.getElementById('ledger-status-filter') as HTMLSelectElement | null;
+
+  methodSelect?.addEventListener('change', () => {
+    activeLedgerMethod = methodSelect.value;
+    renderLedgerList();
+  });
+
+  statusSelect?.addEventListener('change', () => {
+    activeLedgerStatus = statusSelect.value;
+    renderLedgerList();
+  });
+
   void loadDashboardData();
 }
 
@@ -629,6 +815,14 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
         img.hidden = true;
         if (placeholder) placeholder.hidden = false;
       }
+    });
+    return;
+  }
+
+  if (key === 'hero_banner_position') {
+    const pos = value.trim() || '50% 50%';
+    doc.querySelectorAll<HTMLImageElement>('[data-cms-img="hero_banner_url"]').forEach((img) => {
+      img.style.objectPosition = pos;
     });
     return;
   }
@@ -661,8 +855,9 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
   doc.querySelectorAll<HTMLElement>(`[data-cms-key="${key}"]`).forEach((el) => {
     if (key === 'promo_text') {
       const seg = `<span class="announcement-item"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>${escapeHtml(value).replace(/SHOPYEAH100/g, '<strong>SHOPYEAH100</strong>')}</span>`;
+      const group = `${seg}${seg}${seg}`;
       el.classList.add('announcement-track');
-      el.innerHTML = `${seg}${seg}`;
+      el.innerHTML = `<span class="announcement-group">${group}</span><span class="announcement-group" aria-hidden="true">${group}</span>`;
     } else if (key === 'hero_title') {
       el.innerHTML = escapeHtml(value).replace(/SHOPYEAH/g, '<span>SHOPYEAH</span>');
     } else {
@@ -746,15 +941,49 @@ async function initCmsEditorPage(): Promise<void> {
               </div>`;
           }
           if (row.content_type === 'image') {
+            const cleanVal = (row.value || '').trim();
             return `
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
-                <div class="cms-image-row">
-                  <input type="url" id="cms-${escapeHtml(row.key)}" class="form-input" style="flex:1;" value="${escapeHtml(row.value)}" data-cms-input="${escapeHtml(row.key)}" data-cms-type="image" />
-                  <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                    Upload
-                    <input type="file" accept="image/*" hidden data-cms-upload="${escapeHtml(row.key)}" />
+                <label class="form-label">${escapeHtml(row.label || row.key)}</label>
+                <input type="hidden" id="cms-${escapeHtml(row.key)}" value="${escapeHtml(cleanVal)}" data-cms-input="${escapeHtml(row.key)}" data-cms-type="image" />
+                <div class="cms-upload-card">
+                  <div class="cms-upload-thumb" id="cms-thumb-${escapeHtml(row.key)}">
+                    ${
+                      cleanVal
+                        ? `<img src="${escapeHtml(cleanVal)}" alt="${escapeHtml(row.label || row.key)}" style="width:100%;height:100%;object-fit:cover;" />`
+                        : `<div class="media-placeholder" aria-hidden="true"></div>`
+                    }
+                  </div>
+                  <div class="cms-upload-actions">
+                    <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                      Upload Photo
+                      <input type="file" accept="image/*" hidden data-cms-upload="${escapeHtml(row.key)}" />
+                    </label>
+                    <button type="button" class="btn btn-sm btn-danger-outline" data-cms-clear="${escapeHtml(row.key)}">Remove</button>
+                  </div>
+                </div>
+              </div>`;
+          }
+          if (row.key === 'hero_banner_position') {
+            const pos = parsePosition(row.value);
+            return `
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">${escapeHtml(row.label || row.key)}</label>
+                <input type="hidden" id="cms-${escapeHtml(row.key)}" value="${pos.x}% ${pos.y}%" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text" />
+                <div class="admin-pos-controls">
+                  <label class="admin-pos-label">Horizontal: <span id="cms-pos-x-val">${pos.x}%</span>
+                    <input type="range" id="cms-pos-x" min="0" max="100" value="${pos.x}">
                   </label>
+                  <label class="admin-pos-label">Vertical: <span id="cms-pos-y-val">${pos.y}%</span>
+                    <input type="range" id="cms-pos-y" min="0" max="100" value="${pos.y}">
+                  </label>
+                </div>
+                <div class="admin-pos-presets" style="margin-top:0.35rem;">
+                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,50">Center</button>
+                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,15">Top</button>
+                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="50,85">Bottom</button>
+                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="15,50">Left</button>
+                  <button type="button" class="btn btn-outline btn-xs" data-cms-pos="85,50">Right</button>
                 </div>
               </div>`;
           }
@@ -873,6 +1102,46 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
+  const syncHeroPosFromSliders = () => {
+    const px = parseInt((document.getElementById('cms-pos-x') as HTMLInputElement | null)?.value || '50', 10);
+    const py = parseInt((document.getElementById('cms-pos-y') as HTMLInputElement | null)?.value || '50', 10);
+    const val = `${px}% ${py}%`;
+    const hiddenInput = document.getElementById('cms-hero_banner_position') as HTMLInputElement | null;
+    if (hiddenInput) hiddenInput.value = val;
+    const xv = document.getElementById('cms-pos-x-val');
+    const yv = document.getElementById('cms-pos-y-val');
+    if (xv) xv.textContent = `${px}%`;
+    if (yv) yv.textContent = `${py}%`;
+    const thumbImg = document.querySelector<HTMLImageElement>('#cms-thumb-hero_banner_url img');
+    if (thumbImg) thumbImg.style.objectPosition = val;
+    pushLivePreviewPatch('hero_banner_position', val, 'text');
+  };
+
+  document.getElementById('cms-pos-x')?.addEventListener('input', syncHeroPosFromSliders);
+  document.getElementById('cms-pos-y')?.addEventListener('input', syncHeroPosFromSliders);
+  container.querySelectorAll<HTMLButtonElement>('[data-cms-pos]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [px, py] = (btn.getAttribute('data-cms-pos') || '50,50').split(',');
+      const xEl = document.getElementById('cms-pos-x') as HTMLInputElement | null;
+      const yEl = document.getElementById('cms-pos-y') as HTMLInputElement | null;
+      if (xEl) xEl.value = px;
+      if (yEl) yEl.value = py;
+      syncHeroPosFromSliders();
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-cms-clear]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-cms-clear') || '';
+      const hiddenInput = document.getElementById(`cms-${key}`) as HTMLInputElement | null;
+      const thumb = document.getElementById(`cms-thumb-${key}`);
+      if (hiddenInput) hiddenInput.value = '';
+      if (thumb) thumb.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
+      pushLivePreviewPatch(key, '', 'image');
+      showToast('Image cleared. Click Publish to save.', 'info');
+    });
+  });
+
   container.querySelectorAll<HTMLInputElement>('[data-cms-upload]').forEach((fileInput) => {
     fileInput.addEventListener('change', async () => {
       const key = fileInput.getAttribute('data-cms-upload') || '';
@@ -881,11 +1150,13 @@ async function initCmsEditorPage(): Promise<void> {
       try {
         showToast('Uploading banner image…', 'info');
         const url = await uploadSiteAsset(file, 'cms');
-        const textInput = document.getElementById(`cms-${key}`) as HTMLInputElement | null;
-        if (textInput) {
-          textInput.value = url;
-          pushLivePreviewPatch(key, url, 'image');
+        const hiddenInput = document.getElementById(`cms-${key}`) as HTMLInputElement | null;
+        const thumb = document.getElementById(`cms-thumb-${key}`);
+        if (hiddenInput) hiddenInput.value = url;
+        if (thumb) {
+          thumb.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(key)}" style="width:100%;height:100%;object-fit:cover;" />`;
         }
+        pushLivePreviewPatch(key, url, 'image');
         showToast('Image uploaded! Click Publish to save.', 'success');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
@@ -1197,7 +1468,9 @@ async function initAdminApp(): Promise<void> {
   }
 
   initAdminDashboard();
+  initAdminProductsPage();
   initAdminOrdersPage();
+  initAdminLedgerPage();
   await initCmsEditorPage();
   initAdminProfilePage(profile);
 }

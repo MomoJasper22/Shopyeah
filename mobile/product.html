@@ -29,64 +29,61 @@
                     <span id="account-label">Login</span>
                 </a>
                 <script>try{var p=JSON.parse(localStorage.getItem('shopyeah_cache_profile_v1')||'null');if(p&&p.data&&document.getElementById('account-label')){document.getElementById('account-label').textContent=p.data.role==='admin'?'Admin':((p.data.full_name||p.data.email||'').split(/[\s@]+/)[0]||'Profile');}}catch(e){}</script>
-                <button type="button" class="hamburger-btn" id="hamburger-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu">
-                    <span></span><span></span><span></span>
-                </button>
             </div>
         </div>
-        <div class="mobile-nav" id="mobile-nav">
-            <ul class="mobile-nav-links">
-                <li><a href="/mobile/index.html">Home</a></li>
-                <li><a href="/mobile/product.html" class="active">Products</a></li>
-                <li><a href="/mobile/aboutus.html">About Us</a></li>
-                <li><a href="/mobile/contact.html">Contact Us</a></li>
-                <li><a href="/mobile/auth.html" id="mobile-account-link">Login</a></li>
-            </ul>
+        <div class="mobile-header-search-row">
+            <div class="header-search-cluster" id="header-search-cluster">
+                <div class="header-filter-wrap">
+                    <button type="button" class="header-filter-btn" id="header-filter-btn" aria-haspopup="true" aria-expanded="false" aria-controls="header-filter-menu">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                        <span>Filter</span>
+                    </button>
+                    <div class="header-filter-menu" id="header-filter-menu" hidden>
+                        <div class="header-filter-group">
+                            <label class="header-filter-label" for="header-filter-sort">Sort by</label>
+                            <select id="header-filter-sort" class="catalog-sort-select" aria-label="Sort products">
+                                <option value="featured">Featured / Best Deals</option>
+                                <option value="price-low">Price: Low to High</option>
+                                <option value="price-high">Price: High to Low</option>
+                                <option value="name-az">Name: A–Z</option>
+                                <option value="rating">Highest Rated</option>
+                            </select>
+                        </div>
+                        <div class="header-filter-group">
+                            <label class="header-filter-label" for="header-filter-category">Category</label>
+                            <select id="header-filter-category" class="catalog-sort-select" aria-label="Filter by category">
+                                <option value="All">All Products</option>
+                                <option value="Smartphones">Smartphones</option>
+                                <option value="Laptops">Laptops</option>
+                                <option value="Audio">Audio</option>
+                                <option value="Tablets">Tablets</option>
+                                <option value="Wearables">Wearables</option>
+                                <option value="Accessories">Accessories</option>
+                                <option value="Gaming">Gaming</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <form class="header-search-form" id="header-search-form" role="search">
+                    <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="header-search-input" class="header-search-input" placeholder="Search gadgets..." aria-label="Search products" autocomplete="off" />
+                    <button type="button" id="header-search-clear" class="header-search-clear" aria-label="Clear search">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </form>
+            </div>
         </div>
     </header>
 
     <main>
         <div class="page-header" style="margin-bottom: 1.25rem;">
             <h1 class="page-title" style="font-size: 1.5rem;">Gadgets Catalog</h1>
-        </div>
-
-        <div class="catalog-toolbar" aria-label="Catalog Filters and Controls">
-            <div class="catalog-top-controls">
-                <div class="catalog-sort-group">
-                    <label for="catalog-sort-select" class="catalog-sort-label">Sort:</label>
-                    <select id="catalog-sort-select" class="catalog-sort-select" aria-label="Sort products" style="flex:1;">
-                        <option value="featured">Featured / Best Deals</option>
-                        <option value="price-low">Price: Low to High</option>
-                        <option value="price-high">Price: High to Low</option>
-                        <option value="name-az">Name: A–Z</option>
-                        <option value="rating">Highest Rated</option>
-                    </select>
-                </div>
-
-                <div class="catalog-search-box">
-                    <svg class="catalog-search-icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    <input type="search" id="catalog-search-input" class="catalog-search-input" placeholder="Search gadgets..." aria-label="Filter products live" autocomplete="off" />
-                    <button type="button" id="catalog-search-clear" class="catalog-search-clear" aria-label="Clear filter search">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
-                </div>
-
-                <div class="product-count-meta" id="product-count-meta" aria-live="polite" style="text-align:left;">Loading products...</div>
-            </div>
-
-            <div class="category-filter-pills" id="category-filter-pills" role="tablist" aria-label="Categories">
-                <button type="button" class="filter-pill active" data-category="All" role="tab">All</button>
-                <button type="button" class="filter-pill" data-category="Smartphones" role="tab">Smartphones</button>
-                <button type="button" class="filter-pill" data-category="Laptops" role="tab">Laptops</button>
-                <button type="button" class="filter-pill" data-category="Audio" role="tab">Audio</button>
-                <button type="button" class="filter-pill" data-category="Tablets" role="tab">Tablets</button>
-                <button type="button" class="filter-pill" data-category="Wearables" role="tab">Wearables</button>
-                <button type="button" class="filter-pill" data-category="Accessories" role="tab">Accessories</button>
-                <button type="button" class="filter-pill" data-category="Gaming" role="tab">Gaming</button>
-            </div>
         </div>
 
         <div class="product-grid" id="product-grid" aria-label="Product Catalog List"></div>

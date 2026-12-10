@@ -116,6 +116,10 @@ body.admin-loading .admin-mobile-wrap {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.admin-mobile-bottom-nav-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .admin-mobile-nav-link {
   display: flex;
   flex-direction: column;

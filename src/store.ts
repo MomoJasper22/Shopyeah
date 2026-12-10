@@ -300,13 +300,14 @@ function renderMediaOrPlaceholder(
   src: string,
   alt: string,
   className: string,
-  extraAttrs = ''
+  extraAttrs = '',
+  objectPosition = '50% 50%'
 ): string {
   const clean = (src || '').trim();
   if (!clean) {
     return `<div class="media-placeholder ${className}-placeholder" role="img" aria-label="${escapeHtml(alt)}"></div>`;
   }
-  return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(alt)}" class="${className}" ${extraAttrs} onerror="this.outerHTML='<div class=&quot;media-placeholder ${className}-placeholder&quot; role=&quot;img&quot; aria-label=&quot;Image loading placeholder&quot;></div>'" />`;
+  return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(alt)}" class="${className}" style="object-position:${escapeHtml(objectPosition)};" ${extraAttrs} onerror="this.outerHTML='<div class=&quot;media-placeholder ${className}-placeholder&quot; role=&quot;img&quot; aria-label=&quot;Image loading placeholder&quot;></div>'" />`;
 }
 
 /**
@@ -327,7 +328,7 @@ function createProductCardHTML(product: Product): string {
         </div>
         
         <div class="product-image-container" data-open-product="${product.id}">
-          ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"')}
+          ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"', product.imagePosition)}
         </div>
 
         <div class="product-category-text">${escapeHtml(product.category)}</div>
@@ -632,7 +633,7 @@ function buildDetailHTML(state: DetailState): string {
           <div class="pd-badges">
             ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
           </div>
-          ${renderMediaOrPlaceholder(product.image, title, 'pd-image')}
+          ${renderMediaOrPlaceholder(product.image, title, 'pd-image', '', product.imagePosition)}
         </div>
 
         <div class="pd-info">
@@ -812,9 +813,11 @@ async function initCatalogPage(): Promise<void> {
   const urlParams = new URLSearchParams(window.location.search);
   const catParam = urlParams.get('category');
   const searchParam = urlParams.get('search');
+  const sortParam = urlParams.get('sort');
 
   if (catParam) activeCategory = catParam;
   if (searchParam) activeSearchQuery = searchParam;
+  if (sortParam) activeSortOption = sortParam;
 
   const pillsContainer = document.getElementById('category-filter-pills');
   if (pillsContainer) {
@@ -831,7 +834,8 @@ async function initCatalogPage(): Promise<void> {
     });
   }
 
-  const categorySelect = document.getElementById('catalog-category-select') as HTMLSelectElement | null;
+  const categorySelect = (document.getElementById('header-filter-category') ||
+    document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
   if (categorySelect) {
     const matchOpt = Array.from(categorySelect.options).find(
       (o) => o.value.toLowerCase() === activeCategory.toLowerCase()
@@ -871,8 +875,12 @@ async function initCatalogPage(): Promise<void> {
     });
   }
 
-  const sortSelect = document.getElementById('catalog-sort-select') as HTMLSelectElement | null;
+  const sortSelect = (document.getElementById('header-filter-sort') ||
+    document.getElementById('catalog-sort-select')) as HTMLSelectElement | null;
   if (sortSelect) {
+    const matchSort = Array.from(sortSelect.options).find((o) => o.value === activeSortOption);
+    sortSelect.value = matchSort ? matchSort.value : 'featured';
+    activeSortOption = sortSelect.value;
     sortSelect.addEventListener('change', (e) => {
       activeSortOption = (e.target as HTMLSelectElement).value;
       renderFilteredCatalog();
@@ -932,11 +940,16 @@ function renderFilteredCatalog(): void {
     document.getElementById('reset-catalog-filters-btn')?.addEventListener('click', () => {
       activeCategory = 'All';
       activeSearchQuery = '';
+      activeSortOption = 'featured';
       document.querySelectorAll('.filter-pill').forEach((p) => {
         p.classList.toggle('active', p.getAttribute('data-category') === 'All');
       });
-      const catSelect = document.getElementById('catalog-category-select') as HTMLSelectElement | null;
+      const catSelect = (document.getElementById('header-filter-category') ||
+        document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
       if (catSelect) catSelect.value = 'All';
+      const sortEl = (document.getElementById('header-filter-sort') ||
+        document.getElementById('catalog-sort-select')) as HTMLSelectElement | null;
+      if (sortEl) sortEl.value = 'featured';
       const searchInput = (document.getElementById('catalog-search-input') ||
         document.getElementById('header-search-input')) as HTMLInputElement | null;
       if (searchInput) searchInput.value = '';
@@ -1884,14 +1897,66 @@ function initContactPage(): void {
    Storefront Bootstrapper
    ========================================================================== */
 
+function buildCatalogRedirectUrl(search: string, category: string, sort: string): string {
+  const base = isMobilePath() ? '/mobile/product.html' : '/product.html';
+  const params = new URLSearchParams();
+  if (category && category !== 'All') params.set('category', category);
+  if (sort && sort !== 'featured') params.set('sort', sort);
+  if (search) params.set('search', search);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
 function initHeaderSearch(): void {
   const form = document.getElementById('header-search-form') as HTMLFormElement | null;
   const input = document.getElementById('header-search-input') as HTMLInputElement | null;
   const clearBtn = document.getElementById('header-search-clear');
+  const filterBtn = document.getElementById('header-filter-btn') as HTMLButtonElement | null;
+  const filterMenu = document.getElementById('header-filter-menu') as HTMLElement | null;
+  const filterSort = document.getElementById('header-filter-sort') as HTMLSelectElement | null;
+  const filterCategory = document.getElementById('header-filter-category') as HTMLSelectElement | null;
+
+  if (filterBtn && filterMenu && !filterBtn.dataset.bound) {
+    filterBtn.dataset.bound = 'true';
+    filterBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const willOpen = filterMenu.hidden;
+      filterMenu.hidden = !willOpen;
+      filterBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!filterMenu.hidden && !filterMenu.contains(e.target as Node) && !filterBtn.contains(e.target as Node)) {
+        filterMenu.hidden = true;
+        filterBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !filterMenu.hidden) {
+        filterMenu.hidden = true;
+        filterBtn.setAttribute('aria-expanded', 'false');
+        filterBtn.focus();
+      }
+    });
+  }
+
   if (!form || !input) return;
 
   const isCatalogPage = Boolean(document.getElementById('product-grid'));
   if (!isCatalogPage) {
+    const navigateWithFilters = () => {
+      window.location.href = buildCatalogRedirectUrl(
+        input.value.trim(),
+        filterCategory?.value || 'All',
+        filterSort?.value || 'featured'
+      );
+    };
+
+    filterCategory?.addEventListener('change', navigateWithFilters);
+    filterSort?.addEventListener('change', navigateWithFilters);
+
     input.addEventListener('input', () => {
       clearBtn?.classList.toggle('visible', input.value.trim().length > 0);
     });
@@ -1902,8 +1967,7 @@ function initHeaderSearch(): void {
     });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const q = input.value.trim();
-      window.location.href = q ? `/product.html?search=${encodeURIComponent(q)}` : '/product.html';
+      navigateWithFilters();
     });
   } else {
     form.addEventListener('submit', (e) => e.preventDefault());

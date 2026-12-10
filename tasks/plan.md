@@ -1,64 +1,70 @@
-# Implementation Plan: SHOPYEAH PH Storefront, Checkout, Caching & Admin UI Overhaul
+# Implementation Plan: SHOPYEAH PH Navigation, Upload-Only Media, Image Positioning & Admin Architecture Overhaul
 
 ## Overview
-This plan delivers 16 coordinated improvements across the SHOPYEAH Philippines storefront (desktop and mobile), Admin Portal (desktop and mobile), Checkout/PayMongo API, and Supabase schema. Key themes include: client-side Stale-While-Revalidate (SWR) caching and synchronous auth hydration to eliminate loading flashes across page navigations; a streamlined desktop header with centered search, cart badge (shown when count ≥ 1), and a unified profile dropdown containing navigation (`Home`, `Products`, `About Us`, `Contact Us`) and account actions; simplified 2-option Checkout (`COD` and `Online Payment` via PayMongo); grey animated shimmer placeholders replacing all stock photo URLs (with SQL `UPDATE` cleanup for existing DB rows); a continuous marquee announcement carousel with Admin speed controls; and a fixed-viewport (`100vh`) Admin UI adhering to the 60-30-10 color rule with Customer Orders moved to its own sidebar route.
+This plan refactors the storefront header/filter UX, makes the announcement marquee truly continuous across page transitions, removes all product photos and `"Image URL"` inputs in favor of mandatory file uploads with adjustable focal-point positioning, restructures the Admin Portal so the Dashboard displays only clickable statistics routing to dedicated sidebar pages (`Products Catalog`, `Customer Orders` with stage filtering and no PayMongo column, and a new `Payment Ledger` page), makes Admin Profile fixed-viewport (`100vh`), and removes the mobile hamburger icon while aligning mobile UI with the desktop design.
 
 ## Architecture Decisions
-- **SWR Client Caching (`src/cache.ts`)**: Because SHOPYEAH is a multi-page Vite app (`*.html`), full page navigations clear JS heap memory. We will store versioned JSON payloads with TTLs in `sessionStorage` (catalog, CMS content, orders, admin stats) and `localStorage` (lightweight logged-in profile summary so `#account-label` renders immediately without flashing `"Login"`). Every view renders cached data immediately, then revalidates against Supabase in the background and patches the DOM only on changes. Mutations (checkout, profile save, admin product/order/CMS edits) explicitly invalidate relevant cache keys.
-- **Unified Desktop Header & Profile Dropdown (`src/auth.ts`, `style.css`, desktop HTMLs)**:
-  - On desktop storefront pages, remove the inline `<nav><ul class="nav-links">` bar (`Home`, `Products`, `About Us`, `Contact`) and place the catalog search box centrally in `.header-container` between the brand logo and `.header-actions`.
-  - Clicking the header profile/account button opens an accessible dropdown menu:
-    - **Customer (logged in):** `Home`, `Products`, `Profile Settings`, `Contact Us`, `About Us`, `Log out`.
-    - **Admin (logged in):** `Admin Portal`, `Home`, `Products`, `Profile Settings`, `Contact Us`, `About Us`, `Log out`.
-    - **Guest (logged out):** `Home`, `Products`, `About Us`, `Contact Us`, `Sign In / Register`.
-  - Cart count badge (`.cart-badge`) is visible only when `count >= 1` (hidden when `0`) on both the desktop header Cart button and the mobile bottom-nav Cart link. Mobile top headers remove `.cart-btn` completely.
-- **PayMongo All-Online Payment Gateway (`api/checkout.ts`)**: Frontend checkout offers strictly two options: `cod` (capped at ₱5,000) and `online` (PayMongo). On the server, when `paymentMethod === 'online'`, omitting `payment_method_types` in the PayMongo Checkout Session request instructs PayMongo to present all online payment channels enabled on the merchant's PayMongo account (Card, GCash, Maya, GrabPay, QRPh, BillEase, DOB, etc.)—excluding COD. `orders.payment_method` check constraint retains `'gcash' | 'maya' | 'card'` alongside `'cod' | 'online'` for backward compatibility with historical rows.
-- **Fixed-Viewport Admin Desktop Layout (`admin/*.html`, `admin/admin.css`)**: On desktop (`> 900px`), Dashboard, Customer Orders, and Edit Storefront lock `.admin-shell` and `.admin-main` to `100vh` (`overflow: hidden`) with compact headers/stats and `flex: 1; min-height: 0; overflow-y: auto` inside the table/CMS container so the outer page never scrolls.
-  - **Sidebar & Logout**: `Customer Orders` moves to `/admin/orders.html` (`admin/mobile/orders.html` on mobile). `Admin Profile` is removed from `.admin-nav`, and the bottom sidebar `.admin-user-chip` becomes a clickable link to `/admin/profile.html` above the sidebar footer `Log Out` button. All `[data-admin-logout]` buttons inside the `admin/profile.html` and `admin/mobile/profile.html` page bodies are removed, while the mobile admin top-header Sign Out button remains accessible.
-- **60-30-10 Admin Color Rule (`admin/admin.css`)**:
-  - **60% Neutral Base**: `#f8fafc` workspace canvas and `#ffffff` card/table surfaces.
-  - **30% Secondary Structure**: `#0f172a` / `#1e293b` dark slate sidebar & preview bar, plus `#eef2f7` / `#e2e8f0` structural headers and borders.
-  - **10% Accent**: `#1e56cf` brand primary for active sidebar indicator, primary CTA buttons, and key highlights.
-- **Grey Animated Photo Placeholders (`supabase_schema.sql`, `style.css`, `src/store.ts`)**: Remove all hardcoded Unsplash URLs from `supabase_schema.sql` seed data, HTML templates, CMS defaults, and TS fallbacks, and include idempotent `UPDATE` statements in `supabase_schema.sql` to clear existing `images.unsplash.com` URLs in `public.products` and `public.landing_page_content`. Any missing or failed image renders a `.media-placeholder` grey box with a smooth shimmer loading animation until an actual photo is uploaded.
-- **Continuous Announcement Carousel (`src/cms.ts`, `style.css`, `admin/admin.ts`)**: The top `.announcement-bar` renders a continuous horizontal marquee ticker controlled by `promo_speed` (seconds per loop, adjustable via `-` / `+` stepper and numeric input in Admin Edit Storefront with live iframe preview).
+- **Unified Header Filter + Search (`index.html`, `product.html`, `mobile/index.html`, `mobile/product.html`, `src/store.ts`)**:
+  - Header search appears **only** on Home (`index.html`, `mobile/index.html`) and Products (`product.html`, `mobile/product.html`). It is removed from `cart.html`, `profile.html`, `aboutus.html`, and `contact.html` (and mobile equivalents).
+  - The standalone `.catalog-toolbar` box on `product.html` and `mobile/product.html` is removed. Instead, a compact **Filter** button with a popover/dropdown containing both `Sort by` and `Category` sits directly on the left side of the search input in the header.
+  - On Products pages, Filter + Search updates the grid live. On Home pages, changing Filter or submitting Search navigates to `product.html?category=...&sort=...&search=...`.
+- **Cross-Page Continuous Announcement Marquee (`style.css`, `src/cms.ts`)**:
+  - `.announcement-track` removes `padding-left: 100%` and renders two identical `.announcement-group` blocks so `translateX(0)` → `translateX(-50%)` loops seamlessly without blank gaps.
+  - On every page load, `src/cms.ts` computes a synchronized negative `animation-delay` (`-((Date.now() % (speedSec * 1000)) / 1000)s`) from the wall-clock epoch so navigating across pages never resets the marquee position.
+- **Upload-Only Media & Focal Position Controls (`supabase_schema.sql`, `src/supabase.ts`, `admin/admin.ts`, `src/store.ts`, `src/cms.ts`)**:
+  - Remove all `"Image URL"` text inputs from Product Add/Edit, Admin Profile Avatar, and Edit Storefront CMS image fields; users upload real image files to Supabase Storage (`site-assets`) or clear the photo to revert to the animated grey shimmer placeholder.
+  - Clear all existing `public.products.image_url` rows in `supabase_schema.sql` (`UPDATE public.products SET image_url = '';`).
+  - Store product focal position in `products.metadata.image_position` (e.g. `"50% 50%"`) and storefront hero focal position in `landing_page_content` (`hero_banner_position`). Provide live X% / Y% range sliders + quick preset buttons with an interactive cropped preview box in both Edit Product and Edit Storefront, applying `object-position` on all storefront `<img>` elements.
+- **Admin Portal Information Architecture (`admin/*.html`, `admin/mobile/*.html`, `admin/admin.ts`, `admin/admin.css`)**:
+  - **Dashboard (`admin/index.html`, `admin/mobile/index.html`)**: Contains **only** the 4 overview statistic cards, each acting as a clickable link:
+    - `Total Products` → `/admin/products.html`
+    - `Total Orders` → `/admin/orders.html`
+    - `Confirmed Revenue` → `/admin/ledger.html`
+    - `Processing Orders` → `/admin/orders.html?status=processing`
+  - **Products Catalog (`admin/products.html`, `admin/mobile/products.html`)**: Dedicated sidebar page for products CRUD; removes `#1`, `#2`, etc. product ID labels from rows.
+  - **Customer Orders (`admin/orders.html`, `admin/mobile/orders.html`)**: Dedicated sidebar page with an order processing-stage filter (`All Stages`, `Processing`, `Shipped`, `Delivered`, `Cancelled`) honoring `?status=`, with the `PayMongo` column and `Sync PayMongo` buttons completely removed.
+  - **Payment Ledger (`admin/ledger.html`, `admin/mobile/ledger.html`)**: Dedicated sidebar page showing Confirmed Revenue totals, payment method (`COD` / `Online Payment`), payment status (`paid`, `pending`, `unpaid`, `failed`), PayMongo checkout reference, and `Sync PayMongo` button, plus payment status/method filters.
+  - **Admin Profile (`admin/profile.html`)**: Locked to `100vh` (`admin-fixed-page`) on desktop (`> 900px`) with compact 2-column sizing so no vertical scrolling is needed.
+- **Mobile UI Design Alignment (`mobile/*.html`, `mobile/customer-mobile.css`, `admin/mobile/*.html`)**:
+  - Remove `#hamburger-btn` and `#mobile-nav` from all `mobile/*.html` headers (navigation lives in the persistent `.mobile-bottom-nav` and the `#account-link` dropdown).
+  - Update `mobile/index.html` and `mobile/product.html` headers/sub-bars to match the desktop Filter + Search layout, without `.catalog-toolbar` or `#product-count-meta`.
 
 ## Task List
 
-### Phase 1: Caching, Instant Auth Hydration & Header UX
-- [ ] Task 1: Build shared SWR cache helper & instant account hydration (`src/cache.ts`, `src/supabase.ts`, `src/auth.ts`, `src/cms.ts`, `vercel.json`)
-- [ ] Task 2: Implement header account dropdown (with Home/Products/Profile/Contact/About/Logout + Guest menu) & remove profile page logout buttons (`src/auth.ts`, `src/store.ts`, `admin/admin.ts`, `style.css`, desktop/mobile HTML files)
-- [ ] Task 3: Show cart count badge when count ≥ 1 & remove mobile header cart button (`style.css`, `mobile/customer-mobile.css`, `src/auth.ts`, `mobile/*.html`)
-- [ ] Task 4: Move desktop search bar to header, convert categories to dropdown & remove product count label (`index.html`, `product.html`, `cart.html`, `profile.html`, `aboutus.html`, `contact.html`, `style.css`, `src/store.ts`)
+### Phase 1: Storefront Header, Seamless Carousel & Mobile Alignment
+- [ ] Task 1: Scope header search bar to Home & Products and merge Sort + Category into a header "Filter" control (`index.html`, `product.html`, `cart.html`, `profile.html`, `aboutus.html`, `contact.html`, `style.css`, `src/store.ts`)
+- [ ] Task 2: Make announcement carousel loop seamlessly without restarting across page transitions (`style.css`, `src/cms.ts`, `admin/admin.ts`)
+- [ ] Task 3: Remove mobile hamburger icon and align mobile customer UI with desktop Filter + Search design (`mobile/index.html`, `mobile/product.html`, `mobile/aboutus.html`, `mobile/contact.html`, `mobile/customer-mobile.css`, `src/auth.ts`)
 
 ### Checkpoint: Phase 1 Verification
 - [ ] Verify `npm run typecheck` and `npm run build` pass
-- [ ] Confirm logged-in header never flashes "Login", dropdown routes & logout work, cart badges appear only when ≥ 1, mobile header has no cart button, desktop header search & category dropdown work
+- [ ] Confirm search/filter appears only on Home & Products, Filter sits left of Search, announcement loop continues seamlessly across pages, and mobile header has no hamburger icon
 
-### Phase 2: Storefront Visuals, Carousel, Profile Security & Two-Option Checkout
-- [ ] Task 5: Replace stock/JSON photo links with grey animated placeholders & add SQL UPDATE cleanup (`supabase_schema.sql`, `src/supabase.ts`, `src/store.ts`, `admin/admin.ts`, `admin/index.html`, `admin/mobile/index.html`, `index.html`, `mobile/index.html`, `style.css`, `admin/admin.css`)
-- [ ] Task 6: Convert announcement bar to continuous horizontal marquee carousel with CMS speed control (`style.css`, `mobile/customer-mobile.css`, `src/cms.ts`, `admin/admin.ts`, `supabase_schema.sql`)
-- [ ] Task 7: Add Confirm New Password field to Customer Profile (`profile.html`, `mobile/profile.html`, `src/store.ts`)
-- [ ] Task 8: Simplify checkout to COD + Online Payment (all PayMongo methods) (`supabase_schema.sql`, `src/supabase.ts`, `api/checkout.ts`, `src/store.ts`)
+### Phase 2: Upload-Only Photos & Image Position Controls
+- [ ] Task 4: Delete product photos and remove all Image URL inputs (upload-only media) (`supabase_schema.sql`, `admin/admin.ts`, `admin/profile.html`, `admin/mobile/profile.html`, `admin/products.html`, `admin/mobile/products.html`)
+- [ ] Task 5: Add image position (`object-position` X/Y) controls to Edit Product & Edit Storefront (`src/supabase.ts`, `src/store.ts`, `src/cms.ts`, `admin/admin.ts`, `admin/admin.css`, `supabase_schema.sql`)
 
 ### Checkpoint: Phase 2 Verification
 - [ ] Verify `npm run typecheck` and `npm run build` pass
-- [ ] Verify grey animated placeholders, continuous marquee carousel + speed control, customer confirm-password validation, and 2-option PayMongo checkout
+- [ ] Confirm no Image URL text inputs exist anywhere, product/hero images upload cleanly, and position sliders crop/align previews & storefront cards accurately
 
-### Phase 3: Admin Portal Restructure, 60-30-10 Theme & Fixed-Viewport Pages
-- [ ] Task 9: Move Customer Orders to dedicated Admin sidebar page & wire clickable sidebar footer profile (`admin/orders.html`, `admin/mobile/orders.html`, `admin/index.html`, `admin/edit-page.html`, `admin/profile.html`, `admin/mobile/*.html`, `vite.config.ts`, `src/auth.ts`, `admin/admin.ts`)
-- [ ] Task 10: Apply 60-30-10 design rule & fixed `100vh` layout to Admin UI (`admin/admin.css`, `admin/mobile/admin-mobile.css`, `admin/index.html`, `admin/orders.html`, `admin/edit-page.html`)
-- [ ] Task 11: Make Security & Password subtle on Admin Profile (`admin/profile.html`, `admin/mobile/profile.html`, `admin/admin.css`)
+### Phase 3: Admin Sidebar Pages, Payment Ledger & Fixed Admin Profile
+- [ ] Task 6: Make Admin Dashboard statistics-only with clickable cards & move Products Catalog to sidebar (`admin/index.html`, `admin/products.html`, `admin/mobile/index.html`, `admin/mobile/products.html`, `admin/admin.ts`, `admin/admin.css`, `vite.config.ts`, `src/auth.ts`)
+- [ ] Task 7: Add stage filter & remove PayMongo from Customer Orders, and create Payment Ledger page (`admin/orders.html`, `admin/ledger.html`, `admin/mobile/orders.html`, `admin/mobile/ledger.html`, `admin/edit-page.html`, `admin/profile.html`, `admin/mobile/edit-page.html`, `admin/mobile/profile.html`, `admin/admin.ts`, `vite.config.ts`, `src/auth.ts`)
+- [ ] Task 8: Make Admin Profile fixed-viewport (`100vh`) without scrolling & align mobile admin nav (`admin/profile.html`, `admin/admin.css`, `admin/mobile/admin-mobile.css`)
 
 ### Checkpoint: Complete
 - [ ] `npm run typecheck` passes with zero errors
 - [ ] `npm run build` succeeds cleanly across all HTML entry points
-- [ ] End-to-end check of desktop + mobile storefront, checkout, profile, and all admin pages
+- [ ] All 8 new requirements verified end-to-end across desktop and mobile
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Stale cache showing outdated product stock, prices, or order status after mutations | Medium | Use short TTL (2–5 min) with immediate background revalidation, plus explicit cache invalidation on checkout, profile update, and admin CRUD/CMS publish. |
-| PayMongo account may have specific online methods disabled in test/live mode | Medium | Omit `payment_method_types` when creating `online` Checkout Sessions so PayMongo automatically presents every active online method on the merchant's dashboard without 400 errors. |
-| Running `supabase_schema.sql` clears seeded Unsplash URLs on existing DB rows | Low | Explicitly requested by user; scope `UPDATE` statements with `WHERE image_url LIKE 'https://images.unsplash.com%'` (and `hero_banner_url` matching Unsplash) so custom uploaded `site-assets` URLs are preserved. |
-| Fixed `100vh` admin layout clipping content on smaller laptop screens (e.g., 768px height) | High | Use `height: 100vh` with `flex: 1; min-height: 0` and internal `overflow-y: auto` on table/editor containers, compact padding, and responsive fallback below `900px` width. |
-| Moving `Home` and `Products` into the profile dropdown could hide navigation for logged-out guests | Medium | Provide a Guest menu in `#account-link` (`Home`, `Products`, `About Us`, `Contact Us`, `Sign In / Register`) so guests can navigate freely from the header too. |
+| Clearing all `public.products.image_url` rows removes existing product images on run | Expected | Explicitly requested by user ("delete all the photos of the product"); animated grey placeholders keep cards visually clean until real photos are uploaded. |
+| Mobile header width too narrow for Brand + Filter + Search + Account pill on 360px screens | Medium | Keep top mobile header row clean (Brand + Account pill) and place the unified Filter + Search bar as a compact integrated header bar row directly beneath it on `mobile/index.html` and `mobile/product.html`. |
+| Fixed `100vh` Admin Profile (`admin/profile.html`) overflowing when Security & Password `<details>` is opened | Medium | Use compact grid layout (`Personal Information` + `Account Summary` side-by-side) with tight spacing and allow internal scroll on `.admin-profile-stack` only if the user expands Security & Password on short screens (`768px`). |
+| Circular/missing links across 6 Admin HTML files (Dashboard, Products, Orders, Ledger, Edit Storefront, Profile) | Medium | Update all desktop and mobile admin navbars consistently and register every new HTML entry in both `vite.config.ts` and `src/auth.ts`. |
+
+## Open Questions
+- None — all ambiguities were clarified and confirmed prior to planning.

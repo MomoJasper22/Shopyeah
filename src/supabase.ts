@@ -46,6 +46,7 @@ export interface ProductMetadata {
   badge?: string;
   rating?: number;
   reviews?: number;
+  image_position?: string;
   options_config?: ProductOptionsConfig;
 }
 
@@ -74,6 +75,7 @@ export interface Product {
   rating: number;
   reviews: number;
   image: string;
+  imagePosition: string;
   stock: number;
   optionsConfig: ProductOptionsConfig | null;
 }
@@ -175,6 +177,7 @@ export function normalizeProduct(row: ProductRow): Product {
     rating,
     reviews,
     image: row.image_url ? row.image_url.trim() : '',
+    imagePosition: meta.image_position || '50% 50%',
     stock: typeof row.stock === 'number' ? row.stock : 0,
     optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
   };
