@@ -317,8 +317,9 @@ body.mobile-customer-body .auth-panel {
   }
 }
 
-/* Mobile Customer Profile Page: reuse desktop responsive UI in mobile size without bottom nav */
-body.mobile-customer-body.mobile-profile-page {
+/* Mobile Customer Profile & Auth Pages: no bottom nav bar */
+body.mobile-customer-body.mobile-profile-page,
+body.mobile-customer-body.mobile-auth-page {
   padding-bottom: 0;
 }
 

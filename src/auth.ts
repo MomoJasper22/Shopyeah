@@ -9,6 +9,7 @@ import {
   type UserRole,
 } from './supabase';
 import { CACHE_KEYS, invalidateCache, invalidateCachePrefix, initLinkPrefetch } from './cache';
+import { initCms } from './cms';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const MIN_PASSWORD_LENGTH = 8;
@@ -724,6 +725,7 @@ if (typeof document !== 'undefined') {
     initHeaderNav();
     void updateAccountUI();
     if (document.getElementById('auth-page-root') || document.getElementById('login-form')) {
+      void initCms();
       void initAuthPage();
     }
   };
