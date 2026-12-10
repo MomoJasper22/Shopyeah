@@ -7,6 +7,7 @@ import {
   formatProductCode,
   formatPaymentCode,
   formatPeso,
+  getProductTotalStock,
   escapeHtml,
   showToast,
   type ProductRow,
@@ -313,8 +314,11 @@ function renderDashboardAnalytics(): void {
 
   if (stockEl) {
     const totalProds = adminProducts.length;
-    const lowStock = adminProducts.filter((p) => p.stock > 0 && p.stock <= 5).length;
-    const outOfStock = adminProducts.filter((p) => p.stock <= 0).length;
+    const lowStock = adminProducts.filter((p) => {
+      const s = getProductTotalStock(p);
+      return s > 0 && s <= 5;
+    }).length;
+    const outOfStock = adminProducts.filter((p) => getProductTotalStock(p) <= 0).length;
     const inStock = Math.max(0, totalProds - lowStock - outOfStock);
 
     const catCounts = new Map<string, number>();
@@ -405,7 +409,7 @@ function renderProductsList(query = ''): void {
             </td>
             <td>${escapeHtml(p.category)}</td>
             <td><strong>${formatPeso(p.price)}</strong></td>
-            <td>${p.stock}</td>
+            <td>${getProductTotalStock(p)}</td>
             <td>
               <div class="admin-row-actions">
                 <button type="button" class="btn btn-secondary btn-sm" data-edit-product="${p.id}">Edit</button>
@@ -434,7 +438,7 @@ function renderProductsList(query = ''): void {
               }
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:700;font-size:0.9375rem;">${escapeHtml(p.name)}</div>
-                <div style="font-size:0.78rem;color:var(--color-text-muted);"><span style="font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}</span> • ${escapeHtml(p.category)} • Stock: ${p.stock}</div>
+                <div style="font-size:0.78rem;color:var(--color-text-muted);"><span style="font-family:monospace;">${escapeHtml(formatProductCode(p.id, p.product_code))}</span> • ${escapeHtml(p.category)} • Stock: ${getProductTotalStock(p)}</div>
                 <div style="font-weight:800;color:var(--color-primary);margin-top:0.2rem;">${formatPeso(p.price)}</div>
               </div>
             </div>
@@ -740,7 +744,7 @@ interface UnifiedProductState {
 
 const unifiedState: UnifiedProductState = {
   activeVariantIdx: 0,
-  baseItem: { price: 0, stock: 50, badge: '', image_url: '', description: '' },
+  baseItem: { price: 0, stock: 0, badge: '', image_url: '', description: '' },
   groups: [],
   variants: [],
 };
@@ -1195,7 +1199,7 @@ function openProductModal(product: ProductRow | null): void {
   unifiedState.baseItem = {
     price: product ? Number(product.price) : 0,
     ...(product?.metadata?.originalPrice ? { originalPrice: Number(product.metadata.originalPrice) } : {}),
-    stock: product ? Number(product.stock) : 50,
+    stock: product ? getProductTotalStock(product) : 0,
     badge: product?.metadata?.badge || '',
     image_url: product?.image_url || '',
     description: product?.description || '',

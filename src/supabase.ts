@@ -208,6 +208,17 @@ export function formatPaymentCode(order: Pick<OrderRow, 'id' | 'payment_code'>):
   return `S-${(order.id || '00000000').replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase().padEnd(8, '0')}`;
 }
 
+export function getProductTotalStock(row: Pick<ProductRow, 'stock' | 'metadata'>): number {
+  const variants = row.metadata?.options_config?.variants;
+  if (Array.isArray(variants) && variants.length > 0) {
+    const withStock = variants.filter((v) => typeof v.stock === 'number' && Number.isFinite(v.stock));
+    if (withStock.length > 0) {
+      return withStock.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock as number)), 0);
+    }
+  }
+  return typeof row.stock === 'number' && Number.isFinite(row.stock) ? Math.max(0, Math.floor(row.stock)) : 0;
+}
+
 export function normalizeProduct(row: ProductRow): Product {
   const meta = row.metadata || {};
   const price = Number(row.price) || 0;
@@ -231,7 +242,7 @@ export function normalizeProduct(row: ProductRow): Product {
     image: row.image_url ? row.image_url.trim() : '',
     imagePosition: meta.image_position || '50% 50%',
     imageZoom,
-    stock: typeof row.stock === 'number' ? row.stock : 0,
+    stock: getProductTotalStock(row),
     optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
   };
 }
