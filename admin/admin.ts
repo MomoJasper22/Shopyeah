@@ -14,6 +14,10 @@ import {
   type LandingContentRow,
   type LandingContentMap,
   type HeroFeaturedItem,
+  type ProductOptionsConfig,
+  type ProductOptionGroup,
+  type ProductOptionValue,
+  type ProductVariantCombination,
   type Profile,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
@@ -757,6 +761,304 @@ function commitPhotoEditorState(): void {
   setVal('prod-zoom', photoState.savedZoom.toFixed(2));
 }
 
+let variantEditorState: ProductOptionsConfig = { groups: [], variants: [] };
+let variantJsonDirty = false;
+
+function cloneOptionsConfig(raw?: ProductOptionsConfig | null): ProductOptionsConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { groups: [], variants: [] };
+  }
+  const groups: ProductOptionGroup[] = Array.isArray(raw.groups)
+    ? raw.groups.map((g) => ({
+        name: String(g.name || ''),
+        kind: g.kind === 'color' ? 'color' : 'chip',
+        values: Array.isArray(g.values)
+          ? g.values.map((v) => ({
+              label: String(v.label || ''),
+              ...(v.hex ? { hex: v.hex } : {}),
+              ...(typeof v.delta === 'number' && Number.isFinite(v.delta) ? { delta: v.delta } : {}),
+              ...(v.default ? { default: true } : {}),
+              ...(v.image_url ? { image_url: v.image_url } : {}),
+              ...(v.description ? { description: v.description } : {}),
+              ...(typeof v.stock === 'number' && Number.isFinite(v.stock) ? { stock: v.stock } : {}),
+            }))
+          : [],
+      }))
+    : [];
+  const variants: ProductVariantCombination[] = Array.isArray(raw.variants)
+    ? raw.variants.map((c) => ({
+        options: { ...(c.options || {}) },
+        ...(typeof c.price === 'number' && Number.isFinite(c.price) ? { price: c.price } : {}),
+        ...(typeof c.stock === 'number' && Number.isFinite(c.stock) ? { stock: c.stock } : {}),
+        ...(c.image_url ? { image_url: c.image_url } : {}),
+        ...(c.description ? { description: c.description } : {}),
+      }))
+    : [];
+  return {
+    ...(raw.title ? { title: raw.title } : {}),
+    groups,
+    variants,
+  };
+}
+
+function buildCleanedOptionsConfig(): ProductOptionsConfig | null {
+  const cleanGroups: ProductOptionGroup[] = variantEditorState.groups
+    .map((g) => {
+      const name = g.name.trim();
+      const values: ProductOptionValue[] = g.values
+        .map((v) => {
+          const label = v.label.trim();
+          if (!label) return null;
+          const out: ProductOptionValue = { label };
+          if (g.kind === 'color' && v.hex) out.hex = v.hex;
+          if (typeof v.delta === 'number' && Number.isFinite(v.delta) && v.delta !== 0) out.delta = v.delta;
+          if (v.default) out.default = true;
+          if (v.image_url && v.image_url.trim()) out.image_url = v.image_url.trim();
+          if (v.description && v.description.trim()) out.description = v.description.trim();
+          if (typeof v.stock === 'number' && Number.isFinite(v.stock) && v.stock >= 0) out.stock = Math.floor(v.stock);
+          return out;
+        })
+        .filter((v): v is ProductOptionValue => v !== null);
+      if (!name || !values.length) return null;
+      return { name, kind: g.kind, values };
+    })
+    .filter((g): g is ProductOptionGroup => g !== null);
+
+  if (!cleanGroups.length) return null;
+
+  const cleanVariants: ProductVariantCombination[] = (variantEditorState.variants || [])
+    .filter((c) => {
+      const hasMatchingOptions = cleanGroups.every((g) =>
+        g.values.some((v) => v.label === c.options?.[g.name])
+      );
+      if (!hasMatchingOptions) return false;
+      return (
+        (typeof c.stock === 'number' && Number.isFinite(c.stock)) ||
+        (typeof c.price === 'number' && Number.isFinite(c.price)) ||
+        Boolean(c.image_url && c.image_url.trim()) ||
+        Boolean(c.description && c.description.trim())
+      );
+    })
+    .map((c) => {
+      const out: ProductVariantCombination = { options: { ...c.options } };
+      if (typeof c.price === 'number' && Number.isFinite(c.price) && c.price >= 0) out.price = c.price;
+      if (typeof c.stock === 'number' && Number.isFinite(c.stock) && c.stock >= 0) out.stock = Math.floor(c.stock);
+      if (c.image_url && c.image_url.trim()) out.image_url = c.image_url.trim();
+      if (c.description && c.description.trim()) out.description = c.description.trim();
+      return out;
+    });
+
+  const out: ProductOptionsConfig = { groups: cleanGroups };
+  if (variantEditorState.title?.trim()) out.title = variantEditorState.title.trim();
+  if (cleanVariants.length) out.variants = cleanVariants;
+  return out;
+}
+
+function syncVariantCombinationsFromGroups(): void {
+  const activeGroups = variantEditorState.groups.filter(
+    (g) => g.name.trim() && g.values.some((v) => v.label.trim())
+  );
+  if (!activeGroups.length) {
+    variantEditorState.variants = [];
+    return;
+  }
+
+  let combos: Array<Record<string, string>> = [{}];
+  for (const group of activeGroups) {
+    const gName = group.name.trim();
+    const vals = group.values.map((v) => v.label.trim()).filter(Boolean);
+    const next: Array<Record<string, string>> = [];
+    for (const prefix of combos) {
+      for (const label of vals) {
+        next.push({ ...prefix, [gName]: label });
+      }
+    }
+    combos = next;
+  }
+
+  const existing = variantEditorState.variants || [];
+  variantEditorState.variants = combos.map((options) => {
+    const match = existing.find((c) => {
+      const entries = Object.entries(options);
+      return (
+        entries.length === Object.keys(c.options || {}).length &&
+        entries.every(([k, v]) => c.options?.[k] === v)
+      );
+    });
+    return match ? { ...match, options } : { options };
+  });
+}
+
+function syncVariantJsonTextarea(syncTotalStock = true): void {
+  const jsonEl = document.getElementById('prod-options-json') as HTMLTextAreaElement | null;
+  const clean = buildCleanedOptionsConfig();
+  if (jsonEl) {
+    jsonEl.value = clean ? JSON.stringify(clean, null, 2) : '';
+  }
+
+  if (syncTotalStock) {
+    const stockEl = document.getElementById('prod-stock') as HTMLInputElement | null;
+    if (stockEl) {
+      const variantStocks = (variantEditorState.variants || [])
+        .map((v) => v.stock)
+        .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0);
+      if (variantStocks.length > 0) {
+        stockEl.value = String(variantStocks.reduce((sum, s) => sum + Math.floor(s), 0));
+      } else {
+        const optionStocks = variantEditorState.groups.flatMap((g) =>
+          g.values
+            .map((v) => v.stock)
+            .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0)
+        );
+        if (optionStocks.length > 0) {
+          stockEl.value = String(optionStocks.reduce((sum, s) => sum + Math.floor(s), 0));
+        }
+      }
+    }
+  }
+}
+
+function getInheritedColorImage(options: Record<string, string>): string {
+  for (const g of variantEditorState.groups) {
+    if (g.kind === 'color') {
+      const picked = options[g.name.trim()];
+      const val = g.values.find((v) => v.label.trim() === picked);
+      if (val?.image_url) return val.image_url;
+    }
+  }
+  return '';
+}
+
+function renderVariantManager(): void {
+  const container = document.getElementById('prod-variant-manager');
+  if (!container) return;
+
+  const basePriceVal = Number((document.getElementById('prod-price') as HTMLInputElement | null)?.value || 0);
+  const groupsHtml = variantEditorState.groups
+    .map((group, gIdx) => {
+      const isColor = group.kind === 'color';
+      const valuesHtml = group.values
+        .map((val, vIdx) => {
+          const thumbHtml = val.image_url
+            ? `<img class="admin-vm-thumb" src="${escapeHtml(val.image_url)}" alt="${escapeHtml(val.label || 'Variant')}" />
+               <button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-val-img" data-g="${gIdx}" data-v="${vIdx}">Clear Photo</button>`
+            : '';
+          return `
+            <div class="admin-vm-val-row" data-g="${gIdx}" data-v="${vIdx}">
+              <div class="admin-vm-val-grid ${isColor ? '' : 'is-chip'}">
+                <input type="text" class="form-input" placeholder="${isColor ? 'Color name (e.g. Black)' : 'Option (e.g. 256GB)'}" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
+                ${isColor ? `<input type="color" class="admin-vm-color-input" value="${escapeHtml(val.hex || '#111827')}" title="Swatch Color" data-vm-field="val-hex" data-g="${gIdx}" data-v="${vIdx}" />` : ''}
+                <input type="number" step="1" class="form-input" placeholder="±₱ Delta" value="${typeof val.delta === 'number' ? val.delta : ''}" data-vm-field="val-delta" data-g="${gIdx}" data-v="${vIdx}" />
+                <input type="number" min="0" step="1" class="form-input" placeholder="Qty" value="${typeof val.stock === 'number' ? val.stock : ''}" data-vm-field="val-stock" data-g="${gIdx}" data-v="${vIdx}" />
+                <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove option">&times;</button>
+              </div>
+              <div class="admin-vm-val-extra">
+                <input type="text" class="form-input" placeholder="Option details/specs (optional)" value="${escapeHtml(val.description || '')}" data-vm-field="val-desc" data-g="${gIdx}" data-v="${vIdx}" />
+                <div class="admin-vm-media-bar">
+                  ${thumbHtml}
+                  <label class="btn btn-sm btn-outline admin-vm-upload-btn">
+                    ${val.image_url ? 'Change Photo' : 'Upload Photo'}
+                    <input type="file" accept="image/*" data-vm-upload="val-img" data-g="${gIdx}" data-v="${vIdx}" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="admin-vm-group" data-g="${gIdx}">
+          <div class="admin-vm-group-head">
+            <input type="text" class="form-input" placeholder="Group Name (e.g. Color, Storage)" value="${escapeHtml(group.name)}" data-vm-field="group-name" data-g="${gIdx}" />
+            <select class="form-select" data-vm-field="group-kind" data-g="${gIdx}">
+              <option value="color" ${group.kind === 'color' ? 'selected' : ''}>Color Swatch</option>
+              <option value="chip" ${group.kind === 'chip' ? 'selected' : ''}>Storage / Chip</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-val" data-g="${gIdx}">+ Add Value</button>
+            <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-group" data-g="${gIdx}">Remove</button>
+          </div>
+          <div class="admin-vm-values">${valuesHtml || '<p class="admin-vm-hint">No values yet. Click "+ Add Value".</p>'}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const variants = variantEditorState.variants || [];
+  const totalAllocated = variants.reduce(
+    (sum, c) => sum + (typeof c.stock === 'number' && Number.isFinite(c.stock) ? Math.max(0, Math.floor(c.stock)) : 0),
+    0
+  );
+
+  const matrixHtml = variants.length
+    ? `
+      <div class="admin-vm-matrix">
+        <div class="admin-vm-matrix-head">
+          <span class="admin-vm-matrix-title">Per-Variant Allocation Matrix (${variants.length} combination${variants.length > 1 ? 's' : ''} · Allocated Qty: ${totalAllocated})</span>
+        </div>
+        <div class="admin-vm-matrix-list">
+          ${variants
+            .map((combo, cIdx) => {
+              const label = Object.values(combo.options || {}).join(' · ');
+              const inheritedImg = getInheritedColorImage(combo.options || {});
+              const activeImg = combo.image_url || inheritedImg;
+              const imgSourceLabel = combo.image_url ? 'Custom Photo' : inheritedImg ? 'Inherited Color Photo' : 'No Photo';
+              const deltaSum = variantEditorState.groups.reduce((sum, g) => {
+                const picked = combo.options?.[g.name.trim()];
+                const val = g.values.find((v) => v.label.trim() === picked);
+                return sum + Number(val?.delta || 0);
+              }, 0);
+              const fallbackPrice = Math.max(0, basePriceVal + deltaSum);
+              return `
+                <div class="admin-vm-combo-card" data-c="${cIdx}">
+                  <div class="admin-vm-combo-top">
+                    <span class="admin-vm-combo-badge">${escapeHtml(label)}</span>
+                    <div class="admin-vm-media-bar">
+                      ${activeImg ? `<img class="admin-vm-thumb" src="${escapeHtml(activeImg)}" alt="${escapeHtml(label)}" />` : ''}
+                      <span class="admin-vm-hint">${imgSourceLabel}</span>
+                      <label class="btn btn-sm btn-outline admin-vm-upload-btn">
+                        ${combo.image_url ? 'Change Photo' : 'Upload Photo'}
+                        <input type="file" accept="image/*" data-vm-upload="combo-img" data-c="${cIdx}" />
+                      </label>
+                      ${combo.image_url ? `<button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-combo-img" data-c="${cIdx}">Clear</button>` : ''}
+                    </div>
+                  </div>
+                  <div class="admin-vm-combo-fields">
+                    <label class="admin-vm-field-label">
+                      Quantity
+                      <input type="number" min="0" step="1" class="form-input" placeholder="Stock qty" value="${typeof combo.stock === 'number' ? combo.stock : ''}" data-vm-field="combo-stock" data-c="${cIdx}" />
+                    </label>
+                    <label class="admin-vm-field-label">
+                      Price (₱)
+                      <input type="number" min="0" step="1" class="form-input" placeholder="Auto: ₱${fallbackPrice}" value="${typeof combo.price === 'number' ? combo.price : ''}" data-vm-field="combo-price" data-c="${cIdx}" />
+                    </label>
+                  </div>
+                  <label class="admin-vm-field-label">
+                    Variant Details (optional)
+                    <input type="text" class="form-input" placeholder="Details for ${escapeHtml(label)}..." value="${escapeHtml(combo.description || '')}" data-vm-field="combo-desc" data-c="${cIdx}" />
+                  </label>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    : '';
+
+  container.innerHTML = `
+    <div class="admin-vm-toolbar">
+      <p class="admin-vm-hint">Add Color and/or Storage groups, then allocate quantity, price, photo, and details per variant.</p>
+      <div class="admin-vm-toolbar-actions">
+        <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-color-group">+ Color Group</button>
+        <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-chip-group">+ Storage / Size Group</button>
+      </div>
+    </div>
+    ${groupsHtml}
+    ${matrixHtml}
+  `;
+}
+
 function openProductModal(product: ProductRow | null): void {
   const modal = document.getElementById('admin-product-modal');
   const titleEl = document.getElementById('admin-product-modal-title');
@@ -793,6 +1095,13 @@ function openProductModal(product: ProductRow | null): void {
     'prod-options-json',
     product?.metadata?.options_config ? JSON.stringify(product.metadata.options_config, null, 2) : ''
   );
+
+  variantEditorState = cloneOptionsConfig(product?.metadata?.options_config);
+  if (variantEditorState.groups.length && (!variantEditorState.variants || !variantEditorState.variants.length)) {
+    syncVariantCombinationsFromGroups();
+  }
+  variantJsonDirty = false;
+  renderVariantManager();
 
   const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
   if (fileInput) fileInput.value = '';
@@ -923,12 +1232,206 @@ function initAdminProductsPage(): void {
     }
   });
 
+  const vmContainer = document.getElementById('prod-variant-manager');
+  if (vmContainer && !vmContainer.dataset.vmBound) {
+    vmContainer.dataset.vmBound = 'true';
+
+    vmContainer.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-vm-action]');
+      if (!target) return;
+      const action = target.dataset.vmAction;
+      const gIdx = Number(target.dataset.g);
+      const vIdx = Number(target.dataset.v);
+      const cIdx = Number(target.dataset.c);
+
+      if (action === 'add-color-group') {
+        variantEditorState.groups.push({
+          name: 'Color',
+          kind: 'color',
+          values: [{ label: 'Black', hex: '#111827', default: true }],
+        });
+        syncVariantCombinationsFromGroups();
+      } else if (action === 'add-chip-group') {
+        variantEditorState.groups.push({
+          name: 'Storage',
+          kind: 'chip',
+          values: [{ label: '128GB', default: true }],
+        });
+        syncVariantCombinationsFromGroups();
+      } else if (action === 'remove-group' && Number.isInteger(gIdx)) {
+        variantEditorState.groups.splice(gIdx, 1);
+        syncVariantCombinationsFromGroups();
+      } else if (action === 'add-val' && Number.isInteger(gIdx)) {
+        const g = variantEditorState.groups[gIdx];
+        if (g) {
+          g.values.push(g.kind === 'color' ? { label: '', hex: '#334155' } : { label: '' });
+          syncVariantCombinationsFromGroups();
+        }
+      } else if (action === 'remove-val' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const g = variantEditorState.groups[gIdx];
+        if (g) {
+          g.values.splice(vIdx, 1);
+          syncVariantCombinationsFromGroups();
+        }
+      } else if (action === 'clear-val-img' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const val = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (val) delete val.image_url;
+      } else if (action === 'clear-combo-img' && Number.isInteger(cIdx)) {
+        const combo = variantEditorState.variants?.[cIdx];
+        if (combo) delete combo.image_url;
+      } else {
+        return;
+      }
+
+      variantJsonDirty = false;
+      renderVariantManager();
+      syncVariantJsonTextarea(true);
+    });
+
+    vmContainer.addEventListener('input', (e) => {
+      const target = e.target as HTMLInputElement | HTMLSelectElement | null;
+      if (!target || !target.dataset.vmField) return;
+      const field = target.dataset.vmField;
+      const gIdx = Number(target.dataset.g);
+      const vIdx = Number(target.dataset.v);
+      const cIdx = Number(target.dataset.c);
+
+      if (field === 'group-name' && Number.isInteger(gIdx)) {
+        const g = variantEditorState.groups[gIdx];
+        if (g) {
+          g.name = target.value;
+          syncVariantCombinationsFromGroups();
+        }
+      } else if (field === 'val-label' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const v = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (v) {
+          v.label = target.value;
+          syncVariantCombinationsFromGroups();
+        }
+      } else if (field === 'val-hex' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const v = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (v) v.hex = target.value;
+      } else if (field === 'val-delta' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const v = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (v) {
+          const num = Number(target.value);
+          if (target.value.trim() === '' || !Number.isFinite(num)) delete v.delta;
+          else v.delta = num;
+        }
+      } else if (field === 'val-stock' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const v = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (v) {
+          const num = parseInt(target.value, 10);
+          if (target.value.trim() === '' || isNaN(num)) delete v.stock;
+          else v.stock = Math.max(0, num);
+        }
+      } else if (field === 'val-desc' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
+        const v = variantEditorState.groups[gIdx]?.values[vIdx];
+        if (v) {
+          if (target.value.trim() === '') delete v.description;
+          else v.description = target.value;
+        }
+      } else if (field === 'combo-stock' && Number.isInteger(cIdx)) {
+        const combo = variantEditorState.variants?.[cIdx];
+        if (combo) {
+          const num = parseInt(target.value, 10);
+          if (target.value.trim() === '' || isNaN(num)) delete combo.stock;
+          else combo.stock = Math.max(0, num);
+        }
+      } else if (field === 'combo-price' && Number.isInteger(cIdx)) {
+        const combo = variantEditorState.variants?.[cIdx];
+        if (combo) {
+          const num = Number(target.value);
+          if (target.value.trim() === '' || !Number.isFinite(num)) delete combo.price;
+          else combo.price = Math.max(0, num);
+        }
+      } else if (field === 'combo-desc' && Number.isInteger(cIdx)) {
+        const combo = variantEditorState.variants?.[cIdx];
+        if (combo) {
+          if (target.value.trim() === '') delete combo.description;
+          else combo.description = target.value;
+        }
+      }
+
+      variantJsonDirty = false;
+      syncVariantJsonTextarea(true);
+    });
+
+    vmContainer.addEventListener('change', async (e) => {
+      const target = e.target as HTMLInputElement | HTMLSelectElement | null;
+      if (!target) return;
+
+      if (target.dataset.vmField === 'group-kind') {
+        const gIdx = Number(target.dataset.g);
+        const g = variantEditorState.groups[gIdx];
+        if (g) {
+          g.kind = target.value === 'color' ? 'color' : 'chip';
+          variantJsonDirty = false;
+          renderVariantManager();
+          syncVariantJsonTextarea(true);
+        }
+        return;
+      }
+
+      if (target.dataset.vmField === 'group-name' || target.dataset.vmField === 'val-label') {
+        renderVariantManager();
+        return;
+      }
+
+      const uploadKind = target.dataset.vmUpload;
+      if (uploadKind && target instanceof HTMLInputElement) {
+        const file = target.files?.[0];
+        if (!file) return;
+        try {
+          showToast('Uploading variant image...', 'info');
+          const publicUrl = await uploadSiteAsset(file, 'products');
+          if (uploadKind === 'val-img') {
+            const gIdx = Number(target.dataset.g);
+            const vIdx = Number(target.dataset.v);
+            const val = variantEditorState.groups[gIdx]?.values[vIdx];
+            if (val) val.image_url = publicUrl;
+          } else if (uploadKind === 'combo-img') {
+            const cIdx = Number(target.dataset.c);
+            const combo = variantEditorState.variants?.[cIdx];
+            if (combo) combo.image_url = publicUrl;
+          }
+          variantJsonDirty = false;
+          renderVariantManager();
+          syncVariantJsonTextarea(true);
+          showToast('Variant image uploaded!', 'success');
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : 'Variant image upload failed', 'error');
+        }
+      }
+    });
+  }
+
+  document.getElementById('prod-options-json')?.addEventListener('input', (e) => {
+    variantJsonDirty = true;
+    const raw = (e.target as HTMLTextAreaElement).value.trim();
+    if (!raw) {
+      variantEditorState = { groups: [], variants: [] };
+      renderVariantManager();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw) as ProductOptionsConfig;
+      variantEditorState = cloneOptionsConfig(parsed);
+      renderVariantManager();
+    } catch {
+      // Allow user to continue typing valid JSON
+    }
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (photoState.editing) {
       commitPhotoEditorState();
       photoState.editing = false;
       syncProductMediaPreview();
+    }
+    if (!variantJsonDirty) {
+      syncVariantJsonTextarea(true);
     }
     const idStr = (document.getElementById('prod-id') as HTMLInputElement).value.trim();
     const name = (document.getElementById('prod-name') as HTMLInputElement).value.trim();

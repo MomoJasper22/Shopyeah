@@ -35,12 +35,23 @@ interface OptionValue {
   label: string;
   delta?: number;
   default?: boolean;
+  image_url?: string;
+  description?: string;
+  stock?: number;
 }
 
 interface OptionGroup {
   name: string;
   kind: 'color' | 'chip';
   values: OptionValue[];
+}
+
+interface VariantCombination {
+  options: Record<string, string>;
+  price?: number;
+  stock?: number;
+  image_url?: string;
+  description?: string;
 }
 
 interface ProductRow {
@@ -54,6 +65,7 @@ interface ProductRow {
     options_config?: {
       title?: string;
       groups?: OptionGroup[];
+      variants?: VariantCombination[];
     };
   } | null;
 }
@@ -172,6 +184,18 @@ function getOrigin(req: VercelRequest): string {
   return `${proto}://${host}`;
 }
 
+function findMatchingVariantCombination(
+  variants: VariantCombination[] | undefined,
+  selectedOptions: Record<string, string>
+): VariantCombination | undefined {
+  if (!Array.isArray(variants) || !variants.length) return undefined;
+  return variants.find((combo) => {
+    const entries = Object.entries(combo.options || {});
+    if (!entries.length) return false;
+    return entries.every(([k, v]) => selectedOptions[k] === v);
+  });
+}
+
 function resolveCanonicalItem(
   product: ProductRow,
   requestedOptions: Record<string, string> = {},
@@ -179,8 +203,11 @@ function resolveCanonicalItem(
 ) {
   const config = product.metadata?.options_config;
   const groups = config?.groups || [];
+  const selectedOptions: Record<string, string> = {};
   const labels: string[] = [];
   let delta = 0;
+  let optionImage = '';
+  let optionStock: number | null = null;
 
   for (const group of groups) {
     const pickedLabel = requestedOptions[group.name];
@@ -189,20 +216,48 @@ function resolveCanonicalItem(
       group.values.find((v) => v.default) ||
       group.values[0];
     if (match) {
+      selectedOptions[group.name] = match.label;
       labels.push(match.label);
       delta += Number(match.delta || 0);
+      if (match.image_url && match.image_url.trim()) {
+        if (!optionImage || group.kind === 'color') {
+          optionImage = match.image_url.trim();
+        }
+      }
+      if (typeof match.stock === 'number' && Number.isFinite(match.stock)) {
+        optionStock = optionStock === null ? match.stock : Math.min(optionStock, match.stock);
+      }
     }
   }
 
-  const basePrice = overrideBasePrice !== null ? overrideBasePrice : Number(product.price);
-  const unitPrice = Math.max(0, basePrice + delta);
+  const combo = findMatchingVariantCombination(config?.variants, selectedOptions);
+  const productBase = Number(product.price);
+  const normalUnitPrice =
+    combo && typeof combo.price === 'number' && Number.isFinite(combo.price) && combo.price >= 0
+      ? combo.price
+      : Math.max(0, productBase + delta);
+
+  const unitPrice =
+    overrideBasePrice !== null
+      ? Math.max(0, overrideBasePrice + (normalUnitPrice - productBase))
+      : normalUnitPrice;
+
+  const imageUrl = (combo?.image_url && combo.image_url.trim()) || optionImage || product.image_url || '';
+  const availableStock =
+    combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)
+      ? Math.max(0, combo.stock)
+      : optionStock !== null
+        ? Math.max(0, optionStock)
+        : Math.max(0, Number(product.stock || 0));
+
   const title = config?.title || product.name;
   return {
     productId: product.id,
     title,
     variantLabel: labels.join(', '),
     unitPrice,
-    imageUrl: product.image_url || '',
+    imageUrl,
+    availableStock,
   };
 }
 
@@ -269,19 +324,61 @@ function buildPaymongoLineItems(
 
 async function decrementOrderStock(
   supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
-  items: Array<{ product_id: number | null; quantity: number }>
+  items: Array<{ product_id: number | null; quantity: number; variant_label?: string | null }>
 ) {
   for (const item of items) {
     if (!item.product_id) continue;
     const { data: prod } = await supabaseAdmin
       .from('products')
-      .select('stock')
+      .select('stock, metadata')
       .eq('id', item.product_id)
       .single();
-    if (prod && typeof prod.stock === 'number') {
-      const nextStock = Math.max(0, prod.stock - item.quantity);
-      await supabaseAdmin.from('products').update({ stock: nextStock }).eq('id', item.product_id);
+    if (!prod || typeof prod.stock !== 'number') continue;
+
+    let nextStock = Math.max(0, prod.stock - item.quantity);
+    let metadataChanged = false;
+    const metadata = (prod.metadata && typeof prod.metadata === 'object' ? structuredClone(prod.metadata) : null) as ProductRow['metadata'];
+    const config = metadata?.options_config;
+    const labels = (item.variant_label || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (config && labels.length) {
+      const groups = config.groups || [];
+      const selectedOptions: Record<string, string> = {};
+      groups.forEach((group, idx) => {
+        const byOrder = labels[idx];
+        const match =
+          group.values.find((v) => v.label === byOrder) ||
+          group.values.find((v) => labels.includes(v.label));
+        if (match) {
+          selectedOptions[group.name] = match.label;
+          if (typeof match.stock === 'number' && Number.isFinite(match.stock)) {
+            match.stock = Math.max(0, match.stock - item.quantity);
+            metadataChanged = true;
+          }
+        }
+      });
+
+      const combo = findMatchingVariantCombination(config.variants, selectedOptions);
+      if (combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
+        combo.stock = Math.max(0, combo.stock - item.quantity);
+        metadataChanged = true;
+        const allComboStocks = (config.variants || []).filter(
+          (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+        );
+        if (allComboStocks.length === (config.variants || []).length && allComboStocks.length > 0) {
+          nextStock = allComboStocks.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0);
+        }
+      }
     }
+
+    const updatePayload: { stock: number; metadata?: ProductRow['metadata'] } = { stock: nextStock };
+    if (metadataChanged && metadata) {
+      updatePayload.metadata = metadata;
+    }
+    await supabaseAdmin.from('products').update(updatePayload).eq('id', item.product_id);
   }
 }
 
@@ -478,13 +575,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!product || !Number.isFinite(qty) || qty < 1 || qty > 10) {
         return res.status(400).json({ error: 'Invalid item or quantity in checkout.' });
       }
-      if (product.stock < qty) {
-        return res.status(400).json({ error: `Insufficient stock for ${product.name}.` });
-      }
       const dealOverridePrice = resolveHeroDealBasePrice(product, reqItem, heroSlides);
       const canonical = resolveCanonicalItem(product, reqItem.options || {}, dealOverridePrice);
+      if (canonical.availableStock < qty) {
+        const labelSuffix = canonical.variantLabel ? ` (${canonical.variantLabel})` : '';
+        return res.status(400).json({ error: `Insufficient stock for ${product.name}${labelSuffix}.` });
+      }
       resolvedItems.push({
-        ...canonical,
+        productId: canonical.productId,
+        title: canonical.title,
+        variantLabel: canonical.variantLabel,
+        unitPrice: canonical.unitPrice,
+        imageUrl: canonical.imageUrl,
         quantity: qty,
         lineTotal: canonical.unitPrice * qty,
       });
@@ -549,7 +651,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (paymentMethod === 'cod') {
       await decrementOrderStock(
         supabaseAdmin,
-        resolvedItems.map((i) => ({ product_id: i.productId, quantity: i.quantity }))
+        resolvedItems.map((i) => ({ product_id: i.productId, quantity: i.quantity, variant_label: i.variantLabel }))
       );
       return res.status(200).json({
         mode: 'cod',

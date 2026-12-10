@@ -1298,3 +1298,236 @@ body.admin-fixed-page .admin-profile-stack {
     padding: 1.25rem;
   }
 }
+
+/* Structured Variant Manager */
+.admin-variant-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem;
+  background: #f8fafc;
+}
+
+.admin-vm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.admin-vm-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.admin-vm-hint {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin: 0;
+}
+
+.admin-vm-group {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.admin-vm-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-vm-group-head .form-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.88rem;
+}
+
+.admin-vm-group-head .form-select {
+  width: auto;
+  min-width: 115px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.admin-vm-values {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.admin-vm-val-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.6rem;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.admin-vm-val-grid {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.4fr) auto minmax(80px, 0.8fr) minmax(72px, 0.7fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.admin-vm-val-grid.is-chip {
+  grid-template-columns: minmax(110px, 1.5fr) minmax(85px, 0.8fr) minmax(72px, 0.7fr) auto;
+}
+
+.admin-vm-val-row .form-input {
+  padding: 0.38rem 0.55rem;
+  font-size: 0.84rem;
+}
+
+.admin-vm-color-input {
+  width: 34px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.admin-vm-val-extra {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.admin-vm-media-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.admin-vm-thumb {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+
+.admin-vm-matrix {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.admin-vm-matrix-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.admin-vm-matrix-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.admin-vm-matrix-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.admin-vm-combo-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.6rem;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.admin-vm-combo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.admin-vm-combo-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #1e293b;
+  background: #e2e8f0;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.admin-vm-combo-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.admin-vm-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.admin-vm-field-label .form-input,
+.admin-vm-field-label .form-textarea {
+  padding: 0.36rem 0.5rem;
+  font-size: 0.84rem;
+}
+
+.admin-variant-json-details {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.admin-variant-json-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.admin-vm-upload-btn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.admin-vm-upload-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}

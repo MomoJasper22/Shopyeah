@@ -12,6 +12,7 @@ import { CACHE_KEYS, invalidateCache, invalidateCachePrefix, initLinkPrefetch } 
 import { initCms } from './cms';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
+const VIEW_MODE_SESSION_KEY = 'shopyeah_view_mode_v1';
 const MIN_PASSWORD_LENGTH = 8;
 
 const DESKTOP_TO_MOBILE: Record<string, string> = {
@@ -91,16 +92,43 @@ export function isMobilePath(pathname = window.location.pathname): boolean {
   return pathname.startsWith('/mobile/') || pathname === '/mobile' || pathname.startsWith('/admin/mobile');
 }
 
+function isTopLevelWindow(): boolean {
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
 function checkAndApplyDeviceRedirect(): boolean {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
   const viewOverride = params.get('view');
+  const topLevel = isTopLevelWindow();
+
   if (viewOverride === 'desktop' || viewOverride === 'mobile') {
+    if (topLevel) {
+      try {
+        window.sessionStorage.setItem(VIEW_MODE_SESSION_KEY, viewOverride);
+      } catch {
+        /* ignore */
+      }
+    }
     return false;
   }
 
-  const mobileScreen = isMobileViewport();
-  const target = mobileScreen ? DESKTOP_TO_MOBILE[path] : MOBILE_TO_DESKTOP[path];
+  let effectiveMobile = isMobileViewport();
+  if (topLevel) {
+    try {
+      const savedView = window.sessionStorage.getItem(VIEW_MODE_SESSION_KEY);
+      if (savedView === 'desktop') effectiveMobile = false;
+      else if (savedView === 'mobile') effectiveMobile = true;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const target = effectiveMobile ? DESKTOP_TO_MOBILE[path] : MOBILE_TO_DESKTOP[path];
   if (target && target !== path) {
     window.location.replace(`${target}${window.location.search}${window.location.hash}`);
     return true;
@@ -285,6 +313,14 @@ function renderAccountDropdown(profile: Profile | null): void {
   const link = document.getElementById('account-link') as HTMLAnchorElement | null;
   if (!link) return;
 
+  if (!profile) {
+    document.getElementById('account-dropdown')?.remove();
+    link.removeAttribute('aria-haspopup');
+    link.removeAttribute('aria-expanded');
+    link.dataset.dropdownEnabled = 'false';
+    return;
+  }
+
   let wrap = link.closest('.account-menu-wrap') as HTMLElement | null;
   if (!wrap) {
     wrap = document.createElement('div');
@@ -303,51 +339,52 @@ function renderAccountDropdown(profile: Profile | null): void {
     wrap.appendChild(dropdown);
   }
 
+  link.dataset.dropdownEnabled = 'true';
   link.setAttribute('aria-haspopup', 'menu');
   if (!link.hasAttribute('aria-expanded')) {
     link.setAttribute('aria-expanded', 'false');
   }
 
   const urls = getStorefrontUrls();
-  if (profile) {
-    const adminItem =
-      profile.role === 'admin'
-        ? `<a href="${getRoleLandingUrl('admin')}" class="account-dropdown-item account-dropdown-admin" role="menuitem">Admin Portal</a>`
-        : '';
-    dropdown.innerHTML = `
-      ${adminItem}
+  const adminItem =
+    profile.role === 'admin'
+      ? `<a href="${getRoleLandingUrl('admin')}" class="account-dropdown-item account-dropdown-admin" role="menuitem">Admin Portal</a>`
+      : '';
+  const navItems = isMobilePath()
+    ? `
       <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
       <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
       <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
       <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
       <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
-      <div class="account-dropdown-divider" role="separator"></div>
-      <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log Out</button>
+    `
+    : `
+      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
     `;
 
-    dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
-      dropdown!.hidden = true;
-      link.setAttribute('aria-expanded', 'false');
-      await signOutUser();
-      showToast('You have been logged out', 'info');
-      setTimeout(() => {
-        window.location.href = getAuthPageUrl();
-      }, 300);
-    });
-  } else {
-    dropdown.innerHTML = `
-      <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
-      <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
-      <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
-      <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
-      <div class="account-dropdown-divider" role="separator"></div>
-      <a href="${getAuthPageUrl()}" class="account-dropdown-item account-dropdown-signin" role="menuitem">Sign In / Register</a>
-    `;
-  }
+  dropdown.innerHTML = `
+    ${adminItem}
+    ${navItems}
+    <div class="account-dropdown-divider" role="separator"></div>
+    <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log Out</button>
+  `;
+
+  dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
+    dropdown!.hidden = true;
+    link.setAttribute('aria-expanded', 'false');
+    await signOutUser();
+    showToast('You have been logged out', 'info');
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl();
+    }, 300);
+  });
 
   if (!link.dataset.dropdownBound) {
     link.dataset.dropdownBound = 'true';
     link.addEventListener('click', (e) => {
+      if (link.dataset.dropdownEnabled !== 'true') {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const dd = document.getElementById('account-dropdown');
@@ -728,6 +765,15 @@ if (typeof document !== 'undefined') {
       void initCms();
       void initAuthPage();
     }
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) {
+        syncCartBadgeFromStorage();
+        void updateAccountUI();
+        if (document.getElementById('auth-page-root') || document.getElementById('login-form')) {
+          void initCms();
+        }
+      }
+    });
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootAuth);

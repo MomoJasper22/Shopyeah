@@ -186,19 +186,81 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         if (updated) {
-          for (const item of (updated.order_items || []) as Array<{ product_id: number | null; quantity: number }>) {
+          for (const item of (updated.order_items || []) as Array<{
+            product_id: number | null;
+            quantity: number;
+            variant_label?: string | null;
+          }>) {
             if (!item.product_id) continue;
             const { data: prod } = await supabaseAdmin
               .from('products')
-              .select('stock')
+              .select('stock, metadata')
               .eq('id', item.product_id)
               .single();
-            if (prod && typeof prod.stock === 'number') {
-              await supabaseAdmin
-                .from('products')
-                .update({ stock: Math.max(0, prod.stock - item.quantity) })
-                .eq('id', item.product_id);
+            if (!prod || typeof prod.stock !== 'number') continue;
+
+            let nextStock = Math.max(0, prod.stock - item.quantity);
+            let metadataChanged = false;
+            type VariantMeta = {
+              options_config?: {
+                groups?: Array<{
+                  name: string;
+                  values: Array<{ label: string; stock?: number }>;
+                }>;
+                variants?: Array<{
+                  options: Record<string, string>;
+                  stock?: number;
+                }>;
+              };
+            };
+            const metadata =
+              prod.metadata && typeof prod.metadata === 'object'
+                ? (structuredClone(prod.metadata) as VariantMeta)
+                : null;
+            const config = metadata?.options_config;
+            const labels = (item.variant_label || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+            if (config && labels.length) {
+              const groups = config.groups || [];
+              const selectedOptions: Record<string, string> = {};
+              groups.forEach((group, idx) => {
+                const byOrder = labels[idx];
+                const match =
+                  group.values.find((v) => v.label === byOrder) ||
+                  group.values.find((v) => labels.includes(v.label));
+                if (match) {
+                  selectedOptions[group.name] = match.label;
+                  if (typeof match.stock === 'number' && Number.isFinite(match.stock)) {
+                    match.stock = Math.max(0, match.stock - item.quantity);
+                    metadataChanged = true;
+                  }
+                }
+              });
+
+              const combo = (config.variants || []).find((c) => {
+                const entries = Object.entries(c.options || {});
+                return entries.length > 0 && entries.every(([k, v]) => selectedOptions[k] === v);
+              });
+              if (combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
+                combo.stock = Math.max(0, combo.stock - item.quantity);
+                metadataChanged = true;
+                const allComboStocks = (config.variants || []).filter(
+                  (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+                );
+                if (allComboStocks.length === (config.variants || []).length && allComboStocks.length > 0) {
+                  nextStock = allComboStocks.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0);
+                }
+              }
             }
+
+            const updatePayload: { stock: number; metadata?: VariantMeta } = { stock: nextStock };
+            if (metadataChanged && metadata) {
+              updatePayload.metadata = metadata;
+            }
+            await supabaseAdmin.from('products').update(updatePayload).eq('id', item.product_id);
           }
         }
         return res.status(200).json({ order: updated, isPaid });

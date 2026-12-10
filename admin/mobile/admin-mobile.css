@@ -304,3 +304,26 @@ body.admin-mobile-profile-locked .admin-mobile-profile-logout {
   background: #fff5f5;
   font-weight: 700;
 }
+
+.admin-variant-manager {
+  padding: 0.65rem;
+}
+
+.admin-vm-val-grid,
+.admin-vm-val-grid.is-chip {
+  grid-template-columns: 1fr 1fr;
+}
+
+.admin-vm-val-extra {
+  grid-template-columns: 1fr;
+}
+
+.admin-vm-combo-fields {
+  grid-template-columns: 1fr;
+}
+
+.admin-vm-val-row .form-input,
+.admin-vm-field-label .form-input,
+.admin-vm-field-label .form-textarea {
+  font-size: 16px;
+}

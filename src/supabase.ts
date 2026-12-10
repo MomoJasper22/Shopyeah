@@ -29,6 +29,9 @@ export interface ProductOptionValue {
   hex?: string;
   delta?: number;
   default?: boolean;
+  image_url?: string;
+  description?: string;
+  stock?: number;
 }
 
 export interface ProductOptionGroup {
@@ -37,9 +40,18 @@ export interface ProductOptionGroup {
   values: ProductOptionValue[];
 }
 
+export interface ProductVariantCombination {
+  options: Record<string, string>;
+  price?: number;
+  stock?: number;
+  image_url?: string;
+  description?: string;
+}
+
 export interface ProductOptionsConfig {
   title?: string;
   groups: ProductOptionGroup[];
+  variants?: ProductVariantCombination[];
 }
 
 export interface ProductMetadata {

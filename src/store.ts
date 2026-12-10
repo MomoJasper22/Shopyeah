@@ -13,7 +13,9 @@ import {
   showToast,
   type Product,
   type ProductRow,
+  type ProductOptionValue,
   type ProductOptionsConfig,
+  type ProductVariantCombination,
   type CartItem,
   type OrderRow,
   type Profile,
@@ -72,6 +74,9 @@ interface ComputedVariant {
   label: string;
   price: number;
   originalPrice: number;
+  image: string;
+  description: string;
+  stock: number;
   heroDeal?: boolean;
   heroSlideId?: string;
 }
@@ -158,7 +163,7 @@ function buildCartItem(product: Product, variant: ComputedVariant, quantity: num
     category: product.category,
     price: variant.price,
     originalPrice: variant.originalPrice,
-    image: product.image,
+    image: variant.image || product.image,
     quantity,
     variantLabel: variant.label,
     options: variant.options,
@@ -172,19 +177,25 @@ function addToCart(
   triggerBtn: HTMLButtonElement | null = null,
   variant: ComputedVariant | null = null
 ): void {
-  if (product.stock <= 0) {
-    showToast(`"${product.name}" is currently out of stock.`, 'error');
+  const v = variant || computeVariant(product, defaultSelections(getProductConfig(product)));
+  if (v.stock <= 0) {
+    showToast(`"${v.title}"${v.label ? ` (${v.label})` : ''} is currently out of stock.`, 'error');
     return;
   }
 
-  const v = variant || computeVariant(product, defaultSelections(getProductConfig(product)));
+  const maxAllowed = Math.min(MAX_QTY, v.stock);
   const cart = getCart();
   const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
 
   if (existingIndex > -1) {
-    cart[existingIndex].quantity = Math.min(MAX_QTY, cart[existingIndex].quantity + quantity);
+    const nextQty = Math.min(maxAllowed, cart[existingIndex].quantity + quantity);
+    if (nextQty === cart[existingIndex].quantity && cart[existingIndex].quantity >= v.stock) {
+      showToast(`Only ${v.stock} in stock for this variant.`, 'info');
+      return;
+    }
+    cart[existingIndex].quantity = nextQty;
   } else {
-    cart.push(buildCartItem(product, v, Math.min(MAX_QTY, quantity)));
+    cart.push(buildCartItem(product, v, Math.min(maxAllowed, quantity)));
   }
 
   saveCart(cart);
@@ -212,12 +223,12 @@ async function buyNow(
   quantity: number,
   variant: ComputedVariant
 ): Promise<void> {
-  if (product.stock <= 0) {
-    showToast(`"${product.name}" is currently out of stock.`, 'error');
+  if (variant.stock <= 0) {
+    showToast(`"${variant.title}"${variant.label ? ` (${variant.label})` : ''} is currently out of stock.`, 'error');
     return;
   }
-
-  const item = buildCartItem(product, variant, quantity);
+  const safeQty = Math.min(Math.min(MAX_QTY, variant.stock), Math.max(1, quantity));
+  const item = buildCartItem(product, variant, safeQty);
   setBuyNowItem(item);
   const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
 
@@ -272,8 +283,12 @@ async function fetchProducts(forceRefresh = false): Promise<Product[]> {
         .order('id', { ascending: true })
         .then(({ data }) => {
           if (data) {
+            const changed = JSON.stringify(data) !== JSON.stringify(cached);
             setCached(CACHE_KEYS.PRODUCTS, data, 'session');
             allProducts = (data as ProductRow[]).map(normalizeProduct);
+            if (changed) {
+              document.dispatchEvent(new CustomEvent('shopyeah:products-updated', { detail: allProducts }));
+            }
           }
         });
       return allProducts;
@@ -438,6 +453,20 @@ function defaultSelections(config: ProductOptionsConfig | null): Record<string, 
   return selections;
 }
 
+function findMatchingVariantCombination(
+  config: ProductOptionsConfig | null,
+  selections: Record<string, string>
+): ProductVariantCombination | null {
+  const variants = config?.variants;
+  if (!variants || !variants.length) return null;
+  return (
+    variants.find((v) => {
+      const entries = Object.entries(v.options || {});
+      return entries.length > 0 && entries.every(([k, val]) => selections[k] === val);
+    }) || null
+  );
+}
+
 function computeVariant(
   product: Product,
   selections: Record<string, string>,
@@ -446,6 +475,7 @@ function computeVariant(
   const config = getProductConfig(product);
   const options: Record<string, string> = {};
   const labels: string[] = [];
+  const matchedValues: Array<{ groupKind: 'color' | 'chip'; value: ProductOptionValue }> = [];
   let delta = 0;
 
   ((config && config.groups) || []).forEach((group) => {
@@ -455,22 +485,58 @@ function computeVariant(
       options[group.name] = value.label;
       labels.push(value.label);
       delta += Number(value.delta || 0);
+      matchedValues.push({ groupKind: group.kind, value });
     }
   });
 
-  const basePrice = heroDealOverride ? heroDealOverride.price : product.price;
+  const combo = findMatchingVariantCombination(config, options);
+  const comboPrice =
+    combo && typeof combo.price === 'number' && Number.isFinite(combo.price) ? combo.price : null;
+
+  const basePrice = heroDealOverride
+    ? comboPrice !== null
+      ? heroDealOverride.price + (comboPrice - product.price)
+      : heroDealOverride.price + delta
+    : comboPrice !== null
+      ? comboPrice
+      : product.price + delta;
+
+  const originalDelta = comboPrice !== null ? comboPrice - product.price : delta;
   const originalBase = heroDealOverride
-    ? Math.max(product.originalPrice || product.price, product.price)
-    : product.originalPrice || product.price;
+    ? Math.max(product.originalPrice || product.price, product.price) + originalDelta
+    : (product.originalPrice || product.price) + originalDelta;
   const dealMarker = heroDealOverride ? `hero:${heroDealOverride.slideId}` : '';
+
+  const colorImg = matchedValues.find((m) => m.groupKind === 'color' && m.value.image_url?.trim())?.value.image_url?.trim();
+  const anyOptImg = matchedValues.find((m) => m.value.image_url?.trim())?.value.image_url?.trim();
+  const image = combo?.image_url?.trim() || colorImg || anyOptImg || product.image;
+
+  const chipDesc = matchedValues.find((m) => m.groupKind === 'chip' && m.value.description?.trim())?.value.description?.trim();
+  const anyOptDesc = matchedValues.find((m) => m.value.description?.trim())?.value.description?.trim();
+  const description = combo?.description?.trim() || chipDesc || anyOptDesc || product.description || '';
+
+  let stock = product.stock;
+  if (combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
+    stock = Math.max(0, Math.floor(combo.stock));
+  } else {
+    const optStocks = matchedValues
+      .map((m) => m.value.stock)
+      .filter((s): s is number => typeof s === 'number' && Number.isFinite(s));
+    if (optStocks.length > 0) {
+      stock = Math.max(0, Math.floor(Math.min(...optStocks)));
+    }
+  }
 
   return {
     key: [product.id, ...(dealMarker ? [dealMarker] : []), ...labels].join('|'),
     title: (config && config.title) || product.name,
     options,
     label: labels.join(', '),
-    price: Math.max(0, basePrice + delta),
-    originalPrice: Math.max(0, originalBase + delta),
+    price: Math.max(0, basePrice),
+    originalPrice: Math.max(0, originalBase),
+    image,
+    description,
+    stock,
     heroDeal: Boolean(heroDealOverride),
     heroSlideId: heroDealOverride?.slideId,
   };
@@ -677,7 +743,9 @@ function buildDetailHTML(state: DetailState): string {
           <div class="pd-badges">
             ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
           </div>
-          ${renderMediaOrPlaceholder(product.image, title, 'pd-image', '', product.imagePosition, product.imageZoom)}
+          <div id="pd-media-slot" style="width:100%;display:flex;align-items:center;justify-content:center;">
+            ${renderMediaOrPlaceholder(product.image, title, 'pd-image', '', product.imagePosition, product.imageZoom)}
+          </div>
         </div>
 
         <div class="pd-info">
@@ -696,12 +764,15 @@ function buildDetailHTML(state: DetailState): string {
             <span class="discount-pill" id="pd-discount"></span>
           </div>
 
-          <p class="pd-desc">${escapeHtml(product.description || '')}</p>
+          <p class="pd-desc" id="pd-desc">${escapeHtml(product.description || '')}</p>
 
           ${groupsHtml ? `<div class="pd-groups">${groupsHtml}</div>` : ''}
 
           <div class="pd-qty-row">
-            <span class="pd-group-name" id="pd-qty-label">Quantity</span>
+            <div class="pd-qty-label-wrap">
+              <span class="pd-group-name" id="pd-qty-label">Quantity</span>
+              <span class="pd-stock-badge" id="pd-stock-badge"></span>
+            </div>
             <div class="pd-qty" role="group" aria-labelledby="pd-qty-label">
               <button type="button" class="pd-qty-btn" data-pd-qty="dec" id="pd-qty-dec" aria-label="Decrease quantity">−</button>
               <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" max="${MAX_QTY}" value="${state.qty || 1}" aria-label="Quantity">
@@ -733,9 +804,39 @@ function buildDetailHTML(state: DetailState): string {
 
 function updateDetailDynamic(): void {
   if (!detailState) return;
-  const { product, selections, qty, heroDealOverride } = detailState;
+  const { product, selections, heroDealOverride } = detailState;
   const v = computeVariant(product, selections, heroDealOverride || null);
+  const maxAllowed = v.stock > 0 ? Math.min(MAX_QTY, v.stock) : 1;
+  if (detailState.qty > maxAllowed) {
+    detailState.qty = maxAllowed;
+  }
+  const qty = detailState.qty;
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  const mediaSlot = byId('pd-media-slot');
+  if (mediaSlot && mediaSlot.dataset.currentImage !== v.image) {
+    mediaSlot.dataset.currentImage = v.image;
+    const isBaseImage = v.image === product.image;
+    mediaSlot.innerHTML = renderMediaOrPlaceholder(
+      v.image,
+      v.title,
+      'pd-image',
+      '',
+      isBaseImage ? product.imagePosition : '50% 50%',
+      isBaseImage ? product.imageZoom : 1
+    );
+  }
+
+  const descEl = byId('pd-desc');
+  if (descEl) {
+    descEl.textContent = v.description || product.description || '';
+  }
+
+  const stockBadge = byId('pd-stock-badge');
+  if (stockBadge) {
+    stockBadge.textContent = v.stock > 0 ? `${v.stock} in stock` : 'Out of Stock';
+    stockBadge.classList.toggle('is-out', v.stock <= 0);
+  }
 
   const priceEl = byId('pd-price');
   if (priceEl) priceEl.textContent = formatPeso(v.price);
@@ -757,13 +858,27 @@ function updateDetailDynamic(): void {
   if (totalEl) totalEl.textContent = formatPeso(v.price * qty);
 
   const qtyInput = byId<HTMLInputElement>('pd-qty-input');
-  if (qtyInput && document.activeElement !== qtyInput) {
-    qtyInput.value = String(qty);
+  if (qtyInput) {
+    qtyInput.max = String(maxAllowed);
+    if (document.activeElement !== qtyInput) {
+      qtyInput.value = String(qty);
+    }
   }
   const decBtn = byId<HTMLButtonElement>('pd-qty-dec');
   const incBtn = byId<HTMLButtonElement>('pd-qty-inc');
-  if (decBtn) decBtn.disabled = qty <= 1;
-  if (incBtn) incBtn.disabled = qty >= MAX_QTY;
+  if (decBtn) decBtn.disabled = qty <= 1 || v.stock <= 0;
+  if (incBtn) incBtn.disabled = qty >= maxAllowed || v.stock <= 0;
+
+  const addBtn = byId<HTMLButtonElement>('pd-add');
+  const buyBtn = byId<HTMLButtonElement>('pd-buy');
+  if (addBtn) {
+    addBtn.disabled = v.stock <= 0;
+    const labelSpan = addBtn.querySelector('span');
+    if (labelSpan) labelSpan.textContent = v.stock <= 0 ? 'Out of Stock' : 'Add to Cart';
+  }
+  if (buyBtn) {
+    buyBtn.disabled = v.stock <= 0;
+  }
 
   document.querySelectorAll<HTMLElement>('#product-detail-modal [data-selected-for]').forEach((el) => {
     const key = el.getAttribute('data-selected-for') || '';
@@ -830,17 +945,20 @@ async function initHomePage(): Promise<void> {
   await fetchProducts();
 
   // Sync live category product counts on home category cards
-  document.querySelectorAll<HTMLElement>('.category-card').forEach((card) => {
-    const href = card.getAttribute('href') || '';
-    const match = href.match(/category=([^&]+)/i);
-    if (!match) return;
-    const catName = decodeURIComponent(match[1]);
-    const count = allProducts.filter((p) => p.category.toLowerCase() === catName.toLowerCase()).length;
-    const span = card.querySelector('span');
-    if (span && allProducts.length > 0) {
-      span.textContent = `${count} Product${count === 1 ? '' : 's'}`;
-    }
-  });
+  const syncCategoryCounts = () => {
+    document.querySelectorAll<HTMLElement>('.category-card').forEach((card) => {
+      const href = card.getAttribute('href') || '';
+      const match = href.match(/category=([^&]+)/i);
+      if (!match) return;
+      const catName = decodeURIComponent(match[1]);
+      const count = allProducts.filter((p) => p.category.toLowerCase() === catName.toLowerCase()).length;
+      const span = card.querySelector('span');
+      if (span && allProducts.length > 0) {
+        span.textContent = `${count} Product${count === 1 ? '' : 's'}`;
+      }
+    });
+  };
+  syncCategoryCounts();
 
   interface HeroCarouselController {
     slideCount: number;
@@ -902,8 +1020,6 @@ async function initHomePage(): Promise<void> {
     const title = item.title || product?.name || 'Featured Product';
     const badge = item.badge_label || product?.badge || '';
     const displayPrice = formatSlidePriceDisplay(item.price, product);
-    const parsedOverride = parsePesoPrice(item.price);
-    const productId = product ? product.id : parseInt(item.product_id, 10) || 1;
     const mediaHtml = renderMediaOrPlaceholder(
       product?.image || '',
       title,
@@ -923,24 +1039,29 @@ async function initHomePage(): Promise<void> {
           </div>
           <div class="hero-card-price">${escapeHtml(displayPrice)}</div>
         </div>
-        <button
-          type="button"
-          class="btn btn-block hero-view-deal-btn"
-          data-open-product="${productId}"
-          data-hero-slide-id="${escapeHtml(item.id)}"
-          data-hero-deal-price="${parsedOverride !== null ? String(parsedOverride) : ''}"
-          ${isClone ? 'tabindex="-1"' : ''}
-        >
-          View Deal
-        </button>
       </div>
     `;
+  };
+
+  let activeHeroItems: HeroFeaturedItem[] = [];
+  const heroDealBtn = document.getElementById('hero-view-deal-btn') as HTMLButtonElement | null;
+
+  const syncSteadyDealButton = (realIdx: number) => {
+    if (!heroDealBtn || !activeHeroItems.length) return;
+    const item = activeHeroItems[realIdx] || activeHeroItems[0];
+    const product = resolveHeroProduct(item.product_id);
+    const productId = product ? product.id : parseInt(item.product_id, 10) || 1;
+    const parsedOverride = parsePesoPrice(item.price);
+    heroDealBtn.setAttribute('data-open-product', String(productId));
+    heroDealBtn.setAttribute('data-hero-slide-id', item.id);
+    heroDealBtn.setAttribute('data-hero-deal-price', parsedOverride !== null ? String(parsedOverride) : '');
   };
 
   const syncHeroCarousel = (cmsContent?: LandingContentMap) => {
     if (!heroTrack) return;
     const content = cmsContent && Object.keys(cmsContent).length ? cmsContent : getLatestLandingContent();
     const items = parseHeroFeaturedItems(content);
+    activeHeroItems = items;
     const intervalSec = parseHeroCarouselInterval(content.hero_carousel_interval);
 
     carousel.stopTimer();
@@ -964,6 +1085,7 @@ async function initHomePage(): Promise<void> {
         heroDots.innerHTML = '';
         heroDots.hidden = true;
       }
+      syncSteadyDealButton(0);
       return;
     }
 
@@ -1013,6 +1135,7 @@ async function initHomePage(): Promise<void> {
       setTrackTransform(idx, animate);
       const realIdx = ((idx - 1) % count + count) % count;
       updateDots(realIdx);
+      syncSteadyDealButton(realIdx);
 
       if (carousel.snapTimerId !== null) {
         window.clearTimeout(carousel.snapTimerId);
@@ -1062,8 +1185,22 @@ async function initHomePage(): Promise<void> {
     carousel.trackIndex = 1;
     setTrackTransform(1, false);
     updateDots(0);
+    syncSteadyDealButton(0);
     carousel.restartTimer();
   };
+
+  if (heroDealBtn && !heroDealBtn.dataset.dealBound) {
+    heroDealBtn.dataset.dealBound = 'true';
+    heroDealBtn.addEventListener('click', () => {
+      const pid = parseInt(heroDealBtn.getAttribute('data-open-product') || '1', 10);
+      const rawDealPrice = heroDealBtn.getAttribute('data-hero-deal-price');
+      const slideId = heroDealBtn.getAttribute('data-hero-slide-id') || 'slide-1';
+      const parsedDeal = rawDealPrice ? parsePesoPrice(rawDealPrice) : null;
+      const override: HeroDealOverride | null =
+        parsedDeal !== null ? { price: parsedDeal, slideId } : null;
+      openProductDetail(pid, heroDealBtn, override);
+    });
+  }
 
   if (heroTrack && !heroTrack.dataset.carouselBound) {
     heroTrack.dataset.carouselBound = 'true';
@@ -1076,22 +1213,6 @@ async function initHomePage(): Promise<void> {
       } else if (carousel.trackIndex <= 0) {
         carousel.goToTrack(carousel.slideCount, false);
       }
-    });
-
-    heroTrack.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest('.hero-view-deal-btn') as HTMLButtonElement | null;
-      if (!btn) return;
-      if (Date.now() - carousel.lastSwipeEndAt < 250) {
-        e.preventDefault();
-        return;
-      }
-      const pid = parseInt(btn.getAttribute('data-open-product') || '1', 10);
-      const rawDealPrice = btn.getAttribute('data-hero-deal-price');
-      const slideId = btn.getAttribute('data-hero-slide-id') || 'slide-1';
-      const parsedDeal = rawDealPrice ? parsePesoPrice(rawDealPrice) : null;
-      const override: HeroDealOverride | null =
-        parsedDeal !== null ? { price: parsedDeal, slideId } : null;
-      openProductDetail(pid, btn, override);
     });
   }
 
@@ -1219,18 +1340,27 @@ async function initHomePage(): Promise<void> {
   });
 
   document.querySelectorAll<HTMLElement>('[data-open-product]').forEach((el) => {
-    if (el.closest('#hero-carousel-track')) return;
+    if (el === heroDealBtn || el.closest('#hero-carousel-track')) return;
     el.addEventListener('click', () => {
       const pid = parseInt(el.getAttribute('data-open-product') || '', 10);
       if (pid) openProductDetail(pid, el.matches('button') ? el : null);
     });
   });
 
-  if (!featuredGrid) return;
+  const renderFeaturedGrid = () => {
+    if (!featuredGrid) return;
+    const featured = allProducts.filter((p) => p.badge || p.rating >= 4.8).slice(0, 8);
+    featuredGrid.innerHTML = featured.map(createProductCardHTML).join('');
+    attachProductGridEventListeners(featuredGrid);
+  };
 
-  const featured = allProducts.filter((p) => p.badge || p.rating >= 4.8).slice(0, 8);
-  featuredGrid.innerHTML = featured.map(createProductCardHTML).join('');
-  attachProductGridEventListeners(featuredGrid);
+  renderFeaturedGrid();
+
+  document.addEventListener('shopyeah:products-updated', () => {
+    syncCategoryCounts();
+    syncHeroCarousel(getLatestLandingContent());
+    renderFeaturedGrid();
+  });
 }
 
 async function initCatalogPage(): Promise<void> {
@@ -1317,6 +1447,9 @@ async function initCatalogPage(): Promise<void> {
   }
 
   renderFilteredCatalog();
+  document.addEventListener('shopyeah:products-updated', () => {
+    renderFilteredCatalog();
+  });
 }
 
 function renderFilteredCatalog(): void {
@@ -2430,6 +2563,30 @@ async function initStorefront(): Promise<void> {
 
   await Promise.all([initHomePage(), initCatalogPage(), initCartPage(), initProfilePage()]);
   initContactPage();
+
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    syncCartBadgeFromStorage();
+    void updateAccountUI();
+    void initCms();
+    if (document.getElementById('cart-page-root')) {
+      void renderCartView();
+    }
+    if (document.getElementById('featured-product-grid') || document.getElementById('product-grid') || document.getElementById('hero-carousel-track')) {
+      void fetchProducts(true).then(() => {
+        document.dispatchEvent(new CustomEvent('shopyeah:products-updated', { detail: allProducts }));
+      });
+    }
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === CART_STORAGE_KEY) {
+      syncCartBadgeFromStorage();
+      if (document.getElementById('cart-page-root')) {
+        void renderCartView();
+      }
+    }
+  });
 }
 
 if (typeof document !== 'undefined') {
