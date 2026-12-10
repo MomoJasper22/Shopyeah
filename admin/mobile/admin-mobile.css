@@ -167,6 +167,11 @@ body.admin-loading .admin-mobile-wrap {
   border-color: var(--color-primary);
 }
 
+.admin-mobile-main .cms-controls-pane[hidden],
+.admin-mobile-main .cms-preview-pane[hidden] {
+  display: none !important;
+}
+
 .cms-page-tabs-mobile {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

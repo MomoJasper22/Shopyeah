@@ -450,6 +450,11 @@ body.admin-loading .admin-shell {
   overflow-y: auto;
 }
 
+.cms-controls-pane[hidden],
+.cms-preview-pane[hidden] {
+  display: none !important;
+}
+
 .cms-section-group {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

@@ -1631,24 +1631,35 @@ async function initCmsEditorPage(): Promise<void> {
   });
 
   // Mobile CMS Edit / Preview toggle
+  const setMobileCmsView = (mode: 'edit' | 'preview') => {
+    const controls = document.querySelector<HTMLElement>('.cms-controls-pane');
+    const preview = document.querySelector<HTMLElement>('.cms-preview-pane');
+    const pageTabs = document.querySelector<HTMLElement>('.cms-page-tabs-mobile');
+    document.querySelectorAll<HTMLButtonElement>('[data-cms-view-toggle]').forEach((b) => {
+      const isActive = b.getAttribute('data-cms-view-toggle') === mode;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-pressed', String(isActive));
+    });
+    if (controls && preview) {
+      controls.hidden = mode === 'preview';
+      preview.hidden = mode !== 'preview';
+      if (mode === 'preview') {
+        syncAllPreviewInputs();
+      }
+    }
+    if (pageTabs) {
+      pageTabs.hidden = false;
+    }
+  };
+
+  if (document.querySelector('[data-cms-view-toggle]')) {
+    setMobileCmsView('edit');
+  }
+
   document.querySelectorAll<HTMLButtonElement>('[data-cms-view-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const mode = btn.getAttribute('data-cms-view-toggle');
-      const controls = document.querySelector<HTMLElement>('.cms-controls-pane');
-      const preview = document.querySelector<HTMLElement>('.cms-preview-pane');
-      const pageTabs = document.querySelector<HTMLElement>('.cms-page-tabs-mobile');
-      document.querySelectorAll('[data-cms-view-toggle]').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      if (controls && preview) {
-        controls.hidden = mode === 'preview';
-        preview.hidden = mode !== 'preview';
-        if (mode === 'preview') {
-          syncAllPreviewInputs();
-        }
-      }
-      if (pageTabs) {
-        pageTabs.hidden = false;
-      }
+      const mode = btn.getAttribute('data-cms-view-toggle') === 'preview' ? 'preview' : 'edit';
+      setMobileCmsView(mode);
     });
   });
 
