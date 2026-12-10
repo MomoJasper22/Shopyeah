@@ -36,72 +36,71 @@
 
     <!-- Product Create / Edit Modal -->
     <div class="modal-overlay" id="admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title">
-        <div class="modal-content">
+        <div class="modal-content admin-product-modal-card">
             <button type="button" class="modal-close-btn" id="admin-modal-close" aria-label="Close modal">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
-            <div class="modal-header" style="text-align:left;">
+            <div class="modal-header" style="text-align:left;margin-bottom:0.75rem;">
                 <h2 class="modal-title" id="admin-product-modal-title">Add Product</h2>
             </div>
-            <form id="admin-product-form">
+            <form id="admin-product-form" class="admin-product-form-compact">
                 <input type="hidden" id="prod-id">
                 <input type="hidden" id="prod-image-url">
+                <input type="hidden" id="prod-pos-x" value="50">
+                <input type="hidden" id="prod-pos-y" value="50">
+                <input type="hidden" id="prod-zoom" value="1">
+
                 <div class="form-group"><label class="form-label" for="prod-name">Product Name *</label><input type="text" id="prod-name" class="form-input" required></div>
-                <div class="form-group">
-                    <label class="form-label" for="prod-category">Category *</label>
-                    <select id="prod-category" class="form-select" required>
-                        <option value="Smartphones">Smartphones</option><option value="Laptops">Laptops</option><option value="Audio">Audio</option><option value="Tablets">Tablets</option><option value="Wearables">Wearables</option><option value="Accessories">Accessories</option><option value="Gaming">Gaming</option>
-                    </select>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="prod-category">Category *</label>
+                        <select id="prod-category" class="form-select" required>
+                            <option value="Smartphones">Smartphones</option><option value="Laptops">Laptops</option><option value="Audio">Audio</option><option value="Tablets">Tablets</option><option value="Wearables">Wearables</option><option value="Accessories">Accessories</option><option value="Gaming">Gaming</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label class="form-label" for="prod-badge">Promo Badge</label><input type="text" id="prod-badge" class="form-input" placeholder="Optional"></div>
                 </div>
-                <div class="form-group"><label class="form-label" for="prod-price">Sale Price (₱) *</label><input type="number" id="prod-price" class="form-input" min="0" required></div>
-                <div class="form-group"><label class="form-label" for="prod-original-price">Original Price (₱)</label><input type="number" id="prod-original-price" class="form-input" min="0"></div>
-                <div class="form-group"><label class="form-label" for="prod-badge">Promo Badge</label><input type="text" id="prod-badge" class="form-input"></div>
-                <div class="form-group"><label class="form-label" for="prod-stock">Stock *</label><input type="number" id="prod-stock" class="form-input" min="0" value="50" required></div>
+                <div class="form-grid-2">
+                    <div class="form-group"><label class="form-label" for="prod-price">Sale Price (₱) *</label><input type="number" id="prod-price" class="form-input" min="0" required></div>
+                    <div class="form-group"><label class="form-label" for="prod-original-price">Original Price (₱)</label><input type="number" id="prod-original-price" class="form-input" min="0"></div>
+                </div>
+                <div class="form-group"><label class="form-label" for="prod-stock">Total Stock *</label><input type="number" id="prod-stock" class="form-input" min="0" value="50" required></div>
+
                 <div class="form-group">
                     <label class="form-label">Product Photo</label>
-                    <input type="hidden" id="prod-pos-x" value="50">
-                    <input type="hidden" id="prod-pos-y" value="50">
-                    <input type="hidden" id="prod-zoom" value="1">
-                    <div class="admin-media-editor" style="flex-direction:column;">
-                        <div class="admin-media-preview-box" id="prod-image-preview" style="width:100%;height:170px;">
+                    <div class="admin-media-editor admin-media-editor-compact">
+                        <div class="admin-media-preview-box" id="prod-image-preview">
                             <div class="media-placeholder" aria-hidden="true"></div>
                         </div>
-                        <div class="admin-media-controls" style="width:100%;">
-                            <div class="admin-media-btn-row" id="prod-photo-idle-bar">
-                                <button type="button" class="btn btn-secondary btn-sm btn-block" id="prod-photo-edit-btn">Edit Photo</button>
+                        <div class="admin-media-controls">
+                            <div class="admin-media-btn-row">
+                                <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                                    Upload
+                                    <input type="file" id="prod-image-file" accept="image/*" hidden>
+                                </label>
+                                <button type="button" class="btn btn-outline btn-sm" id="prod-photo-adjust-toggle">Crop</button>
+                                <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove</button>
                             </div>
                             <div class="admin-photo-edit-bar" id="prod-photo-edit-bar" hidden>
                                 <p class="admin-photo-drag-hint" id="prod-photo-drag-hint">Drag photo to reposition.</p>
                                 <div class="admin-media-btn-row">
-                                    <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                                        Upload Photo
-                                        <input type="file" id="prod-image-file" accept="image/*" hidden>
-                                    </label>
-                                    <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove</button>
-                                </div>
-                                <div class="admin-media-btn-row">
-                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-out">Zoom Out (−)</button>
+                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-out">−</button>
                                     <span class="admin-zoom-readout" id="prod-zoom-val">100%</span>
-                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-in">Zoom In (+)</button>
-                                </div>
-                                <div class="admin-media-btn-row">
-                                    <button type="button" class="btn btn-sm" id="prod-photo-confirm-btn">Confirm Changes</button>
-                                    <button type="button" class="btn btn-outline btn-sm" id="prod-photo-cancel-btn">Cancel</button>
+                                    <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-in">+</button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-                <div class="form-group"><label class="form-label" for="prod-description">Description</label><textarea id="prod-description" class="form-textarea" rows="3"></textarea></div>
+
+                <div class="form-group"><label class="form-label" for="prod-description">Description</label><textarea id="prod-description" class="form-textarea" rows="3" placeholder="Key specs..."></textarea></div>
                 <div class="form-group">
                     <label class="form-label">Variants (Color, Storage &amp; Per-Variant Allocation)</label>
                     <div id="prod-variant-manager" class="admin-variant-manager"></div>
-                    <details class="admin-variant-json-details">
-                        <summary>Advanced: Raw Variant Options JSON</summary>
-                        <textarea id="prod-options-json" class="form-textarea" rows="3"></textarea>
-                    </details>
                 </div>
-                <button type="submit" class="btn btn-lg btn-block">Save Product</button>
+                <div class="admin-modal-sticky-actions">
+                    <button type="submit" class="btn btn-lg btn-block">Save Product</button>
+                </div>
             </form>
         </div>
     </div>

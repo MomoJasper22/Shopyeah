@@ -727,17 +727,24 @@ const photoState: PhotoEditorState = {
 function syncProductMediaPreview(): void {
   const box = document.getElementById('prod-image-preview');
   const zoomVal = document.getElementById('prod-zoom-val');
-  const idleBar = document.getElementById('prod-photo-idle-bar');
+  const adjustBtn = document.getElementById('prod-photo-adjust-toggle') as HTMLButtonElement | null;
+  const clearBtn = document.getElementById('prod-image-clear') as HTMLButtonElement | null;
   const editBar = document.getElementById('prod-photo-edit-bar');
   const dragHint = document.getElementById('prod-photo-drag-hint');
+  const hasImage = Boolean(photoState.url.trim());
 
+  if (!hasImage) photoState.editing = false;
   if (zoomVal) zoomVal.textContent = `${Math.round(photoState.zoom * 100)}%`;
-  if (idleBar) idleBar.hidden = photoState.editing;
-  if (editBar) editBar.hidden = !photoState.editing;
-  if (dragHint) dragHint.hidden = !photoState.url.trim();
+  if (adjustBtn) {
+    adjustBtn.hidden = !hasImage;
+    adjustBtn.textContent = photoState.editing ? 'Done' : 'Crop / Zoom';
+  }
+  if (clearBtn) clearBtn.hidden = !hasImage;
+  if (editBar) editBar.hidden = !photoState.editing || !hasImage;
+  if (dragHint) dragHint.hidden = !hasImage;
 
   if (!box) return;
-  box.classList.toggle('is-editing', photoState.editing && Boolean(photoState.url.trim()));
+  box.classList.toggle('is-editing', photoState.editing && hasImage);
   const clean = photoState.url.trim();
   if (clean) {
     box.innerHTML = `<img src="${escapeHtml(clean)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:cover;object-position:${photoState.x}% ${photoState.y}%;transform:scale(${photoState.zoom});pointer-events:none;" />`;
@@ -762,7 +769,6 @@ function commitPhotoEditorState(): void {
 }
 
 let variantEditorState: ProductOptionsConfig = { groups: [], variants: [] };
-let variantJsonDirty = false;
 
 function cloneOptionsConfig(raw?: ProductOptionsConfig | null): ProductOptionsConfig {
   if (!raw || typeof raw !== 'object') {
@@ -854,7 +860,7 @@ function buildCleanedOptionsConfig(): ProductOptionsConfig | null {
   return out;
 }
 
-function syncVariantCombinationsFromGroups(): void {
+function syncVariantCombinationsFromGroups(basePrice?: number): void {
   const activeGroups = variantEditorState.groups.filter(
     (g) => g.name.trim() && g.values.some((v) => v.label.trim())
   );
@@ -885,36 +891,46 @@ function syncVariantCombinationsFromGroups(): void {
         entries.every(([k, v]) => c.options?.[k] === v)
       );
     });
-    return match ? { ...match, options } : { options };
+    if (match) return { ...match, options };
+
+    // Migrate legacy option-level delta/stock/description into the unified matrix
+    let deltaSum = 0;
+    let hasDelta = false;
+    let legacyStock: number | undefined;
+    const legacyDescParts: string[] = [];
+    for (const g of activeGroups) {
+      const val = g.values.find((v) => v.label.trim() === options[g.name.trim()]);
+      if (!val) continue;
+      if (typeof val.delta === 'number' && Number.isFinite(val.delta) && val.delta !== 0) {
+        deltaSum += val.delta;
+        hasDelta = true;
+      }
+      if (typeof val.stock === 'number' && Number.isFinite(val.stock)) {
+        legacyStock = legacyStock === undefined ? val.stock : Math.min(legacyStock, val.stock);
+      }
+      if (val.description?.trim()) {
+        legacyDescParts.push(val.description.trim());
+      }
+    }
+
+    const nextCombo: ProductVariantCombination = { options };
+    if (hasDelta && typeof basePrice === 'number' && Number.isFinite(basePrice)) {
+      nextCombo.price = Math.max(0, basePrice + deltaSum);
+    }
+    if (legacyStock !== undefined) nextCombo.stock = Math.max(0, Math.floor(legacyStock));
+    if (legacyDescParts.length) nextCombo.description = legacyDescParts.join(' · ');
+    return nextCombo;
   });
 }
 
-function syncVariantJsonTextarea(syncTotalStock = true): void {
-  const jsonEl = document.getElementById('prod-options-json') as HTMLTextAreaElement | null;
-  const clean = buildCleanedOptionsConfig();
-  if (jsonEl) {
-    jsonEl.value = clean ? JSON.stringify(clean, null, 2) : '';
-  }
-
-  if (syncTotalStock) {
-    const stockEl = document.getElementById('prod-stock') as HTMLInputElement | null;
-    if (stockEl) {
-      const variantStocks = (variantEditorState.variants || [])
-        .map((v) => v.stock)
-        .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0);
-      if (variantStocks.length > 0) {
-        stockEl.value = String(variantStocks.reduce((sum, s) => sum + Math.floor(s), 0));
-      } else {
-        const optionStocks = variantEditorState.groups.flatMap((g) =>
-          g.values
-            .map((v) => v.stock)
-            .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0)
-        );
-        if (optionStocks.length > 0) {
-          stockEl.value = String(optionStocks.reduce((sum, s) => sum + Math.floor(s), 0));
-        }
-      }
-    }
+function syncTotalStockFromVariants(): void {
+  const stockEl = document.getElementById('prod-stock') as HTMLInputElement | null;
+  if (!stockEl) return;
+  const variantStocks = (variantEditorState.variants || [])
+    .map((v) => v.stock)
+    .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0);
+  if (variantStocks.length > 0) {
+    stockEl.value = String(variantStocks.reduce((sum, s) => sum + Math.floor(s), 0));
   }
 }
 
@@ -937,48 +953,56 @@ function renderVariantManager(): void {
   const groupsHtml = variantEditorState.groups
     .map((group, gIdx) => {
       const isColor = group.kind === 'color';
-      const valuesHtml = group.values
-        .map((val, vIdx) => {
-          const thumbHtml = val.image_url
-            ? `<img class="admin-vm-thumb" src="${escapeHtml(val.image_url)}" alt="${escapeHtml(val.label || 'Variant')}" />
-               <button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-val-img" data-g="${gIdx}" data-v="${vIdx}">Clear Photo</button>`
-            : '';
-          return `
-            <div class="admin-vm-val-row" data-g="${gIdx}" data-v="${vIdx}">
-              <div class="admin-vm-val-grid ${isColor ? '' : 'is-chip'}">
-                <input type="text" class="form-input" placeholder="${isColor ? 'Color name (e.g. Black)' : 'Option (e.g. 256GB)'}" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
-                ${isColor ? `<input type="color" class="admin-vm-color-input" value="${escapeHtml(val.hex || '#111827')}" title="Swatch Color" data-vm-field="val-hex" data-g="${gIdx}" data-v="${vIdx}" />` : ''}
-                <input type="number" step="1" class="form-input" placeholder="±₱ Delta" value="${typeof val.delta === 'number' ? val.delta : ''}" data-vm-field="val-delta" data-g="${gIdx}" data-v="${vIdx}" />
-                <input type="number" min="0" step="1" class="form-input" placeholder="Qty" value="${typeof val.stock === 'number' ? val.stock : ''}" data-vm-field="val-stock" data-g="${gIdx}" data-v="${vIdx}" />
-                <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove option">&times;</button>
-              </div>
-              <div class="admin-vm-val-extra">
-                <input type="text" class="form-input" placeholder="Option details/specs (optional)" value="${escapeHtml(val.description || '')}" data-vm-field="val-desc" data-g="${gIdx}" data-v="${vIdx}" />
-                <div class="admin-vm-media-bar">
-                  ${thumbHtml}
-                  <label class="btn btn-sm btn-outline admin-vm-upload-btn">
-                    ${val.image_url ? 'Change Photo' : 'Upload Photo'}
-                    <input type="file" accept="image/*" data-vm-upload="val-img" data-g="${gIdx}" data-v="${vIdx}" />
-                  </label>
+      const valuesHtml = isColor
+        ? group.values
+            .map((val, vIdx) => {
+              const thumbHtml = val.image_url
+                ? `<img class="admin-vm-thumb" src="${escapeHtml(val.image_url)}" alt="${escapeHtml(val.label || 'Color')}" />
+                   <button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-val-img" data-g="${gIdx}" data-v="${vIdx}">Clear</button>`
+                : '';
+              return `
+                <div class="admin-vm-val-row" data-g="${gIdx}" data-v="${vIdx}">
+                  <div class="admin-vm-color-row">
+                    <input type="text" class="form-input" placeholder="Color name (e.g. Black)" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
+                    <input type="color" class="admin-vm-color-input" value="${escapeHtml(val.hex || '#111827')}" title="Swatch Color" data-vm-field="val-hex" data-g="${gIdx}" data-v="${vIdx}" />
+                    <div class="admin-vm-media-bar">
+                      ${thumbHtml}
+                      <label class="btn btn-sm btn-outline admin-vm-upload-btn">
+                        ${val.image_url ? 'Change' : 'Photo'}
+                        <input type="file" accept="image/*" data-vm-upload="val-img" data-g="${gIdx}" data-v="${vIdx}" />
+                      </label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove color">&times;</button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
+              `;
+            })
+            .join('')
+        : `<div class="admin-vm-chips-wrap">
+            ${group.values
+              .map(
+                (val, vIdx) => `
+                  <div class="admin-vm-chip-pill" data-g="${gIdx}" data-v="${vIdx}">
+                    <input type="text" class="form-input" placeholder="e.g. 256GB" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
+                    <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove option">&times;</button>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>`;
 
       return `
         <div class="admin-vm-group" data-g="${gIdx}">
           <div class="admin-vm-group-head">
             <input type="text" class="form-input" placeholder="Group Name (e.g. Color, Storage)" value="${escapeHtml(group.name)}" data-vm-field="group-name" data-g="${gIdx}" />
             <select class="form-select" data-vm-field="group-kind" data-g="${gIdx}">
-              <option value="color" ${group.kind === 'color' ? 'selected' : ''}>Color Swatch</option>
-              <option value="chip" ${group.kind === 'chip' ? 'selected' : ''}>Storage / Chip</option>
+              <option value="color" ${isColor ? 'selected' : ''}>Color</option>
+              <option value="chip" ${!isColor ? 'selected' : ''}>Storage / Option</option>
             </select>
-            <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-val" data-g="${gIdx}">+ Add Value</button>
+            <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-val" data-g="${gIdx}">+ Add</button>
             <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-group" data-g="${gIdx}">Remove</button>
           </div>
-          <div class="admin-vm-values">${valuesHtml || '<p class="admin-vm-hint">No values yet. Click "+ Add Value".</p>'}</div>
+          <div class="admin-vm-values">${group.values.length ? valuesHtml : '<p class="admin-vm-hint">No options yet. Click "+ Add".</p>'}</div>
         </div>
       `;
     })
@@ -1091,16 +1115,11 @@ function openProductModal(product: ProductRow | null): void {
   setVal('prod-badge', product?.metadata?.badge || '');
   setVal('prod-stock', product ? String(product.stock) : '50');
   setVal('prod-description', product?.description || '');
-  setVal(
-    'prod-options-json',
-    product?.metadata?.options_config ? JSON.stringify(product.metadata.options_config, null, 2) : ''
-  );
 
   variantEditorState = cloneOptionsConfig(product?.metadata?.options_config);
   if (variantEditorState.groups.length && (!variantEditorState.variants || !variantEditorState.variants.length)) {
-    syncVariantCombinationsFromGroups();
+    syncVariantCombinationsFromGroups(product?.price);
   }
-  variantJsonDirty = false;
   renderVariantManager();
 
   const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
@@ -1123,25 +1142,9 @@ function initAdminProductsPage(): void {
   const previewBox = document.getElementById('prod-image-preview');
   const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
 
-  document.getElementById('prod-photo-edit-btn')?.addEventListener('click', () => {
-    photoState.editing = true;
-    syncProductMediaPreview();
-  });
-
-  document.getElementById('prod-photo-confirm-btn')?.addEventListener('click', () => {
-    commitPhotoEditorState();
-    photoState.editing = false;
-    syncProductMediaPreview();
-    showToast('Photo changes staged. Click Save Product to publish.', 'info');
-  });
-
-  document.getElementById('prod-photo-cancel-btn')?.addEventListener('click', () => {
-    photoState.url = photoState.savedUrl;
-    photoState.x = photoState.savedX;
-    photoState.y = photoState.savedY;
-    photoState.zoom = photoState.savedZoom;
-    photoState.editing = false;
-    if (fileInput) fileInput.value = '';
+  document.getElementById('prod-photo-adjust-toggle')?.addEventListener('click', () => {
+    if (!photoState.url.trim()) return;
+    photoState.editing = !photoState.editing;
     syncProductMediaPreview();
   });
 
@@ -1283,9 +1286,8 @@ function initAdminProductsPage(): void {
         return;
       }
 
-      variantJsonDirty = false;
       renderVariantManager();
-      syncVariantJsonTextarea(true);
+      syncTotalStockFromVariants();
     });
 
     vmContainer.addEventListener('input', (e) => {
@@ -1311,26 +1313,6 @@ function initAdminProductsPage(): void {
       } else if (field === 'val-hex' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
         const v = variantEditorState.groups[gIdx]?.values[vIdx];
         if (v) v.hex = target.value;
-      } else if (field === 'val-delta' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const v = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (v) {
-          const num = Number(target.value);
-          if (target.value.trim() === '' || !Number.isFinite(num)) delete v.delta;
-          else v.delta = num;
-        }
-      } else if (field === 'val-stock' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const v = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (v) {
-          const num = parseInt(target.value, 10);
-          if (target.value.trim() === '' || isNaN(num)) delete v.stock;
-          else v.stock = Math.max(0, num);
-        }
-      } else if (field === 'val-desc' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const v = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (v) {
-          if (target.value.trim() === '') delete v.description;
-          else v.description = target.value;
-        }
       } else if (field === 'combo-stock' && Number.isInteger(cIdx)) {
         const combo = variantEditorState.variants?.[cIdx];
         if (combo) {
@@ -1353,8 +1335,7 @@ function initAdminProductsPage(): void {
         }
       }
 
-      variantJsonDirty = false;
-      syncVariantJsonTextarea(true);
+      syncTotalStockFromVariants();
     });
 
     vmContainer.addEventListener('change', async (e) => {
@@ -1366,9 +1347,8 @@ function initAdminProductsPage(): void {
         const g = variantEditorState.groups[gIdx];
         if (g) {
           g.kind = target.value === 'color' ? 'color' : 'chip';
-          variantJsonDirty = false;
           renderVariantManager();
-          syncVariantJsonTextarea(true);
+          syncTotalStockFromVariants();
         }
         return;
       }
@@ -1395,9 +1375,8 @@ function initAdminProductsPage(): void {
             const combo = variantEditorState.variants?.[cIdx];
             if (combo) combo.image_url = publicUrl;
           }
-          variantJsonDirty = false;
           renderVariantManager();
-          syncVariantJsonTextarea(true);
+          syncTotalStockFromVariants();
           showToast('Variant image uploaded!', 'success');
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Variant image upload failed', 'error');
@@ -1406,33 +1385,13 @@ function initAdminProductsPage(): void {
     });
   }
 
-  document.getElementById('prod-options-json')?.addEventListener('input', (e) => {
-    variantJsonDirty = true;
-    const raw = (e.target as HTMLTextAreaElement).value.trim();
-    if (!raw) {
-      variantEditorState = { groups: [], variants: [] };
-      renderVariantManager();
-      return;
-    }
-    try {
-      const parsed = JSON.parse(raw) as ProductOptionsConfig;
-      variantEditorState = cloneOptionsConfig(parsed);
-      renderVariantManager();
-    } catch {
-      // Allow user to continue typing valid JSON
-    }
-  });
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (photoState.editing) {
-      commitPhotoEditorState();
-      photoState.editing = false;
-      syncProductMediaPreview();
-    }
-    if (!variantJsonDirty) {
-      syncVariantJsonTextarea(true);
-    }
+    commitPhotoEditorState();
+    photoState.editing = false;
+    syncProductMediaPreview();
+    syncTotalStockFromVariants();
+
     const idStr = (document.getElementById('prod-id') as HTMLInputElement).value.trim();
     const name = (document.getElementById('prod-name') as HTMLInputElement).value.trim();
     const category = (document.getElementById('prod-category') as HTMLSelectElement).value;
@@ -1445,17 +1404,7 @@ function initAdminProductsPage(): void {
     const posY = Math.round(photoState.savedY);
     const zoom = Number(photoState.savedZoom.toFixed(2));
     const description = (document.getElementById('prod-description') as HTMLTextAreaElement).value.trim();
-    const optionsRaw = (document.getElementById('prod-options-json') as HTMLTextAreaElement).value.trim();
-
-    let optionsConfig: unknown = undefined;
-    if (optionsRaw) {
-      try {
-        optionsConfig = JSON.parse(optionsRaw);
-      } catch {
-        showToast('Variant Options JSON is invalid. Please fix syntax or leave blank.', 'error');
-        return;
-      }
-    }
+    const optionsConfig = buildCleanedOptionsConfig();
 
     const existing = idStr ? adminProducts.find((p) => p.id === parseInt(idStr, 10)) : null;
     const metadata: Record<string, unknown> = {

@@ -313,7 +313,8 @@ function renderAccountDropdown(profile: Profile | null): void {
   const link = document.getElementById('account-link') as HTMLAnchorElement | null;
   if (!link) return;
 
-  if (!profile) {
+  const mobile = isMobilePath();
+  if (!profile && !mobile) {
     document.getElementById('account-dropdown')?.remove();
     link.removeAttribute('aria-haspopup');
     link.removeAttribute('aria-expanded');
@@ -346,38 +347,49 @@ function renderAccountDropdown(profile: Profile | null): void {
   }
 
   const urls = getStorefrontUrls();
-  const adminItem =
-    profile.role === 'admin'
-      ? `<a href="${getRoleLandingUrl('admin')}" class="account-dropdown-item account-dropdown-admin" role="menuitem">Admin Portal</a>`
-      : '';
-  const navItems = isMobilePath()
-    ? `
+  if (!profile) {
+    dropdown.innerHTML = `
       <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
       <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
-      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
       <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
       <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
-    `
-    : `
-      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
+      <div class="account-dropdown-divider" role="separator"></div>
+      <a href="${getAuthPageUrl()}" class="account-dropdown-item account-dropdown-signin" role="menuitem">Login / Register</a>
+    `;
+  } else {
+    const adminItem =
+      profile.role === 'admin'
+        ? `<a href="${getRoleLandingUrl('admin')}" class="account-dropdown-item account-dropdown-admin" role="menuitem">Admin Portal</a>`
+        : '';
+    const navItems = mobile
+      ? `
+        <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
+        <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
+        <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
+        <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
+        <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
+      `
+      : `
+        <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile</a>
+      `;
+
+    dropdown.innerHTML = `
+      ${adminItem}
+      ${navItems}
+      <div class="account-dropdown-divider" role="separator"></div>
+      <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log Out</button>
     `;
 
-  dropdown.innerHTML = `
-    ${adminItem}
-    ${navItems}
-    <div class="account-dropdown-divider" role="separator"></div>
-    <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log Out</button>
-  `;
-
-  dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
-    dropdown!.hidden = true;
-    link.setAttribute('aria-expanded', 'false');
-    await signOutUser();
-    showToast('You have been logged out', 'info');
-    setTimeout(() => {
-      window.location.href = getAuthPageUrl();
-    }, 300);
-  });
+    dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
+      dropdown!.hidden = true;
+      link.setAttribute('aria-expanded', 'false');
+      await signOutUser();
+      showToast('You have been logged out', 'info');
+      setTimeout(() => {
+        window.location.href = getAuthPageUrl();
+      }, 300);
+    });
+  }
 
   if (!link.dataset.dropdownBound) {
     link.dataset.dropdownBound = 'true';
@@ -460,9 +472,7 @@ function applyAccountUIProfile(profile: Profile | null): void {
 
 export function hydrateAccountUISync(): Profile | null {
   const cached = getCachedProfileSync();
-  if (cached) {
-    applyAccountUIProfile(cached);
-  }
+  applyAccountUIProfile(cached);
   return cached;
 }
 
@@ -472,10 +482,89 @@ export async function updateAccountUI(): Promise<void> {
   applyAccountUIProfile(profile);
 }
 
+function buildCatalogRedirectUrl(search: string, category: string, sort: string): string {
+  const base = isMobilePath() ? '/mobile/product.html' : '/product.html';
+  const params = new URLSearchParams();
+  if (category && category !== 'All') params.set('category', category);
+  if (sort && sort !== 'featured') params.set('sort', sort);
+  if (search) params.set('search', search);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+export function initHeaderSearch(): void {
+  const form = document.getElementById('header-search-form') as HTMLFormElement | null;
+  const input = document.getElementById('header-search-input') as HTMLInputElement | null;
+  const clearBtn = document.getElementById('header-search-clear');
+  const filterBtn = document.getElementById('header-filter-btn') as HTMLButtonElement | null;
+  const filterMenu = document.getElementById('header-filter-menu') as HTMLElement | null;
+  const filterSort = document.getElementById('header-filter-sort') as HTMLSelectElement | null;
+  const filterCategory = document.getElementById('header-filter-category') as HTMLSelectElement | null;
+
+  if (filterBtn && filterMenu && !filterBtn.dataset.bound) {
+    filterBtn.dataset.bound = 'true';
+    filterBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const willOpen = filterMenu.hidden;
+      filterMenu.hidden = !willOpen;
+      filterBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!filterMenu.hidden && !filterMenu.contains(e.target as Node) && !filterBtn.contains(e.target as Node)) {
+        filterMenu.hidden = true;
+        filterBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !filterMenu.hidden) {
+        filterMenu.hidden = true;
+        filterBtn.setAttribute('aria-expanded', 'false');
+        filterBtn.focus();
+      }
+    });
+  }
+
+  if (!form || !input || form.dataset.searchBound) return;
+  form.dataset.searchBound = 'true';
+
+  const isCatalogPage = Boolean(document.getElementById('product-grid'));
+  if (!isCatalogPage) {
+    const navigateWithFilters = () => {
+      window.location.href = buildCatalogRedirectUrl(
+        input.value.trim(),
+        filterCategory?.value || 'All',
+        filterSort?.value || 'featured'
+      );
+    };
+
+    filterCategory?.addEventListener('change', navigateWithFilters);
+    filterSort?.addEventListener('change', navigateWithFilters);
+
+    input.addEventListener('input', () => {
+      clearBtn?.classList.toggle('visible', input.value.trim().length > 0);
+    });
+    clearBtn?.addEventListener('click', () => {
+      input.value = '';
+      clearBtn.classList.remove('visible');
+      input.focus();
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      navigateWithFilters();
+    });
+  } else {
+    form.addEventListener('submit', (e) => e.preventDefault());
+  }
+}
+
 export function initHeaderNav(): void {
   syncCartBadgeFromStorage();
   initLinkPrefetch();
   hydrateAccountUISync();
+  initHeaderSearch();
 
   const hamburgerBtn = document.getElementById('hamburger-btn');
   const mobileNav = document.getElementById('mobile-nav');

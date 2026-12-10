@@ -83,7 +83,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -2477,6 +2477,22 @@ main {
 /* --------------------------------------------------------------------------
    Responsive Media Queries (Universal Mobile & Tablet Support)
    -------------------------------------------------------------------------- */
+
+@media (max-width: 1120px) and (min-width: 769px) {
+  .header-container {
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+  }
+
+  .header-search-cluster {
+    flex: 1 1 200px;
+  }
+
+  .nav-links a {
+    font-size: 0.875rem;
+    padding: 0.45rem 0.55rem;
+  }
+}
 
 /* Tablet & Smaller Desktops (1024px and below) */
 @media (max-width: 1024px) {

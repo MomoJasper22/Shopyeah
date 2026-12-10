@@ -2476,88 +2476,10 @@ function initContactPage(): void {
    Storefront Bootstrapper
    ========================================================================== */
 
-function buildCatalogRedirectUrl(search: string, category: string, sort: string): string {
-  const base = isMobilePath() ? '/mobile/product.html' : '/product.html';
-  const params = new URLSearchParams();
-  if (category && category !== 'All') params.set('category', category);
-  if (sort && sort !== 'featured') params.set('sort', sort);
-  if (search) params.set('search', search);
-  const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
-}
-
-function initHeaderSearch(): void {
-  const form = document.getElementById('header-search-form') as HTMLFormElement | null;
-  const input = document.getElementById('header-search-input') as HTMLInputElement | null;
-  const clearBtn = document.getElementById('header-search-clear');
-  const filterBtn = document.getElementById('header-filter-btn') as HTMLButtonElement | null;
-  const filterMenu = document.getElementById('header-filter-menu') as HTMLElement | null;
-  const filterSort = document.getElementById('header-filter-sort') as HTMLSelectElement | null;
-  const filterCategory = document.getElementById('header-filter-category') as HTMLSelectElement | null;
-
-  if (filterBtn && filterMenu && !filterBtn.dataset.bound) {
-    filterBtn.dataset.bound = 'true';
-    filterBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const willOpen = filterMenu.hidden;
-      filterMenu.hidden = !willOpen;
-      filterBtn.setAttribute('aria-expanded', String(willOpen));
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!filterMenu.hidden && !filterMenu.contains(e.target as Node) && !filterBtn.contains(e.target as Node)) {
-        filterMenu.hidden = true;
-        filterBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !filterMenu.hidden) {
-        filterMenu.hidden = true;
-        filterBtn.setAttribute('aria-expanded', 'false');
-        filterBtn.focus();
-      }
-    });
-  }
-
-  if (!form || !input) return;
-
-  const isCatalogPage = Boolean(document.getElementById('product-grid'));
-  if (!isCatalogPage) {
-    const navigateWithFilters = () => {
-      window.location.href = buildCatalogRedirectUrl(
-        input.value.trim(),
-        filterCategory?.value || 'All',
-        filterSort?.value || 'featured'
-      );
-    };
-
-    filterCategory?.addEventListener('change', navigateWithFilters);
-    filterSort?.addEventListener('change', navigateWithFilters);
-
-    input.addEventListener('input', () => {
-      clearBtn?.classList.toggle('visible', input.value.trim().length > 0);
-    });
-    clearBtn?.addEventListener('click', () => {
-      input.value = '';
-      clearBtn.classList.remove('visible');
-      input.focus();
-    });
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      navigateWithFilters();
-    });
-  } else {
-    form.addEventListener('submit', (e) => e.preventDefault());
-  }
-}
-
 async function initStorefront(): Promise<void> {
   if (initMobileRedirect()) return;
 
   initHeaderNav();
-  initHeaderSearch();
   void updateAccountUI();
   void initCms();
 
