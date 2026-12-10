@@ -187,7 +187,7 @@ body.admin-loading .admin-shell {
 
 .admin-user-email {
   font-size: 0.75rem;
-  color: #cbd5e1;
+  color: #94a3b8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -282,7 +282,6 @@ body.admin-loading .admin-shell {
   font-size: 1.65rem;
   font-weight: 800;
   color: var(--color-primary-dark);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Panels & Tables */
@@ -329,11 +328,8 @@ body.admin-loading .admin-shell {
 
 .admin-table th {
   text-align: left;
-  padding: 0.7rem 0.9rem;
-  font-size: 0.75rem;
+  padding: 0.65rem 0.85rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-text-muted);
   background: var(--admin-secondary-tint);
   border-bottom: 1px solid var(--color-border);
@@ -341,10 +337,9 @@ body.admin-loading .admin-shell {
 }
 
 .admin-table td {
-  padding: 0.75rem 0.9rem;
+  padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: middle;
-  font-variant-numeric: tabular-nums;
 }
 
 .admin-table tr:hover td {
@@ -748,8 +743,8 @@ body.admin-loading .admin-shell {
   border-top: 1px solid var(--color-border);
 }
 
-/* Fixed 100vh Non-Scrolling Admin Pages on Wide Desktops (1201px+) */
-@media (min-width: 1201px) {
+/* Fixed 100vh Non-Scrolling Admin Pages (Dashboard, Customer Orders, Edit Storefront) */
+@media (min-width: 901px) {
   body.admin-fixed-page {
     height: 100vh;
     overflow: hidden;
@@ -1123,8 +1118,7 @@ body.admin-fixed-page .admin-profile-stack {
 
 .admin-security-summary-hint {
   font-size: 0.8rem;
-  color: var(--color-text-muted);
-  font-weight: 600;
+  color: var(--color-text-light);
 }
 
 .admin-security-body {
@@ -1223,33 +1217,16 @@ body.admin-fixed-page .admin-profile-stack {
 .admin-health-pill.is-warn { background: #fef3c7; color: #92400e; }
 .admin-health-pill.is-danger { background: #fee2e2; color: #991b1b; }
 
-@media (max-width: 1200px) {
-  body.admin-fixed-page .admin-stats-dashboard {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .admin-analytics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
+@media (max-width: 1180px) {
   .cms-editor-layout {
     grid-template-columns: 1fr;
-  }
-
-  .cms-controls-pane {
-    max-height: none;
-  }
-
-  .cms-preview-pane {
-    position: static;
   }
 
   .admin-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .admin-profile-grid,
-  .admin-profile-main-grid {
+  .admin-profile-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1266,38 +1243,9 @@ body.admin-fixed-page .admin-profile-stack {
   .admin-sidebar {
     position: static;
     height: auto;
-    padding: 0.9rem 1rem;
-    gap: 0.75rem;
-  }
-
-  .admin-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  .admin-nav-link {
-    padding: 0.5rem 0.75rem;
-    font-size: 0.84rem;
-    min-height: 40px;
-  }
-
-  .admin-sidebar-footer {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: 0.75rem;
-  }
-
-  .admin-sidebar-footer .admin-logout-btn {
-    width: auto;
-  }
-
-  .admin-analytics-grid {
-    grid-template-columns: 1fr;
   }
 
   .admin-main {
-    padding: 1.25rem 1rem 2rem;
+    padding: 1.25rem;
   }
 }

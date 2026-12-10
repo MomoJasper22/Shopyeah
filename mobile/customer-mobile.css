@@ -4,12 +4,12 @@
    ========================================================================== */
 
 body.mobile-customer-body {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
 }
 
 body.mobile-customer-body .announcement-bar {
-  font-size: 0.78rem;
-  padding: 0.4rem 0.75rem;
+  font-size: 0.75rem;
+  padding: 0.45rem 0;
 }
 
 body.mobile-customer-body .header-container {
@@ -65,92 +65,41 @@ body.mobile-customer-body main {
   padding: 1rem 0.875rem 2.25rem;
 }
 
-/* Mobile Hero (Compact, High-Contrast Spotlight above the fold) */
+/* Mobile Hero */
 body.mobile-customer-body .hero-banner {
-  padding: 1.25rem 1rem;
+  padding: 1.75rem 1.25rem;
   border-radius: var(--radius-lg);
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
 }
 
 body.mobile-customer-body .hero-grid {
   grid-template-columns: 1fr;
-  gap: 1rem;
-  text-align: left;
+  gap: 1.25rem;
 }
 
 body.mobile-customer-body .hero-title {
-  font-size: 1.55rem;
-  line-height: 1.18;
-  margin-bottom: 0.5rem;
+  font-size: 1.75rem;
+  margin-bottom: 0.65rem;
 }
 
 body.mobile-customer-body .hero-description {
-  font-size: 0.875rem;
-  line-height: 1.45;
-  margin-bottom: 0.9rem;
-}
-
-body.mobile-customer-body .hero-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  justify-content: stretch;
+  font-size: 0.925rem;
+  margin-bottom: 1.15rem;
 }
 
 body.mobile-customer-body .hero-actions .btn {
-  width: 100%;
-  padding: 0.65rem 0.75rem;
-  font-size: 0.85rem;
-  min-height: 44px;
+  flex: 1 1 auto;
+  padding: 0.7rem 1rem;
+  font-size: 0.9rem;
 }
 
 body.mobile-customer-body .hero-card {
-  display: grid;
-  grid-template-columns: 84px 1fr;
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    "media meta"
-    "media cta";
-  align-items: center;
-  gap: 0.45rem 0.85rem;
-  padding: 0.75rem;
-  margin: 0;
-  max-width: none;
+  padding: 1rem;
+  gap: 0.75rem;
 }
 
-body.mobile-customer-body .hero-card-media {
-  grid-area: media;
-  width: 84px;
-  height: 84px !important;
-  border-radius: var(--radius-sm);
-}
-
-body.mobile-customer-body .hero-card-meta {
-  grid-area: meta;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-body.mobile-customer-body .hero-badge-pill {
-  font-size: 0.7rem;
-  padding: 0.14rem 0.45rem;
-  margin-bottom: 0.2rem;
-}
-
-body.mobile-customer-body .hero-card-title {
-  font-size: 0.92rem;
-  line-height: 1.25;
-}
-
-body.mobile-customer-body .hero-card-price {
-  font-size: 1.05rem;
-}
-
-body.mobile-customer-body .hero-card-cta {
-  grid-area: cta;
-  min-height: 36px;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8125rem;
+body.mobile-customer-body .hero-card-img {
+  height: 165px;
 }
 
 /* Mobile Trust Strip */
@@ -234,49 +183,7 @@ body.mobile-customer-body .original-price {
 body.mobile-customer-body .btn-add-cart {
   padding: 0.55rem 0.65rem;
   font-size: 0.8125rem;
-  min-height: 44px;
-}
-
-.mobile-catalog-pills {
-  display: flex;
-  gap: 0.45rem;
-  overflow-x: auto;
-  padding: 0.15rem 0 0.85rem;
-  margin-bottom: 0.75rem;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.mobile-catalog-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.mobile-catalog-pills .filter-pill {
-  padding: 0.45rem 0.9rem;
-  font-size: 0.8125rem;
-  min-height: 38px;
-}
-
-.mobile-catalog-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-
-.mobile-footer-links {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-}
-
-.mobile-footer-links a {
-  color: #cbd5e1;
-  text-decoration: underline;
-  font-weight: 500;
+  min-height: 40px;
 }
 
 /* Mobile Catalog Toolbar */
@@ -323,20 +230,11 @@ body.mobile-customer-body .cart-item-thumb {
 }
 
 body.mobile-customer-body .auth-section {
-  padding: 0.25rem 0 1.25rem;
-}
-
-body.mobile-customer-body .auth-aside {
-  padding: 1.1rem 1.15rem;
-  gap: 0.35rem;
-}
-
-body.mobile-customer-body .auth-aside-title {
-  font-size: 1.2rem;
+  padding: 0.5rem 0 1.5rem;
 }
 
 body.mobile-customer-body .auth-panel {
-  padding: 1.25rem 1.1rem 1.5rem;
+  padding: 1.5rem 1.15rem;
 }
 
 /* Persistent Mobile Bottom Navigation Bar */
@@ -392,115 +290,110 @@ body.mobile-customer-body .auth-panel {
   color: var(--color-primary);
 }
 
-.mobile-bottom-link.active::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  width: 28px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background-color: var(--color-primary);
-}
-
 @media (max-width: 360px) {
   body.mobile-customer-body .product-grid {
     grid-template-columns: 1fr;
   }
 }
 
-/* Mobile Customer Profile: Natural Scrollable Accordion Layout (Above Bottom Nav) */
+/* Locked Mobile Customer Profile Viewport (keep bottom nav visible, compact elements) */
 body.mobile-profile-locked {
-  min-height: 100dvh;
-  height: auto;
-  overflow-y: auto;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-}
-
-body.mobile-profile-locked main {
-  padding-top: 0.85rem;
-  padding-bottom: 1.5rem;
-}
-
-body.mobile-profile-locked .profile-page-header {
-  margin-bottom: 0.85rem !important;
-  text-align: left;
-}
-
-body.mobile-profile-locked .profile-page-header .page-title {
-  font-size: 1.35rem !important;
-  margin-bottom: 0;
-}
-
-body.mobile-profile-locked .profile-layout {
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  padding-bottom: 0;
 }
 
-body.mobile-profile-locked .profile-sidebar {
-  padding: 1rem;
-  gap: 0.85rem;
-}
-
-body.mobile-profile-locked .profile-user-summary {
-  flex-direction: row;
-  text-align: left;
-  padding-bottom: 0.85rem;
-  margin-bottom: 0;
-  gap: 0.85rem;
-}
-
-body.mobile-profile-locked .profile-avatar {
-  width: 48px;
-  height: 48px;
-  font-size: 1rem;
-  margin-bottom: 0;
+body.mobile-profile-locked .announcement-bar,
+body.mobile-profile-locked .site-header {
   flex-shrink: 0;
 }
 
+body.mobile-profile-locked main {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-top: 0.5rem;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+body.mobile-profile-locked .profile-page-header {
+  margin-bottom: 0.45rem !important;
+  flex-shrink: 0;
+}
+
+body.mobile-profile-locked .profile-page-header .page-title {
+  font-size: 1.2rem !important;
+}
+
+body.mobile-profile-locked .profile-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: hidden;
+}
+
+body.mobile-profile-locked .profile-sidebar {
+  flex-shrink: 0;
+}
+
+body.mobile-profile-locked .profile-user-summary {
+  padding: 0.55rem 0.75rem;
+  margin-bottom: 0.45rem;
+  gap: 0.65rem;
+}
+
+body.mobile-profile-locked .profile-avatar {
+  width: 42px;
+  height: 42px;
+  font-size: 0.9rem;
+}
+
 body.mobile-profile-locked .profile-user-name {
-  font-size: 1rem;
+  font-size: 0.92rem;
 }
 
 body.mobile-profile-locked .profile-user-email {
-  font-size: 0.8rem;
-  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
 }
 
 body.mobile-profile-locked .profile-nav {
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
 body.mobile-profile-locked .profile-nav-btn {
-  padding: 0.7rem 0.85rem;
-  font-size: 0.875rem;
-  min-height: 46px;
-  border: 1px solid var(--color-border-subtle);
-  background-color: var(--color-bg);
+  padding: 0.42rem 0.55rem;
+  font-size: 0.78rem;
 }
 
-body.mobile-profile-locked .profile-nav-btn.active {
-  border-color: rgba(30, 86, 207, 0.25);
-  background-color: var(--color-primary-light);
+body.mobile-profile-locked .profile-main-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
 }
 
-body.mobile-profile-locked .profile-mobile-slot .profile-tab-content {
-  padding: 1rem 0.9rem;
-  margin-top: 0.4rem;
+body.mobile-profile-locked .profile-panel-title {
+  font-size: 1rem;
   margin-bottom: 0.5rem;
 }
 
 body.mobile-profile-locked .profile-form .form-group {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.55rem;
 }
 
 body.mobile-profile-locked .profile-form .form-label {
-  font-size: 0.8125rem;
-  margin-bottom: 0.25rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.2rem;
 }
 
 body.mobile-profile-locked .profile-form .form-input,
 body.mobile-profile-locked .profile-form .form-textarea {
-  padding: 0.6rem 0.75rem;
-  font-size: 16px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.85rem;
 }
