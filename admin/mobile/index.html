@@ -17,7 +17,13 @@
                 <span>SHOPYEAH</span>
                 <span class="admin-brand-badge">Admin</span>
             </a>
-            <button type="button" class="btn btn-sm" id="admin-btn-new-product">+ Product</button>
+            <div class="admin-mobile-header-actions">
+                <button type="button" class="btn btn-sm" id="admin-btn-new-product">+ Product</button>
+                <a href="/admin/mobile/profile.html" class="admin-mobile-profile-pill" aria-label="Admin Profile">
+                    <span class="admin-avatar-xs" id="admin-sidebar-avatar">AD</span>
+                </a>
+                <button type="button" class="btn btn-sm admin-logout-btn" id="admin-logout-btn">Sign Out</button>
+            </div>
         </header>
 
         <main class="admin-mobile-main">
@@ -52,11 +58,6 @@
                 <input type="search" id="admin-product-search" class="form-input" placeholder="Search products..." style="margin-bottom:0.75rem;">
                 <div id="admin-products-cards"></div>
             </section>
-
-            <section>
-                <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.75rem;">Orders</h2>
-                <div id="admin-orders-cards"></div>
-            </section>
         </main>
     </div>
 
@@ -83,7 +84,7 @@
                 <div class="form-group"><label class="form-label" for="prod-badge">Promo Badge</label><input type="text" id="prod-badge" class="form-input"></div>
                 <div class="form-group"><label class="form-label" for="prod-stock">Stock *</label><input type="number" id="prod-stock" class="form-input" min="0" value="50" required></div>
                 <div class="form-group"><label class="form-label" for="prod-image-file">Upload Image (site-assets)</label><input type="file" id="prod-image-file" class="form-input" accept="image/*"></div>
-                <div class="form-group"><label class="form-label" for="prod-image-url">Image URL *</label><input type="url" id="prod-image-url" class="form-input" required></div>
+                <div class="form-group"><label class="form-label" for="prod-image-url">Image URL (Optional)</label><input type="url" id="prod-image-url" class="form-input" placeholder="Leave blank for placeholder"></div>
                 <div class="form-group"><label class="form-label" for="prod-description">Description</label><textarea id="prod-description" class="form-textarea" rows="3"></textarea></div>
                 <div class="form-group"><label class="form-label" for="prod-options-json">Variant Options JSON (Optional)</label><textarea id="prod-options-json" class="form-textarea" rows="3"></textarea></div>
                 <button type="submit" class="btn btn-lg btn-block">Save Product</button>
@@ -96,13 +97,13 @@
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
             <span>Dashboard</span>
         </a>
+        <a href="/admin/mobile/orders.html" class="admin-mobile-nav-link">
+            <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+            <span>Orders</span>
+        </a>
         <a href="/admin/mobile/edit-page.html" class="admin-mobile-nav-link">
             <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
             <span>Storefront</span>
-        </a>
-        <a href="/admin/mobile/profile.html" class="admin-mobile-nav-link">
-            <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-            <span>Profile</span>
         </a>
         <a href="/mobile/index.html" class="admin-mobile-nav-link" id="admin-view-store-link">
             <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>

@@ -1,9 +1,22 @@
 /* ==========================================================================
    SHOPYEAH Admin Portal Stylesheet (/admin/*)
+   60-30-10 Color Rule:
+   - 60% Neutral Base: #f8fafc canvas & #ffffff card surfaces
+   - 30% Secondary Structure: #0f172a / #1e293b sidebar & #eef2f7 table/panel structure
+   - 10% Brand Accent: #1e56cf primary actions & active states
    ========================================================================== */
 
+:root {
+  --admin-base-bg: #f8fafc;
+  --admin-base-surface: #ffffff;
+  --admin-secondary-dark: #0f172a;
+  --admin-secondary-slate: #1e293b;
+  --admin-secondary-tint: #eef2f7;
+  --admin-accent: #1e56cf;
+}
+
 body.admin-body {
-  background-color: var(--color-bg);
+  background-color: var(--admin-base-bg);
   color: var(--color-text);
   min-height: 100vh;
 }
@@ -20,14 +33,14 @@ body.admin-loading .admin-shell {
   transition: opacity 0.15s ease;
 }
 
-/* Sidebar */
+/* Sidebar (30% Secondary Dark Slate) */
 .admin-sidebar {
-  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  background: linear-gradient(180deg, var(--admin-secondary-dark) 0%, var(--admin-secondary-slate) 100%);
   color: #f8fafc;
-  padding: 1.5rem 1.25rem;
+  padding: 1.25rem 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 1.25rem;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -79,7 +92,7 @@ body.admin-loading .admin-shell {
 }
 
 .admin-nav-link.active {
-  background: var(--color-primary);
+  background: var(--admin-accent);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
@@ -117,6 +130,25 @@ body.admin-loading .admin-shell {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+}
+
+.admin-user-chip-link {
+  padding: 0.5rem 0.6rem;
+  margin: -0.25rem -0.35rem 0;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  cursor: pointer;
+}
+
+.admin-user-chip-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.admin-user-chip-link.active {
+  background: rgba(30, 86, 207, 0.28);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .admin-avatar-sm {
@@ -262,15 +294,16 @@ body.admin-loading .admin-shell {
 
 .admin-table th {
   text-align: left;
-  padding: 0.75rem 0.85rem;
+  padding: 0.65rem 0.85rem;
   font-weight: 700;
   color: var(--color-text-muted);
+  background: var(--admin-secondary-tint);
   border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 
 .admin-table td {
-  padding: 0.85rem;
+  padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: middle;
 }
@@ -286,6 +319,30 @@ body.admin-loading .admin-shell {
   object-fit: cover;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
+}
+
+.admin-thumb-placeholder {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: mediaShimmer 1.6s ease-in-out infinite;
+}
+
+.cms-speed-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cms-speed-input {
+  width: 82px;
+  text-align: center;
+}
+
+.cms-speed-unit {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
 }
 
 .admin-row-actions {
@@ -649,6 +706,165 @@ body.admin-loading .admin-shell {
 .admin-session-box {
   margin-top: 1.25rem;
   padding-top: 1.15rem;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Fixed 100vh Non-Scrolling Admin Pages (Dashboard, Customer Orders, Edit Storefront) */
+@media (min-width: 901px) {
+  body.admin-fixed-page {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  body.admin-fixed-page .admin-shell {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  body.admin-fixed-page .admin-main {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 1.25rem 1.75rem;
+  }
+
+  body.admin-fixed-page .admin-topbar {
+    margin-bottom: 1rem;
+    flex-shrink: 0;
+  }
+
+  body.admin-fixed-page .admin-page-title {
+    font-size: 1.45rem;
+  }
+
+  body.admin-fixed-page .admin-page-subtitle {
+    font-size: 0.85rem;
+  }
+
+  body.admin-fixed-page .admin-stats-grid {
+    gap: 0.9rem;
+    margin-bottom: 1rem;
+    flex-shrink: 0;
+  }
+
+  body.admin-fixed-page .admin-stat-card {
+    padding: 0.85rem 1.05rem;
+  }
+
+  body.admin-fixed-page .admin-stat-value {
+    font-size: 1.4rem;
+  }
+
+  body.admin-fixed-page .admin-panel-fill {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0;
+  }
+
+  body.admin-fixed-page .admin-panel-head {
+    margin-bottom: 0.85rem;
+    flex-shrink: 0;
+  }
+
+  body.admin-fixed-page .admin-table-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+  }
+
+  body.admin-fixed-page .admin-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  body.admin-fixed-page .cms-page-tabs {
+    margin-bottom: 0.85rem;
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+
+  body.admin-fixed-page .cms-editor-layout {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+    gap: 1.15rem;
+  }
+
+  body.admin-fixed-page .cms-controls-pane {
+    height: 100%;
+    max-height: none;
+    padding: 1rem;
+    gap: 0.9rem;
+  }
+
+  body.admin-fixed-page .cms-preview-pane {
+    height: 100%;
+    position: static;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.admin-fixed-page .cms-preview-frame {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* Admin Profile Stack & Subtle Security Disclosure */
+.admin-profile-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.admin-security-subtle {
+  background: var(--admin-secondary-tint);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.admin-security-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color var(--transition-fast);
+}
+
+.admin-security-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-security-summary:hover {
+  background: #e5ecf4;
+}
+
+.admin-security-summary-title {
+  font-size: 0.925rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.admin-security-summary-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-light);
+}
+
+.admin-security-body {
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--admin-base-surface);
   border-top: 1px solid var(--color-border);
 }
 

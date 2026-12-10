@@ -20,15 +20,11 @@
                 <span>SHOP<span class="brand-highlight">YEAH</span></span>
             </a>
             <div class="header-actions">
-                <a href="/mobile/cart.html" class="cart-btn" aria-label="View shopping cart">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-                    <span>Cart</span>
-                    <span id="cart-badge" class="cart-badge">0</span>
-                </a>
                 <a href="/mobile/profile.html" class="account-btn active" id="account-link" aria-label="My Profile">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                     <span id="account-label">Profile</span>
                 </a>
+                <script>try{var p=JSON.parse(localStorage.getItem('shopyeah_cache_profile_v1')||'null');if(p&&p.data&&document.getElementById('account-label')){document.getElementById('account-label').textContent=p.data.role==='admin'?'Admin':((p.data.full_name||p.data.email||'').split(/[\s@]+/)[0]||'Profile');}}catch(e){}</script>
             </div>
         </div>
     </header>
@@ -85,7 +81,6 @@
 
                 <div class="profile-sidebar-actions">
                     <a href="/mobile/product.html" class="btn btn-secondary btn-block">Shop Gadgets</a>
-                    <button type="button" class="btn btn-outline btn-block" id="profile-btn-logout">Log Out</button>
                 </div>
             </aside>
 
@@ -135,8 +130,9 @@
                 <section class="profile-tab-content" id="tab-panel-security" hidden>
                     <div class="profile-card-header"><h2 class="profile-section-title">Security &amp; Password</h2></div>
                     <form id="profile-password-form" class="profile-form">
-                        <div class="form-group"><label class="form-label" for="change-pwd-current">Current Password</label><input type="password" id="change-pwd-current" class="form-input" /></div>
-                        <div class="form-group"><label class="form-label" for="change-pwd-new">New Password</label><input type="password" id="change-pwd-new" class="form-input" /></div>
+                        <div class="form-group"><label class="form-label" for="change-pwd-current">Current Password</label><input type="password" id="change-pwd-current" class="form-input" autocomplete="current-password" /></div>
+                        <div class="form-group"><label class="form-label" for="change-pwd-new">New Password</label><input type="password" id="change-pwd-new" class="form-input" autocomplete="new-password" minlength="8" /></div>
+                        <div class="form-group"><label class="form-label" for="change-pwd-confirm">Confirm New Password</label><input type="password" id="change-pwd-confirm" class="form-input" autocomplete="new-password" minlength="8" /></div>
                         <div class="form-actions-row"><button type="submit" class="btn btn-secondary">Update Password</button></div>
                     </form>
                 </section>
@@ -155,6 +151,7 @@
         </a>
         <a href="/mobile/cart.html" class="mobile-bottom-link">
             <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+            <span class="cart-badge mobile-bottom-cart-badge" hidden aria-label="0 items in cart"></span>
             <span>Cart</span>
         </a>
         <a href="/mobile/profile.html" class="mobile-bottom-link active">

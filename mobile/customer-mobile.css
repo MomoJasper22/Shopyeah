@@ -9,11 +9,15 @@ body.mobile-customer-body {
 
 body.mobile-customer-body .announcement-bar {
   font-size: 0.75rem;
-  padding: 0.45rem 0.65rem;
+  padding: 0.45rem 0;
 }
 
 body.mobile-customer-body .header-container {
   padding: 0.65rem 1rem;
+}
+
+body.mobile-customer-body .site-header .cart-btn {
+  display: none;
 }
 
 body.mobile-customer-body .brand-logo {
@@ -219,6 +223,7 @@ body.mobile-customer-body .auth-panel {
 }
 
 .mobile-bottom-link {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -229,6 +234,16 @@ body.mobile-customer-body .auth-panel {
   font-weight: 600;
   color: var(--color-text-muted);
   min-height: 58px;
+}
+
+.mobile-bottom-cart-badge {
+  position: absolute;
+  top: 6px;
+  right: calc(50% - 22px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  font-size: 0.65rem;
 }
 
 .mobile-bottom-link svg {

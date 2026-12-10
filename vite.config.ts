@@ -18,9 +18,11 @@ const HTML_ENTRY_FILES = [
   'mobile/aboutus.html',
   'mobile/contact.html',
   'admin/index.html',
+  'admin/orders.html',
   'admin/edit-page.html',
   'admin/profile.html',
   'admin/mobile/index.html',
+  'admin/mobile/orders.html',
   'admin/mobile/edit-page.html',
   'admin/mobile/profile.html',
 ];

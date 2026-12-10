@@ -2,10 +2,13 @@ import {
   supabase,
   getSession,
   getCurrentProfile,
+  getCachedProfileSync,
+  setCachedProfile,
   showToast,
   type Profile,
   type UserRole,
 } from './supabase';
+import { CACHE_KEYS, invalidateCache, invalidateCachePrefix, initLinkPrefetch } from './cache';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const MIN_PASSWORD_LENGTH = 8;
@@ -28,6 +31,8 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   '/admin': '/admin/mobile/index.html',
   '/admin/': '/admin/mobile/index.html',
   '/admin/index.html': '/admin/mobile/index.html',
+  '/admin/orders': '/admin/mobile/orders.html',
+  '/admin/orders.html': '/admin/mobile/orders.html',
   '/admin/edit-page': '/admin/mobile/edit-page.html',
   '/admin/edit-page.html': '/admin/mobile/edit-page.html',
   '/admin/profile': '/admin/mobile/profile.html',
@@ -53,6 +58,8 @@ const MOBILE_TO_DESKTOP: Record<string, string> = {
   '/admin/mobile': '/admin/index.html',
   '/admin/mobile/': '/admin/index.html',
   '/admin/mobile/index.html': '/admin/index.html',
+  '/admin/mobile/orders': '/admin/orders.html',
+  '/admin/mobile/orders.html': '/admin/orders.html',
   '/admin/mobile/edit-page': '/admin/edit-page.html',
   '/admin/mobile/edit-page.html': '/admin/edit-page.html',
   '/admin/mobile/profile': '/admin/profile.html',
@@ -176,7 +183,8 @@ export async function signUpCustomer(params: {
     );
   }
 
-  const profile = await getCurrentProfile();
+  const profile = await getCurrentProfile(true);
+  setCachedProfile(profile);
   return { profile };
 }
 
@@ -190,11 +198,15 @@ export async function signInWithPassword(email: string, password: string): Promi
     throw new Error(error.message);
   }
 
-  const profile = await getCurrentProfile();
+  const profile = await getCurrentProfile(true);
+  setCachedProfile(profile);
   return { profile };
 }
 
 export async function signOutUser(): Promise<void> {
+  setCachedProfile(null);
+  invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+  invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
   await supabase.auth.signOut();
   await updateAccountUI();
 }
@@ -238,8 +250,9 @@ export function syncCartBadgeFromStorage(): void {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
     const items = raw ? (JSON.parse(raw) as Array<{ quantity?: number }>) : [];
     const count = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-    document.querySelectorAll('.cart-badge, #cart-badge').forEach((badge) => {
-      badge.textContent = String(count);
+    document.querySelectorAll<HTMLElement>('.cart-badge, #cart-badge').forEach((badge) => {
+      badge.textContent = count > 0 ? String(count) : '';
+      badge.hidden = count <= 0;
       badge.setAttribute('aria-label', `${count} items in cart`);
     });
   } catch {
@@ -247,8 +260,117 @@ export function syncCartBadgeFromStorage(): void {
   }
 }
 
-export async function updateAccountUI(): Promise<void> {
-  const profile = await getCurrentProfile();
+function getStorefrontUrls() {
+  const mobile = isMobileViewport() || isMobilePath();
+  const prefix = mobile ? '/mobile' : '';
+  return {
+    home: `${prefix}/index.html`,
+    products: `${prefix}/product.html`,
+    profile: `${prefix}/profile.html`,
+    contact: `${prefix}/contact.html`,
+    about: `${prefix}/aboutus.html`,
+  };
+}
+
+function renderAccountDropdown(profile: Profile | null): void {
+  const link = document.getElementById('account-link') as HTMLAnchorElement | null;
+  if (!link) return;
+
+  let wrap = link.closest('.account-menu-wrap') as HTMLElement | null;
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.className = 'account-menu-wrap';
+    link.parentElement?.insertBefore(wrap, link);
+    wrap.appendChild(link);
+  }
+
+  let dropdown = document.getElementById('account-dropdown');
+  if (!dropdown) {
+    dropdown = document.createElement('div');
+    dropdown.id = 'account-dropdown';
+    dropdown.className = 'account-dropdown';
+    dropdown.setAttribute('role', 'menu');
+    dropdown.hidden = true;
+    wrap.appendChild(dropdown);
+  }
+
+  link.setAttribute('aria-haspopup', 'menu');
+  if (!link.hasAttribute('aria-expanded')) {
+    link.setAttribute('aria-expanded', 'false');
+  }
+
+  const urls = getStorefrontUrls();
+  if (profile) {
+    const adminItem =
+      profile.role === 'admin'
+        ? `<a href="${getRoleLandingUrl('admin')}" class="account-dropdown-item account-dropdown-admin" role="menuitem">Admin Portal</a>`
+        : '';
+    dropdown.innerHTML = `
+      ${adminItem}
+      <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
+      <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
+      <a href="${urls.profile}" class="account-dropdown-item" role="menuitem">Profile Settings</a>
+      <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
+      <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
+      <div class="account-dropdown-divider" role="separator"></div>
+      <button type="button" class="account-dropdown-item account-dropdown-logout" id="header-dropdown-logout" role="menuitem">Log out</button>
+    `;
+
+    dropdown.querySelector('#header-dropdown-logout')?.addEventListener('click', async () => {
+      dropdown!.hidden = true;
+      link.setAttribute('aria-expanded', 'false');
+      await signOutUser();
+      showToast('You have been logged out', 'info');
+      setTimeout(() => {
+        window.location.href = getAuthPageUrl();
+      }, 300);
+    });
+  } else {
+    dropdown.innerHTML = `
+      <a href="${urls.home}" class="account-dropdown-item" role="menuitem">Home</a>
+      <a href="${urls.products}" class="account-dropdown-item" role="menuitem">Products</a>
+      <a href="${urls.about}" class="account-dropdown-item" role="menuitem">About Us</a>
+      <a href="${urls.contact}" class="account-dropdown-item" role="menuitem">Contact Us</a>
+      <div class="account-dropdown-divider" role="separator"></div>
+      <a href="${getAuthPageUrl()}" class="account-dropdown-item account-dropdown-signin" role="menuitem">Sign In / Register</a>
+    `;
+  }
+
+  if (!link.dataset.dropdownBound) {
+    link.dataset.dropdownBound = 'true';
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const dd = document.getElementById('account-dropdown');
+      if (!dd) return;
+      const willOpen = dd.hidden;
+      dd.hidden = !willOpen;
+      link.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('account-dropdown');
+      const menuWrap = link.closest('.account-menu-wrap');
+      if (dd && !dd.hidden && menuWrap && !menuWrap.contains(e.target as Node)) {
+        dd.hidden = true;
+        link.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const dd = document.getElementById('account-dropdown');
+        if (dd && !dd.hidden) {
+          dd.hidden = true;
+          link.setAttribute('aria-expanded', 'false');
+          link.focus();
+        }
+      }
+    });
+  }
+}
+
+function applyAccountUIProfile(profile: Profile | null): void {
   const label = document.getElementById('account-label');
   const link = document.getElementById('account-link') as HTMLAnchorElement | null;
   const mobileLink = document.getElementById('mobile-account-link') as HTMLAnchorElement | null;
@@ -274,9 +396,9 @@ export async function updateAccountUI(): Promise<void> {
       'aria-label',
       profile
         ? profile.role === 'admin'
-          ? 'Open Admin Portal'
-          : `My Profile (${displayName})`
-        : 'Log in or create an account'
+          ? 'Open Admin menu'
+          : `Account menu (${displayName})`
+        : 'Account & navigation menu'
     );
   }
   if (mobileLink) {
@@ -287,10 +409,27 @@ export async function updateAccountUI(): Promise<void> {
         : `My Profile (${firstName || 'Account'})`
       : 'Login';
   }
+  renderAccountDropdown(profile);
+}
+
+export function hydrateAccountUISync(): Profile | null {
+  const cached = getCachedProfileSync();
+  if (cached) {
+    applyAccountUIProfile(cached);
+  }
+  return cached;
+}
+
+export async function updateAccountUI(): Promise<void> {
+  const cached = hydrateAccountUISync();
+  const profile = await getCurrentProfile(Boolean(cached));
+  applyAccountUIProfile(profile);
 }
 
 export function initHeaderNav(): void {
   syncCartBadgeFromStorage();
+  initLinkPrefetch();
+  hydrateAccountUISync();
 
   const hamburgerBtn = document.getElementById('hamburger-btn');
   const mobileNav = document.getElementById('mobile-nav');

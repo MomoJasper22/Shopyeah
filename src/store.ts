@@ -4,6 +4,7 @@ import {
   getSession,
   getAccessToken,
   getCurrentProfile,
+  setCachedProfile,
   formatPeso,
   escapeHtml,
   showToast,
@@ -14,6 +15,7 @@ import {
   type OrderRow,
   type Profile,
 } from './supabase';
+import { CACHE_KEYS, getCached, setCached, invalidateCachePrefix } from './cache';
 import {
   initMobileRedirect,
   initHeaderNav,
@@ -23,7 +25,6 @@ import {
   getAuthPageUrl,
   getProfilePageUrl,
   isMobilePath,
-  signOutUser,
 } from './auth';
 import { initCms } from './cms';
 
@@ -239,7 +240,24 @@ function clearCart(): void {
    ========================================================================== */
 
 async function fetchProducts(forceRefresh = false): Promise<Product[]> {
-  if (allProducts.length > 0 && !forceRefresh) return allProducts;
+  if (!forceRefresh) {
+    if (allProducts.length > 0) return allProducts;
+    const cached = getCached<ProductRow[]>(CACHE_KEYS.PRODUCTS, 5 * 60 * 1000, 'session');
+    if (cached && cached.length > 0) {
+      allProducts = cached.map(normalizeProduct);
+      void supabase
+        .from('products')
+        .select('*')
+        .order('id', { ascending: true })
+        .then(({ data }) => {
+          if (data) {
+            setCached(CACHE_KEYS.PRODUCTS, data, 'session');
+            allProducts = (data as ProductRow[]).map(normalizeProduct);
+          }
+        });
+      return allProducts;
+    }
+  }
 
   const { data, error } = await supabase
     .from('products')
@@ -251,6 +269,7 @@ async function fetchProducts(forceRefresh = false): Promise<Product[]> {
     return allProducts;
   }
 
+  setCached(CACHE_KEYS.PRODUCTS, data || [], 'session');
   allProducts = ((data || []) as ProductRow[]).map(normalizeProduct);
   return allProducts;
 }
@@ -277,6 +296,19 @@ function productHasOptions(product: Product): boolean {
   return Boolean(config && config.groups && config.groups.length > 0);
 }
 
+function renderMediaOrPlaceholder(
+  src: string,
+  alt: string,
+  className: string,
+  extraAttrs = ''
+): string {
+  const clean = (src || '').trim();
+  if (!clean) {
+    return `<div class="media-placeholder ${className}-placeholder" role="img" aria-label="${escapeHtml(alt)}"></div>`;
+  }
+  return `<img src="${escapeHtml(clean)}" alt="${escapeHtml(alt)}" class="${className}" ${extraAttrs} onerror="this.outerHTML='<div class=&quot;media-placeholder ${className}-placeholder&quot; role=&quot;img&quot; aria-label=&quot;Image loading placeholder&quot;></div>'" />`;
+}
+
 /**
  * Exact preserved Product Card HTML matching original style.css & app.js
  */
@@ -295,15 +327,7 @@ function createProductCardHTML(product: Product): string {
         </div>
         
         <div class="product-image-container" data-open-product="${product.id}">
-          <img 
-            src="${escapeHtml(product.image)}" 
-            alt="${escapeHtml(product.name)}" 
-            class="product-image" 
-            loading="lazy" 
-            width="300" 
-            height="300"
-            onerror="this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80'"
-          />
+          ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"')}
         </div>
 
         <div class="product-category-text">${escapeHtml(product.category)}</div>
@@ -608,8 +632,7 @@ function buildDetailHTML(state: DetailState): string {
           <div class="pd-badges">
             ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
           </div>
-          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(title)}" class="pd-image"
-               onerror="this.src='https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80'" />
+          ${renderMediaOrPlaceholder(product.image, title, 'pd-image')}
         </div>
 
         <div class="pd-info">
@@ -808,8 +831,24 @@ async function initCatalogPage(): Promise<void> {
     });
   }
 
-  const catalogSearchInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
-  const catalogSearchClear = document.getElementById('catalog-search-clear');
+  const categorySelect = document.getElementById('catalog-category-select') as HTMLSelectElement | null;
+  if (categorySelect) {
+    const matchOpt = Array.from(categorySelect.options).find(
+      (o) => o.value.toLowerCase() === activeCategory.toLowerCase()
+    );
+    categorySelect.value = matchOpt ? matchOpt.value : 'All';
+    activeCategory = categorySelect.value;
+    categorySelect.addEventListener('change', (e) => {
+      activeCategory = (e.target as HTMLSelectElement).value;
+      renderFilteredCatalog();
+    });
+  }
+
+  const catalogSearchInput = (document.getElementById('catalog-search-input') ||
+    document.getElementById('header-search-input')) as HTMLInputElement | null;
+  const catalogSearchClear =
+    document.getElementById('catalog-search-clear') ||
+    document.getElementById('header-search-clear');
 
   if (catalogSearchInput) {
     if (activeSearchQuery) {
@@ -896,9 +935,13 @@ function renderFilteredCatalog(): void {
       document.querySelectorAll('.filter-pill').forEach((p) => {
         p.classList.toggle('active', p.getAttribute('data-category') === 'All');
       });
-      const searchInput = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+      const catSelect = document.getElementById('catalog-category-select') as HTMLSelectElement | null;
+      if (catSelect) catSelect.value = 'All';
+      const searchInput = (document.getElementById('catalog-search-input') ||
+        document.getElementById('header-search-input')) as HTMLInputElement | null;
       if (searchInput) searchInput.value = '';
       document.getElementById('catalog-search-clear')?.classList.remove('visible');
+      document.getElementById('header-search-clear')?.classList.remove('visible');
       renderFilteredCatalog();
     });
     return;
@@ -1005,7 +1048,7 @@ async function renderCartView(): Promise<void> {
               .map(
                 (item) => `
               <div class="cart-item-row" data-key="${escapeHtml(itemKey(item))}">
-                <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="cart-item-thumb" loading="lazy" />
+                ${renderMediaOrPlaceholder(item.image, item.name, 'cart-item-thumb', 'loading="lazy"')}
                 
                 <div class="cart-item-details">
                   <span class="cart-item-category">${escapeHtml(item.category)}</span>
@@ -1105,7 +1148,7 @@ async function renderCartView(): Promise<void> {
             <span>•</span>
             <span>COD (≤ ₱5k)</span>
             <span>•</span>
-            <span>PayMongo GCash / Maya / Card</span>
+            <span>Online Payment (PayMongo)</span>
           </div>
         </aside>
       </div>
@@ -1145,14 +1188,12 @@ async function renderCartView(): Promise<void> {
               <label class="form-label" for="checkout-payment">Payment Method *</label>
               <select id="checkout-payment" class="form-select" required>
                 <option value="cod" ${codAllowed ? '' : 'disabled'}>${codAllowed ? 'Cash on Delivery (COD)' : 'Cash on Delivery (Max ₱5,000 limit exceeded)'}</option>
-                <option value="gcash" ${codAllowed ? '' : 'selected'}>GCash E-Wallet (PayMongo)</option>
-                <option value="maya">Maya / Online Wallet (PayMongo)</option>
-                <option value="card">Credit / Debit Card (PayMongo)</option>
+                <option value="online" ${codAllowed ? '' : 'selected'}>Online Payment (PayMongo — GCash, Maya, Card, GrabPay, QRPh &amp; Banks)</option>
               </select>
               ${
                 codAllowed
-                  ? `<small class="form-help-text">Cash on Delivery is available for orders up to ${formatPeso(COD_MAX_AMOUNT)}.</small>`
-                  : `<small class="form-help-text" style="color: var(--color-sale-text);">Orders over ${formatPeso(COD_MAX_AMOUNT)} require PayMongo online payment (GCash, Maya, or Card).</small>`
+                  ? `<small class="form-help-text">Choose Cash on Delivery (up to ${formatPeso(COD_MAX_AMOUNT)}) or Online Payment via PayMongo.</small>`
+                  : `<small class="form-help-text" style="color: var(--color-sale-text);">Orders over ${formatPeso(COD_MAX_AMOUNT)} require Online Payment via PayMongo.</small>`
               }
             </div>
 
@@ -1321,7 +1362,7 @@ function attachCartEventListeners(grandTotal: number): void {
     const customerName = nameInput.value.trim();
     const customerPhone = phoneInput.value.trim();
     const shippingAddress = addrInput.value.trim();
-    const paymentMethod = paySelect.value as 'cod' | 'gcash' | 'maya' | 'card';
+    const paymentMethod = paySelect.value as 'cod' | 'online';
 
     if (!customerName || !customerPhone || !shippingAddress) {
       showToast('Please complete all required shipping fields', 'error');
@@ -1329,7 +1370,7 @@ function attachCartEventListeners(grandTotal: number): void {
     }
 
     if (paymentMethod === 'cod' && grandTotal > COD_MAX_AMOUNT) {
-      showToast(`Cash on Delivery is limited to ${formatPeso(COD_MAX_AMOUNT)}. Choose GCash, Maya, or Card.`, 'error');
+      showToast(`Cash on Delivery is limited to ${formatPeso(COD_MAX_AMOUNT)}. Choose Online Payment.`, 'error');
       return;
     }
 
@@ -1393,6 +1434,7 @@ function attachCartEventListeners(grandTotal: number): void {
         localStorage.removeItem(CART_STORAGE_KEY);
       }
       localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
       syncCartBadgeFromStorage();
 
       checkoutModal?.classList.remove('is-active');
@@ -1448,6 +1490,7 @@ async function verifyReturnPaymentIfPresent(): Promise<string | null> {
         localStorage.removeItem(CART_STORAGE_KEY);
       }
       localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
       syncCartBadgeFromStorage();
       showToast(
         `Payment verified! Order ${data.order?.tracking_id || ''} is confirmed.`,
@@ -1610,6 +1653,7 @@ async function initProfilePage(): Promise<void> {
       return;
     }
 
+    setCachedProfile({ ...profile, full_name: newName, phone: newPhone });
     updateSidebarIdentity(newName, profile.email);
     await updateAccountUI();
     showToast('Personal details updated successfully!', 'success');
@@ -1638,29 +1682,18 @@ async function initProfilePage(): Promise<void> {
       showToast(error.message || 'Failed to save delivery address', 'error');
       return;
     }
+    setCachedProfile({ ...profile, default_address: { street, barangay, city, province, zip } });
     showToast('Delivery address saved successfully!', 'success');
   });
 
-  // Order History
+  // Order History (SWR Cached)
   const ordersContainer = document.getElementById('profile-orders-list');
   if (ordersContainer) {
-    const { data: ordersData, error: ordersErr } = await supabase
-      .from('orders')
-      .select('*, order_items(*)')
-      .eq('user_id', profile.id)
-      .order('created_at', { ascending: false });
-
-    const orders = (ordersData || []) as OrderRow[];
-    if (ordersErr) {
-      ordersContainer.innerHTML = `
-          <div class="empty-state" style="padding: 2.5rem 1.5rem; text-align: center;">
-            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-sale-text);">Unable to load order history</h3>
-            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin: 0;">${escapeHtml(ordersErr.message)}</p>
-          </div>
-        `;
-    } else if (orders.length === 0) {
-      const shopHref = isMobilePath() ? '/mobile/product.html' : '/product.html';
-      ordersContainer.innerHTML = `
+    const ordersCacheKey = `${CACHE_KEYS.ORDERS_PREFIX}${profile.id}`;
+    const renderOrdersHtml = (orders: OrderRow[]) => {
+      if (orders.length === 0) {
+        const shopHref = isMobilePath() ? '/mobile/product.html' : '/product.html';
+        ordersContainer.innerHTML = `
           <div class="empty-state" style="padding: 3rem 1.5rem; text-align: center;">
             <div class="empty-state-icon">
               <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -1677,8 +1710,35 @@ async function initProfilePage(): Promise<void> {
             <a href="${shopHref}" class="btn btn-secondary">Shop Famous Gadgets</a>
           </div>
         `;
-    } else {
-      ordersContainer.innerHTML = orders.map(renderOrderCardHTML).join('');
+      } else {
+        ordersContainer.innerHTML = orders.map(renderOrderCardHTML).join('');
+      }
+    };
+
+    const cachedOrders = getCached<OrderRow[]>(ordersCacheKey, 2 * 60 * 1000, 'session');
+    if (cachedOrders) {
+      renderOrdersHtml(cachedOrders);
+    }
+
+    const { data: ordersData, error: ordersErr } = await supabase
+      .from('orders')
+      .select('*, order_items(*)')
+      .eq('user_id', profile.id)
+      .order('created_at', { ascending: false });
+
+    const orders = (ordersData || []) as OrderRow[];
+    if (ordersErr && !cachedOrders) {
+      ordersContainer.innerHTML = `
+          <div class="empty-state" style="padding: 2.5rem 1.5rem; text-align: center;">
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-sale-text);">Unable to load order history</h3>
+            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin: 0;">${escapeHtml(ordersErr.message)}</p>
+          </div>
+        `;
+    } else if (!ordersErr) {
+      setCached(ordersCacheKey, orders, 'session');
+      if (!cachedOrders || JSON.stringify(cachedOrders) !== JSON.stringify(orders)) {
+        renderOrdersHtml(orders);
+      }
     }
   }
 
@@ -1687,8 +1747,10 @@ async function initProfilePage(): Promise<void> {
     e.preventDefault();
     const currentInput = document.getElementById('change-pwd-current') as HTMLInputElement;
     const newInput = document.getElementById('change-pwd-new') as HTMLInputElement;
+    const confirmInput = document.getElementById('change-pwd-confirm') as HTMLInputElement | null;
     const currentPwd = currentInput.value;
     const newPwd = newInput.value;
+    const confirmPwd = confirmInput ? confirmInput.value : newPwd;
 
     if (!currentPwd || !newPwd) {
       showToast('Please enter both your current and new password', 'error');
@@ -1696,6 +1758,11 @@ async function initProfilePage(): Promise<void> {
     }
     if (newPwd.length < 8) {
       showToast('New password must be at least 8 characters', 'error');
+      return;
+    }
+    if (confirmInput && confirmPwd !== newPwd) {
+      showToast('New password and confirmation do not match', 'error');
+      confirmInput.focus();
       return;
     }
 
@@ -1717,16 +1784,8 @@ async function initProfilePage(): Promise<void> {
 
     currentInput.value = '';
     newInput.value = '';
+    if (confirmInput) confirmInput.value = '';
     showToast('Password updated successfully!', 'success');
-  });
-
-  // Logout
-  document.getElementById('profile-btn-logout')?.addEventListener('click', async () => {
-    await signOutUser();
-    showToast('You have been logged out', 'info');
-    setTimeout(() => {
-      window.location.href = getAuthPageUrl();
-    }, 450);
   });
 }
 
@@ -1740,6 +1799,7 @@ function renderOrderCardHTML(order: OrderRow): string {
   });
   const paymentLabels: Record<string, string> = {
     cod: 'Cash on Delivery',
+    online: 'Online Payment (PayMongo)',
     gcash: 'GCash (PayMongo)',
     maya: 'Maya (PayMongo)',
     card: 'Card (PayMongo)',
@@ -1824,10 +1884,37 @@ function initContactPage(): void {
    Storefront Bootstrapper
    ========================================================================== */
 
+function initHeaderSearch(): void {
+  const form = document.getElementById('header-search-form') as HTMLFormElement | null;
+  const input = document.getElementById('header-search-input') as HTMLInputElement | null;
+  const clearBtn = document.getElementById('header-search-clear');
+  if (!form || !input) return;
+
+  const isCatalogPage = Boolean(document.getElementById('product-grid'));
+  if (!isCatalogPage) {
+    input.addEventListener('input', () => {
+      clearBtn?.classList.toggle('visible', input.value.trim().length > 0);
+    });
+    clearBtn?.addEventListener('click', () => {
+      input.value = '';
+      clearBtn.classList.remove('visible');
+      input.focus();
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      window.location.href = q ? `/product.html?search=${encodeURIComponent(q)}` : '/product.html';
+    });
+  } else {
+    form.addEventListener('submit', (e) => e.preventDefault());
+  }
+}
+
 async function initStorefront(): Promise<void> {
   if (initMobileRedirect()) return;
 
   initHeaderNav();
+  initHeaderSearch();
   void updateAccountUI();
   void initCms();
 

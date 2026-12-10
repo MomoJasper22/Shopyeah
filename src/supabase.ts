@@ -1,4 +1,5 @@
 import { createClient, type Session, type User } from '@supabase/supabase-js';
+import { CACHE_KEYS, getCached, setCached, invalidateCache } from './cache';
 
 export type UserRole = 'customer' | 'admin';
 
@@ -109,7 +110,7 @@ export interface OrderRow {
   customer_name: string;
   customer_phone: string;
   shipping_address: string;
-  payment_method: 'cod' | 'gcash' | 'maya' | 'card';
+  payment_method: 'cod' | 'online' | 'gcash' | 'maya' | 'card';
   payment_status: 'pending' | 'paid' | 'failed' | 'unpaid';
   order_status: 'processing' | 'shipped' | 'delivered' | 'cancelled';
   subtotal: number;
@@ -173,9 +174,7 @@ export function normalizeProduct(row: ProductRow): Product {
     badge: meta.badge || '',
     rating,
     reviews,
-    image:
-      row.image_url ||
-      'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=600&q=80',
+    image: row.image_url ? row.image_url.trim() : '',
     stock: typeof row.stock === 'number' ? row.stock : 0,
     optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
   };
@@ -197,9 +196,51 @@ export async function getAccessToken(): Promise<string | null> {
   return session?.access_token ?? null;
 }
 
-export async function getCurrentProfile(): Promise<Profile | null> {
+function hasSupabaseSessionToken(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+        const val = window.localStorage.getItem(k);
+        if (val && val.includes('access_token')) return true;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+export function getCachedProfileSync(): Profile | null {
+  if (!hasSupabaseSessionToken()) {
+    invalidateCache(CACHE_KEYS.PROFILE, 'local');
+    return null;
+  }
+  return getCached<Profile>(CACHE_KEYS.PROFILE, 30 * 60 * 1000, 'local');
+}
+
+export function setCachedProfile(profile: Profile | null): void {
+  if (profile) {
+    setCached(CACHE_KEYS.PROFILE, profile, 'local');
+  } else {
+    invalidateCache(CACHE_KEYS.PROFILE, 'local');
+  }
+}
+
+export async function getCurrentProfile(forceRefresh = false): Promise<Profile | null> {
   const user = await getCurrentUser();
-  if (!user) return null;
+  if (!user) {
+    setCachedProfile(null);
+    return null;
+  }
+
+  if (!forceRefresh) {
+    const cached = getCachedProfileSync();
+    if (cached && cached.id === user.id) {
+      return cached;
+    }
+  }
 
   const { data, error } = await supabase
     .from('profiles')
@@ -208,7 +249,9 @@ export async function getCurrentProfile(): Promise<Profile | null> {
     .single();
 
   if (error || !data) return null;
-  return data as Profile;
+  const profile = data as Profile;
+  setCachedProfile(profile);
+  return profile;
 }
 
 /**

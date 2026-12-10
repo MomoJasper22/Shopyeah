@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   customer_name text NOT NULL,
   customer_phone text NOT NULL,
   shipping_address text NOT NULL,
-  payment_method text NOT NULL CHECK (payment_method IN ('cod', 'gcash', 'maya', 'card')),
+  payment_method text NOT NULL CHECK (payment_method IN ('cod', 'online', 'gcash', 'maya', 'card')),
   payment_status text NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'failed', 'unpaid')),
   order_status text NOT NULL DEFAULT 'processing' CHECK (order_status IN ('processing', 'shipped', 'delivered', 'cancelled')),
   subtotal numeric(12, 2) NOT NULL CHECK (subtotal >= 0),
@@ -405,7 +405,7 @@ VALUES
     'Aerospace-grade titanium design with A17 Pro chip, 48MP main camera system with 5x telephoto optical zoom, and Action button.',
     74990,
     'Smartphones',
-    'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 84990,
@@ -444,7 +444,7 @@ VALUES
     'Galaxy AI-powered flagship featuring Titanium frame, 200MP camera with Quad Telephoto, Snapdragon 8 Gen 3 for Galaxy, and built-in S-Pen.',
     79990,
     'Smartphones',
-    'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 89990,
@@ -483,7 +483,7 @@ VALUES
     'Flagship MediaTek Dimensity 8300-Ultra processor, 120Hz CrystalRes Flow AMOLED display, 64MP OIS triple camera, and 67W turbo charging.',
     17999,
     'Smartphones',
-    'https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 20999,
@@ -520,7 +520,7 @@ VALUES
     '200MP ultra-clear camera with OIS, 1.5K 120Hz curved AMOLED display, IP68 water and dust resistance, and 120W HyperCharge.',
     21999,
     'Smartphones',
-    'https://images.unsplash.com/photo-1511707171634-5f897ff02560?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 24999,
@@ -556,7 +556,7 @@ VALUES
     'Strikingly thin design with blazing-fast Apple M2 chip, 13.6-inch Liquid Retina display, 1080p FaceTime HD camera, and up to 18 hours battery life.',
     54990,
     'Laptops',
-    'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 64990,
@@ -603,7 +603,7 @@ VALUES
     'Military-grade durability with NVIDIA GeForce RTX 4060 GPU, AMD Ryzen 7 7735HS, 144Hz FHD IPS display, and 16GB DDR5 memory.',
     59995,
     'Laptops',
-    'https://images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 67995,
@@ -638,7 +638,7 @@ VALUES
     '13th Gen Intel Core i5-13420H with RTX 4050 6GB GDDR6, 15.6-inch 144Hz display, dual fan cooling, and Thunderbolt 4 connectivity.',
     45999,
     'Laptops',
-    'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 52999,
@@ -673,7 +673,7 @@ VALUES
     'Lightweight student and office laptop powered by 13th Gen Intel Core i5, 16GB RAM, 512GB NVMe SSD, and Rapid Charge Boost.',
     32995,
     'Laptops',
-    'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 37995,
@@ -708,7 +708,7 @@ VALUES
     'Next-level active noise cancellation with Adaptive Audio, Transparency mode, Personalized Spatial Audio, and USB-C MagSafe charging case.',
     13490,
     'Audio',
-    'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 14990,
@@ -737,7 +737,7 @@ VALUES
     'Industry-leading noise cancellation with Auto NC Optimizer, 8 microphones, 30-hour battery life, and crystal clear hands-free calling.',
     18999,
     'Audio',
-    'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 21999,
@@ -765,7 +765,7 @@ VALUES
     'Iconic vintage Marshall design with 360° True Stereophonic sound, 30+ hours of portable playtime, and IP67 dust and water resistance.',
     9490,
     'Audio',
-    'https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 10990,
@@ -792,7 +792,7 @@ VALUES
     'Bold JBL Original Pro Sound with 2-way speaker system, racetrack-shaped woofer, IP67 waterproof and dustproof, and 12 hours playtime.',
     6499,
     'Audio',
-    'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 7499,
@@ -821,7 +821,7 @@ VALUES
     'All-screen design with 10.9-inch Liquid Retina display, A14 Bionic chip, landscape 12MP Ultra Wide front camera, and USB-C connectivity.',
     22990,
     'Tablets',
-    'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 25990,
@@ -859,7 +859,7 @@ VALUES
     '11-inch 144Hz WQHD+ eye-care display powered by Snapdragon 870, quad stereo speakers with Dolby Atmos, and massive 8840mAh battery.',
     16999,
     'Tablets',
-    'https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 19999,
@@ -895,7 +895,7 @@ VALUES
     'Crisp 90Hz display with included water-resistant IP68 S-Pen, Exynos 1380 processor, dual AKG speakers, and Samsung DeX productivity.',
     24990,
     'Tablets',
-    'https://images.unsplash.com/photo-1589739900243-4b52cd9b104e?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 29990,
@@ -932,7 +932,7 @@ VALUES
     'Powerful S9 SiP chip featuring magical Double Tap gesture control, brighter Always-On display, Precision Finding for iPhone, and ECG tracking.',
     24990,
     'Wearables',
-    'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 27990,
@@ -970,7 +970,7 @@ VALUES
     '20% larger sapphire crystal display with 30% slimmer bezel, personalized sleep coaching, heart health monitoring, and One UI 5 Watch.',
     14990,
     'Wearables',
-    'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 17990,
@@ -1006,7 +1006,7 @@ VALUES
     '1.47-inch vibrant color display, all-day SpO2 & heart rate monitoring, 50+ workout modes, 5ATM water resistance, and 14 days battery life.',
     1190,
     'Wearables',
-    'https://images.unsplash.com/photo-1576243345690-4e4b79b63288?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 1490,
@@ -1034,7 +1034,7 @@ VALUES
     'Geometric octagonal stainless steel aesthetics, up to 14 days ultra-long battery life, TruSeen 5.5+ vital sign monitoring, and iOS/Android compatibility.',
     10999,
     'Wearables',
-    'https://images.unsplash.com/photo-1510017803434-a899398421b3?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 12999,
@@ -1062,7 +1062,7 @@ VALUES
     'Ultra-powerful two-way fast charging with 140W output and 24,000mAh capacity. Features a smart digital display showing output wattage and recharge time.',
     6995,
     'Accessories',
-    'https://images.unsplash.com/photo-1609592426868-b7a66fbc04a9?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 8995,
@@ -1077,7 +1077,7 @@ VALUES
     'Compact GaN III fast charger with 2x USB-C and 1x USB-A ports. Charges MacBook Air, iPhone 15, and Samsung phones simultaneously.',
     1499,
     'Accessories',
-    'https://images.unsplash.com/photo-1622445262464-84b1456045b6?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 1999,
@@ -1104,7 +1104,7 @@ VALUES
     'Full aluminum expansion hub with 4K@60Hz HDMI, 100W PD charging, Gigabit RJ45 Ethernet, SD/TF card reader, and 3x USB 3.0 ports.',
     1899,
     'Accessories',
-    'https://images.unsplash.com/photo-1544652478-6653e09f18a2?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 2499,
@@ -1131,7 +1131,7 @@ VALUES
     '7-inch vibrant OLED screen with deep blacks and rich colors, wide adjustable kickstand, wired LAN dock, and 64GB internal storage.',
     14490,
     'Gaming',
-    'https://images.unsplash.com/photo-1578303512597-81e6cc155b3e?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 16990,
@@ -1167,7 +1167,7 @@ VALUES
     'Slimmer PS5 console design with 1TB ultra-high speed SSD, ray tracing, 4K-TV gaming at up to 120fps, and DualSense haptic wireless controller.',
     27990,
     'Gaming',
-    'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 30790,
@@ -1194,7 +1194,7 @@ VALUES
     'HERO 25K optical sensor with sub-micron tracking, 11 programmable buttons, adjustable weights, and customizable LIGHTSYNC RGB lighting.',
     2395,
     'Gaming',
-    'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=600&q=80',
+    '',
     50,
     '{
       "originalPrice": 3295,
@@ -1218,6 +1218,7 @@ SELECT setval(
 INSERT INTO public.landing_page_content (key, section, label, content_type, value)
 VALUES
   ('promo_text', 'announcement', 'Announcement Bar Text', 'text', 'Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code SHOPYEAH100 for ₱100 OFF'),
+  ('promo_speed', 'announcement', 'Announcement Carousel Speed (seconds)', 'text', '18'),
   ('hero_title', 'hero', 'Hero Heading', 'text', 'Upgrade Your Tech Life with SHOPYEAH'),
   ('hero_subtitle', 'hero', 'Hero Description', 'textarea', 'Discover famous gadgets in the Philippines—from Apple, Samsung, Xiaomi, and ASUS to Sony, Nintendo, and Logitech—at genuine prices with nationwide warranty.'),
   ('hero_cta_primary', 'hero', 'Primary Hero Button', 'text', 'Shop Famous Gadgets'),
@@ -1225,7 +1226,7 @@ VALUES
   ('hero_badge_label', 'hero_card', 'Featured Card Label', 'text', 'PH Best Seller'),
   ('hero_card_title', 'hero_card', 'Featured Card Title', 'text', 'iPhone 15 Pro Max'),
   ('hero_card_price', 'hero_card', 'Featured Card Price', 'text', '₱74,990'),
-  ('hero_banner_url', 'hero_card', 'Featured Hero Image URL', 'image', 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80'),
+  ('hero_banner_url', 'hero_card', 'Featured Hero Image URL', 'image', ''),
   ('hero_product_id', 'hero_card', 'Featured Product ID (for View Deal)', 'text', '1'),
   ('featured_heading', 'featured', 'Best Sellers Section Heading', 'text', 'PH Best Sellers & Flash Deals'),
   ('featured_subheading', 'featured', 'Best Sellers Section Subtitle', 'text', 'Top-rated items loved by thousands of Filipino gadget enthusiasts.'),
@@ -1277,3 +1278,22 @@ VALUES
   ('contact_form_title', 'contact_form', 'Contact Form Heading', 'text', 'Send Us a Message'),
   ('contact_form_subtitle', 'contact_form', 'Contact Form Subtitle', 'textarea', 'Fill out the form below and our dedicated support team will reach back out within 24 hours.')
 ON CONFLICT (key) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 8. Idempotent Updates for Existing Databases
+-- ----------------------------------------------------------------------------
+-- Allow 'online' payment method alongside legacy values
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_payment_method_check
+  CHECK (payment_method IN ('cod', 'online', 'gcash', 'maya', 'card'));
+
+-- Clear legacy Unsplash stock URLs so missing photos use animated placeholders
+UPDATE public.products
+SET image_url = ''
+WHERE image_url LIKE 'https://images.unsplash.com/%';
+
+UPDATE public.landing_page_content
+SET value = ''
+WHERE key = 'hero_banner_url'
+  AND value LIKE 'https://images.unsplash.com/%';

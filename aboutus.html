@@ -38,15 +38,20 @@
                 <span>SHOP<span class="brand-highlight">YEAH</span></span>
             </a>
 
-            <!-- Desktop Navigation -->
-            <nav aria-label="Main Navigation">
-                <ul class="nav-links">
-                    <li><a href="index.html">Home</a></li>
-                    <li><a href="product.html">Products</a></li>
-                    <li><a href="aboutus.html" class="active">About Us</a></li>
-                    <li><a href="contact.html">Contact</a></li>
-                </ul>
-            </nav>
+            <!-- Desktop Header Search -->
+            <form class="header-search-form" id="header-search-form" role="search">
+                <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="header-search-input" class="header-search-input" placeholder="Search gadgets by keyword..." aria-label="Search products" autocomplete="off" />
+                <button type="button" id="header-search-clear" class="header-search-clear" aria-label="Clear search">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </form>
 
             <!-- Header Actions: Cart first, Login/Account second -->
             <div class="header-actions">
@@ -57,7 +62,7 @@
                         <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
                     </svg>
                     <span>Cart</span>
-                    <span id="cart-badge" class="cart-badge" aria-label="0 items in cart">0</span>
+                    <span id="cart-badge" class="cart-badge" hidden aria-label="0 items in cart"></span>
                 </a>
                 <a href="auth.html" class="account-btn" id="account-link" aria-label="Log in or create an account">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -66,6 +71,7 @@
                     </svg>
                     <span id="account-label">Login</span>
                 </a>
+                <script>try{var p=JSON.parse(localStorage.getItem('shopyeah_cache_profile_v1')||'null');if(p&&p.data&&document.getElementById('account-label')){document.getElementById('account-label').textContent=p.data.role==='admin'?'Admin':((p.data.full_name||p.data.email||'').split(/[\s@]+/)[0]||'Profile');}}catch(e){}</script>
 
                 <button 
                     type="button" 

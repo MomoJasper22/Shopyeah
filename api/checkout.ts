@@ -303,7 +303,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       customerName?: string;
       customerPhone?: string;
       shippingAddress?: string;
-      paymentMethod?: 'cod' | 'gcash' | 'maya' | 'card';
+      paymentMethod?: 'cod' | 'online';
       promoCode?: string;
       isMobile?: boolean;
       isBuyNow?: boolean;
@@ -324,8 +324,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!customerName || !customerPhone || !shippingAddress) {
       return res.status(400).json({ error: 'Name, phone, and shipping address are required.' });
     }
-    if (!paymentMethod || !['cod', 'gcash', 'maya', 'card'].includes(paymentMethod)) {
-      return res.status(400).json({ error: 'Invalid payment method.' });
+    if (!paymentMethod || !['cod', 'online'].includes(paymentMethod)) {
+      return res.status(400).json({ error: 'Invalid payment method. Choose COD or Online Payment.' });
     }
 
     const pmAuth = paymentMethod === 'cod' ? { key: '' } : getPaymongoSecret();
@@ -386,7 +386,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (paymentMethod === 'cod' && totalAmount > COD_MAX_AMOUNT) {
       return res.status(400).json({
-        error: `Cash on Delivery is capped at ₱${COD_MAX_AMOUNT.toLocaleString('en-PH')}. Please select GCash, Maya, or Card.`,
+        error: `Cash on Delivery is capped at ₱${COD_MAX_AMOUNT.toLocaleString('en-PH')}. Please select Online Payment.`,
       });
     }
 
@@ -452,10 +452,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const successUrl = `${origin}${mobilePrefix}/profile.html?tab=orders&checkout=success&order_id=${createdOrder.id}`;
     const cancelUrl = `${origin}${mobilePrefix}/cart.html?checkout=cancelled&order_id=${createdOrder.id}${isBuyNow ? '&buynow=1' : ''}`;
 
-    const paymongoMethod = paymentMethod === 'maya' ? 'paymaya' : paymentMethod;
     const lineItems = buildPaymongoLineItems(resolvedItems, discountAmount, shippingFee);
 
     const basicAuth = Buffer.from(`${pmAuth.key}:`).toString('base64');
+    // Omitting payment_method_types instructs PayMongo Checkout to display all
+    // online payment methods enabled on the merchant account (never COD).
     const pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
       method: 'POST',
       headers: {
@@ -477,7 +478,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             description: `SHOPYEAH Order ${trackingId}`,
             reference_number: trackingId,
             line_items: lineItems,
-            payment_method_types: [paymongoMethod],
             success_url: successUrl,
             cancel_url: cancelUrl,
             metadata: {

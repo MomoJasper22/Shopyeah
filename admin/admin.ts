@@ -1,6 +1,8 @@
 import {
   supabase,
   getAccessToken,
+  getCachedProfileSync,
+  setCachedProfile,
   uploadSiteAsset,
   formatPeso,
   escapeHtml,
@@ -11,6 +13,7 @@ import {
   type Profile,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
+import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
 
 let currentAdminProfile: Profile | null = null;
 let adminProducts: ProductRow[] = [];
@@ -63,6 +66,7 @@ const SECTION_PAGE_MAP: Record<string, CmsPageKey> = {
 
 const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'promo_text', section: 'announcement', label: 'Announcement Bar Text', content_type: 'text', value: 'Flash Sale! Free nationwide shipping on orders over ₱1,500 | Use code SHOPYEAH100 for ₱100 OFF' },
+  { key: 'promo_speed', section: 'announcement', label: 'Announcement Carousel Speed (seconds, lower = faster)', content_type: 'text', value: '18' },
   { key: 'hero_title', section: 'hero', label: 'Hero Heading', content_type: 'text', value: 'Upgrade Your Tech Life with SHOPYEAH' },
   { key: 'hero_subtitle', section: 'hero', label: 'Hero Description', content_type: 'textarea', value: 'Discover famous gadgets in the Philippines—from Apple, Samsung, Xiaomi, and ASUS to Sony, Nintendo, and Logitech—at genuine prices with nationwide warranty.' },
   { key: 'hero_cta_primary', section: 'hero', label: 'Primary Hero Button', content_type: 'text', value: 'Shop Famous Gadgets' },
@@ -70,7 +74,7 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'hero_badge_label', section: 'hero_card', label: 'Featured Card Label', content_type: 'text', value: 'PH Best Seller' },
   { key: 'hero_card_title', section: 'hero_card', label: 'Featured Card Title', content_type: 'text', value: 'iPhone 15 Pro Max' },
   { key: 'hero_card_price', section: 'hero_card', label: 'Featured Card Price', content_type: 'text', value: '₱74,990' },
-  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image URL', content_type: 'image', value: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80' },
+  { key: 'hero_banner_url', section: 'hero_card', label: 'Featured Hero Image URL', content_type: 'image', value: '' },
   { key: 'hero_product_id', section: 'hero_card', label: 'Featured Product ID (for View Deal)', content_type: 'text', value: '1' },
   { key: 'featured_heading', section: 'featured', label: 'Best Sellers Section Heading', content_type: 'text', value: 'PH Best Sellers & Flash Deals' },
   { key: 'featured_subheading', section: 'featured', label: 'Best Sellers Section Subtitle', content_type: 'text', value: 'Top-rated items loved by thousands of Filipino gadget enthusiasts.' },
@@ -148,7 +152,24 @@ function renderAdminIdentity(profile: Profile): void {
    Admin Dashboard: Overview Stats, Products CRUD & Orders Management
    ========================================================================== */
 
-async function loadDashboardData(): Promise<void> {
+interface AdminDashboardCache {
+  products: ProductRow[];
+  orders: OrderRow[];
+  stats: { totalProducts: number; totalOrders: number; paidRevenue: number; pendingOrders: number };
+}
+
+async function loadDashboardData(forceRefresh = false): Promise<void> {
+  if (!forceRefresh) {
+    const cached = getCached<AdminDashboardCache>(CACHE_KEYS.ADMIN_DASHBOARD, 2 * 60 * 1000, 'session');
+    if (cached) {
+      adminProducts = cached.products || [];
+      adminOrders = cached.orders || [];
+      updateStatsUI(cached.stats);
+      renderProductsList();
+      renderOrdersList();
+    }
+  }
+
   const token = await getAccessToken();
 
   const [productsRes, apiRes] = await Promise.all([
@@ -159,6 +180,12 @@ async function loadDashboardData(): Promise<void> {
   ]);
 
   adminProducts = (productsRes.data || []) as ProductRow[];
+  let stats = {
+    totalProducts: adminProducts.length,
+    totalOrders: 0,
+    paidRevenue: 0,
+    pendingOrders: 0,
+  };
 
   if (apiRes && apiRes.ok) {
     const json = (await apiRes.json()) as {
@@ -166,7 +193,7 @@ async function loadDashboardData(): Promise<void> {
       orders: OrderRow[];
     };
     adminOrders = json.orders || [];
-    updateStatsUI(json.stats);
+    stats = json.stats;
   } else {
     const { data: ordersData } = await supabase
       .from('orders')
@@ -176,14 +203,16 @@ async function loadDashboardData(): Promise<void> {
     const paidRevenue = adminOrders
       .filter((o) => o.order_status !== 'cancelled' && (o.payment_status === 'paid' || o.order_status === 'delivered'))
       .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-    updateStatsUI({
+    stats = {
       totalProducts: adminProducts.length,
       totalOrders: adminOrders.length,
       paidRevenue,
       pendingOrders: adminOrders.filter((o) => o.order_status === 'processing').length,
-    });
+    };
   }
 
+  setCached(CACHE_KEYS.ADMIN_DASHBOARD, { products: adminProducts, orders: adminOrders, stats }, 'session');
+  updateStatsUI(stats);
   renderProductsList();
   renderOrdersList();
 }
@@ -225,7 +254,11 @@ function renderProductsList(query = ''): void {
         .map(
           (p) => `
           <tr>
-            <td><img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" /></td>
+            <td>${
+              p.image_url
+                ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" />`
+                : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
+            }</td>
             <td>
               <strong>${escapeHtml(p.name)}</strong>
               <div style="font-size:0.75rem;color:var(--color-text-muted);">#${p.id}${p.metadata?.badge ? ` • ${escapeHtml(p.metadata.badge)}` : ''}</div>
@@ -254,7 +287,11 @@ function renderProductsList(query = ''): void {
           (p) => `
           <article class="admin-mobile-card">
             <div class="admin-mobile-card-top">
-              <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" />
+              ${
+                p.image_url
+                  ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="admin-thumb" />`
+                  : `<div class="admin-thumb admin-thumb-placeholder" aria-label="No image"></div>`
+              }
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:700;font-size:0.9375rem;">${escapeHtml(p.name)}</div>
                 <div style="font-size:0.78rem;color:var(--color-text-muted);">${escapeHtml(p.category)} • Stock: ${p.stock}</div>
@@ -290,7 +327,9 @@ function renderProductsList(query = ''): void {
         return;
       }
       showToast('Product deleted', 'success');
-      await loadDashboardData();
+      invalidateCache(CACHE_KEYS.PRODUCTS, 'session');
+      invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+      await loadDashboardData(true);
     });
   });
 }
@@ -399,7 +438,8 @@ function renderOrdersList(): void {
         return;
       }
       showToast('Order status updated!', 'success');
-      await loadDashboardData();
+      invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+      await loadDashboardData(true);
     });
   });
 
@@ -424,7 +464,8 @@ function renderOrdersList(): void {
         return;
       }
       showToast(json.isPaid ? 'PayMongo confirmed PAID!' : 'Still pending on PayMongo.', 'info');
-      await loadDashboardData();
+      invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+      await loadDashboardData(true);
     });
   });
 }
@@ -548,9 +589,20 @@ function initAdminDashboard(): void {
 
     modal?.classList.remove('is-active');
     showToast(idStr ? 'Product updated!' : 'Product created!', 'success');
-    await loadDashboardData();
+    invalidateCache(CACHE_KEYS.PRODUCTS, 'session');
+    invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+    await loadDashboardData(true);
   });
 
+  void loadDashboardData();
+}
+
+function initAdminOrdersPage(): void {
+  const hasOrdersView = Boolean(
+    document.getElementById('admin-orders-tbody') || document.getElementById('admin-orders-cards')
+  );
+  if (!hasOrdersView) return;
+  if (document.getElementById('admin-product-form')) return;
   void loadDashboardData();
 }
 
@@ -564,8 +616,28 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
   if (!doc) return;
 
   if (contentType === 'image') {
+    const clean = value.trim();
     doc.querySelectorAll<HTMLImageElement>(`[data-cms-img="${key}"]`).forEach((img) => {
-      img.src = value;
+      const wrap = img.closest('.hero-card-media');
+      const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
+      if (clean) {
+        img.src = clean;
+        img.hidden = false;
+        if (placeholder) placeholder.hidden = true;
+      } else {
+        img.removeAttribute('src');
+        img.hidden = true;
+        if (placeholder) placeholder.hidden = false;
+      }
+    });
+    return;
+  }
+
+  if (key === 'promo_speed') {
+    const parsed = Number(value);
+    const seconds = Number.isFinite(parsed) ? Math.min(60, Math.max(5, parsed)) : 18;
+    doc.querySelectorAll<HTMLElement>('.announcement-bar').forEach((bar) => {
+      bar.style.setProperty('--announcement-speed', `${seconds}s`);
     });
     return;
   }
@@ -588,7 +660,9 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
 
   doc.querySelectorAll<HTMLElement>(`[data-cms-key="${key}"]`).forEach((el) => {
     if (key === 'promo_text') {
-      el.innerHTML = `<svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>${escapeHtml(value).replace(/SHOPYEAH100/g, '<strong>SHOPYEAH100</strong>')}`;
+      const seg = `<span class="announcement-item"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>${escapeHtml(value).replace(/SHOPYEAH100/g, '<strong>SHOPYEAH100</strong>')}</span>`;
+      el.classList.add('announcement-track');
+      el.innerHTML = `${seg}${seg}`;
     } else if (key === 'hero_title') {
       el.innerHTML = escapeHtml(value).replace(/SHOPYEAH/g, '<span>SHOPYEAH</span>');
     } else {
@@ -684,6 +758,19 @@ async function initCmsEditorPage(): Promise<void> {
                 </div>
               </div>`;
           }
+          if (row.key === 'promo_speed') {
+            const spd = Math.min(60, Math.max(5, Number(row.value) || 18));
+            return `
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
+                <div class="cms-speed-control">
+                  <button type="button" class="btn btn-secondary btn-sm" data-speed-step="-2" title="Faster (decrease seconds)">Faster (−)</button>
+                  <input type="number" id="cms-${escapeHtml(row.key)}" class="form-input cms-speed-input" min="5" max="60" step="1" value="${spd}" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text" />
+                  <span class="cms-speed-unit">sec</span>
+                  <button type="button" class="btn btn-secondary btn-sm" data-speed-step="2" title="Slower (increase seconds)">Slower (+)</button>
+                </div>
+              </div>`;
+          }
           return `
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
@@ -701,7 +788,18 @@ async function initCmsEditorPage(): Promise<void> {
     .join('');
 
   const syncAllPreviewInputs = () => {
-    container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
+    container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const delta = Number(btn.getAttribute('data-speed-step') || '0');
+      const speedInput = document.getElementById('cms-promo_speed') as HTMLInputElement | null;
+      if (!speedInput) return;
+      const next = Math.min(60, Math.max(5, (Number(speedInput.value) || 18) + delta));
+      speedInput.value = String(next);
+      pushLivePreviewPatch('promo_speed', String(next), 'text');
+    });
+  });
+
+  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
       const type = input.getAttribute('data-cms-type') || 'text';
       pushLivePreviewPatch(key, input.value, type);
@@ -756,6 +854,17 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
+  container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const delta = Number(btn.getAttribute('data-speed-step') || '0');
+      const speedInput = document.getElementById('cms-promo_speed') as HTMLInputElement | null;
+      if (!speedInput) return;
+      const next = Math.min(60, Math.max(5, (Number(speedInput.value) || 18) + delta));
+      speedInput.value = String(next);
+      pushLivePreviewPatch('promo_speed', String(next), 'text');
+    });
+  });
+
   container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
     input.addEventListener('input', () => {
       const key = input.getAttribute('data-cms-input') || '';
@@ -806,7 +915,18 @@ async function initCmsEditorPage(): Promise<void> {
   const publishBtn = document.getElementById('cms-publish-btn') as HTMLButtonElement | null;
   publishBtn?.addEventListener('click', async () => {
     const updates: Array<{ key: string; section: string; label: string; content_type: string; value: string }> = [];
-    container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
+    container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const delta = Number(btn.getAttribute('data-speed-step') || '0');
+      const speedInput = document.getElementById('cms-promo_speed') as HTMLInputElement | null;
+      if (!speedInput) return;
+      const next = Math.min(60, Math.max(5, (Number(speedInput.value) || 18) + delta));
+      speedInput.value = String(next);
+      pushLivePreviewPatch('promo_speed', String(next), 'text');
+    });
+  });
+
+  container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
       const existing = cmsRows.find((r) => r.key === key);
       if (existing) {
@@ -837,6 +957,7 @@ async function initCmsEditorPage(): Promise<void> {
       return;
     }
 
+    invalidateCache(CACHE_KEYS.CMS, 'session');
     if (previewFrame?.contentWindow) previewFrame.contentWindow.location.reload();
     showToast('Storefront changes published live!', 'success');
   });
@@ -960,6 +1081,7 @@ function initAdminProfilePage(profile: Profile): void {
     }
     if (updated) {
       currentAdminProfile = updated as Profile;
+      setCachedProfile(currentAdminProfile);
       renderAdminIdentity(currentAdminProfile);
       syncHeroMeta(currentAdminProfile);
       renderPreview(currentAdminProfile.avatar_url, currentAdminProfile.full_name);
@@ -1041,11 +1163,20 @@ function initAdminProfilePage(profile: Profile): void {
 
 async function initAdminApp(): Promise<void> {
   if (initMobileRedirect()) return;
+  initLinkPrefetch();
+
+  const cachedProfile = getCachedProfileSync();
+  if (cachedProfile && cachedProfile.role === 'admin') {
+    currentAdminProfile = cachedProfile;
+    document.body.classList.remove('admin-loading');
+    renderAdminIdentity(cachedProfile);
+  }
 
   const profile = await requireAdmin();
   if (!profile) return;
 
   currentAdminProfile = profile;
+  setCachedProfile(profile);
   document.body.classList.remove('admin-loading');
   renderAdminIdentity(profile);
 
@@ -1066,6 +1197,7 @@ async function initAdminApp(): Promise<void> {
   }
 
   initAdminDashboard();
+  initAdminOrdersPage();
   await initCmsEditorPage();
   initAdminProfilePage(profile);
 }

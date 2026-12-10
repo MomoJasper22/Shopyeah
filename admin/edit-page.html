@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/admin/admin.css">
 </head>
-<body class="admin-body admin-loading">
+<body class="admin-body admin-loading admin-fixed-page">
     <div class="admin-shell">
         <aside class="admin-sidebar">
             <a href="/admin/index.html" class="admin-brand">
@@ -22,13 +22,13 @@
                     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
                     <span>Dashboard</span>
                 </a>
+                <a href="/admin/orders.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+                    <span>Customer Orders</span>
+                </a>
                 <a href="/admin/edit-page.html" class="admin-nav-link active">
                     <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                     <span>Edit Storefront</span>
-                </a>
-                <a href="/admin/profile.html" class="admin-nav-link">
-                    <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                    <span>Admin Profile</span>
                 </a>
                 <a href="/index.html" class="admin-nav-link" id="admin-view-store-link">
                     <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
@@ -37,13 +37,13 @@
             </nav>
 
             <div class="admin-sidebar-footer">
-                <div class="admin-user-chip">
+                <a href="/admin/profile.html" class="admin-user-chip admin-user-chip-link" aria-label="Open Admin Profile">
                     <div class="admin-avatar-sm" id="admin-sidebar-avatar">AD</div>
                     <div class="admin-user-meta">
                         <div class="admin-user-name" id="admin-sidebar-name">Admin</div>
                         <div class="admin-user-email" id="admin-sidebar-email"></div>
                     </div>
-                </div>
+                </a>
                 <button type="button" class="btn btn-sm btn-block admin-logout-btn" id="admin-logout-btn">Log Out</button>
             </div>
         </aside>
