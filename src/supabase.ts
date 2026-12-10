@@ -43,9 +43,11 @@ export interface ProductOptionGroup {
 export interface ProductVariantCombination {
   options: Record<string, string>;
   price?: number;
+  originalPrice?: number;
   stock?: number;
   image_url?: string;
   description?: string;
+  badge?: string;
 }
 
 export interface ProductOptionsConfig {

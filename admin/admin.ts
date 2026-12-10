@@ -724,37 +724,98 @@ const photoState: PhotoEditorState = {
   savedZoom: 1,
 };
 
+interface UnifiedProductState {
+  activeVariantIdx: number;
+  baseItem: {
+    price: number;
+    originalPrice?: number;
+    stock: number;
+    badge: string;
+    image_url: string;
+    description: string;
+  };
+  groups: ProductOptionGroup[];
+  variants: ProductVariantCombination[];
+}
+
+const unifiedState: UnifiedProductState = {
+  activeVariantIdx: 0,
+  baseItem: { price: 0, stock: 50, badge: '', image_url: '', description: '' },
+  groups: [],
+  variants: [],
+};
+
+function getActiveItemTarget(): {
+  price?: number;
+  originalPrice?: number;
+  stock?: number;
+  badge?: string;
+  image_url?: string;
+  description?: string;
+} {
+  if (unifiedState.variants.length > 0) {
+    const idx = Math.min(Math.max(0, unifiedState.activeVariantIdx), unifiedState.variants.length - 1);
+    unifiedState.activeVariantIdx = idx;
+    return unifiedState.variants[idx];
+  }
+  return unifiedState.baseItem;
+}
+
+function getMainProductStockTotal(): number {
+  if (!unifiedState.variants.length) {
+    return Math.max(0, Math.floor(Number(unifiedState.baseItem.stock || 0)));
+  }
+  return unifiedState.variants.reduce(
+    (sum, v) => sum + Math.max(0, Math.floor(Number(v.stock ?? 0))),
+    0
+  );
+}
+
 function syncProductMediaPreview(): void {
+  const active = getActiveItemTarget();
+  const isMainItem = unifiedState.variants.length === 0 || unifiedState.activeVariantIdx === 0;
+  const imgUrl = (active.image_url || '').trim();
+
+  if (isMainItem) {
+    photoState.url = imgUrl;
+    if (!imgUrl) photoState.editing = false;
+  } else {
+    photoState.editing = false;
+  }
+
   const box = document.getElementById('prod-image-preview');
   const zoomVal = document.getElementById('prod-zoom-val');
   const adjustBtn = document.getElementById('prod-photo-adjust-toggle') as HTMLButtonElement | null;
   const clearBtn = document.getElementById('prod-image-clear') as HTMLButtonElement | null;
   const editBar = document.getElementById('prod-photo-edit-bar');
-  const dragHint = document.getElementById('prod-photo-drag-hint');
-  const hasImage = Boolean(photoState.url.trim());
+  const hasImage = Boolean(imgUrl);
 
-  if (!hasImage) photoState.editing = false;
   if (zoomVal) zoomVal.textContent = `${Math.round(photoState.zoom * 100)}%`;
   if (adjustBtn) {
-    adjustBtn.hidden = !hasImage;
+    adjustBtn.hidden = !hasImage || !isMainItem;
     adjustBtn.textContent = photoState.editing ? 'Done' : 'Crop / Zoom';
   }
   if (clearBtn) clearBtn.hidden = !hasImage;
-  if (editBar) editBar.hidden = !photoState.editing || !hasImage;
-  if (dragHint) dragHint.hidden = !hasImage;
+  if (editBar) editBar.hidden = !photoState.editing || !hasImage || !isMainItem;
 
   if (!box) return;
-  box.classList.toggle('is-editing', photoState.editing && hasImage);
-  const clean = photoState.url.trim();
-  if (clean) {
-    box.innerHTML = `<img src="${escapeHtml(clean)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:cover;object-position:${photoState.x}% ${photoState.y}%;transform:scale(${photoState.zoom});pointer-events:none;" />`;
+  box.classList.toggle('is-editing', photoState.editing && hasImage && isMainItem);
+  if (hasImage) {
+    const posStr = isMainItem ? `${photoState.x}% ${photoState.y}%` : '50% 50%';
+    const scaleStr = isMainItem ? photoState.zoom : 1;
+    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:cover;object-position:${posStr};transform:scale(${scaleStr});pointer-events:none;" />`;
   } else {
     box.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
   }
 }
 
 function commitPhotoEditorState(): void {
-  photoState.savedUrl = photoState.url;
+  const mainUrl =
+    unifiedState.variants.length > 0
+      ? unifiedState.variants[0].image_url || ''
+      : unifiedState.baseItem.image_url || '';
+  photoState.url = mainUrl;
+  photoState.savedUrl = mainUrl;
   photoState.savedX = photoState.x;
   photoState.savedY = photoState.y;
   photoState.savedZoom = photoState.zoom;
@@ -762,110 +823,29 @@ function commitPhotoEditorState(): void {
     const el = document.getElementById(id) as HTMLInputElement | null;
     if (el) el.value = v;
   };
-  setVal('prod-image-url', photoState.savedUrl);
   setVal('prod-pos-x', String(Math.round(photoState.savedX)));
   setVal('prod-pos-y', String(Math.round(photoState.savedY)));
   setVal('prod-zoom', photoState.savedZoom.toFixed(2));
 }
 
-let variantEditorState: ProductOptionsConfig = { groups: [], variants: [] };
-
-function cloneOptionsConfig(raw?: ProductOptionsConfig | null): ProductOptionsConfig {
-  if (!raw || typeof raw !== 'object') {
-    return { groups: [], variants: [] };
-  }
-  const groups: ProductOptionGroup[] = Array.isArray(raw.groups)
-    ? raw.groups.map((g) => ({
-        name: String(g.name || ''),
-        kind: g.kind === 'color' ? 'color' : 'chip',
-        values: Array.isArray(g.values)
-          ? g.values.map((v) => ({
-              label: String(v.label || ''),
-              ...(v.hex ? { hex: v.hex } : {}),
-              ...(typeof v.delta === 'number' && Number.isFinite(v.delta) ? { delta: v.delta } : {}),
-              ...(v.default ? { default: true } : {}),
-              ...(v.image_url ? { image_url: v.image_url } : {}),
-              ...(v.description ? { description: v.description } : {}),
-              ...(typeof v.stock === 'number' && Number.isFinite(v.stock) ? { stock: v.stock } : {}),
-            }))
-          : [],
-      }))
-    : [];
-  const variants: ProductVariantCombination[] = Array.isArray(raw.variants)
-    ? raw.variants.map((c) => ({
-        options: { ...(c.options || {}) },
-        ...(typeof c.price === 'number' && Number.isFinite(c.price) ? { price: c.price } : {}),
-        ...(typeof c.stock === 'number' && Number.isFinite(c.stock) ? { stock: c.stock } : {}),
-        ...(c.image_url ? { image_url: c.image_url } : {}),
-        ...(c.description ? { description: c.description } : {}),
-      }))
-    : [];
-  return {
-    ...(raw.title ? { title: raw.title } : {}),
-    groups,
-    variants,
-  };
-}
-
-function buildCleanedOptionsConfig(): ProductOptionsConfig | null {
-  const cleanGroups: ProductOptionGroup[] = variantEditorState.groups
-    .map((g) => {
-      const name = g.name.trim();
-      const values: ProductOptionValue[] = g.values
-        .map((v) => {
-          const label = v.label.trim();
-          if (!label) return null;
-          const out: ProductOptionValue = { label };
-          if (g.kind === 'color' && v.hex) out.hex = v.hex;
-          if (typeof v.delta === 'number' && Number.isFinite(v.delta) && v.delta !== 0) out.delta = v.delta;
-          if (v.default) out.default = true;
-          if (v.image_url && v.image_url.trim()) out.image_url = v.image_url.trim();
-          if (v.description && v.description.trim()) out.description = v.description.trim();
-          if (typeof v.stock === 'number' && Number.isFinite(v.stock) && v.stock >= 0) out.stock = Math.floor(v.stock);
-          return out;
-        })
-        .filter((v): v is ProductOptionValue => v !== null);
-      if (!name || !values.length) return null;
-      return { name, kind: g.kind, values };
-    })
-    .filter((g): g is ProductOptionGroup => g !== null);
-
-  if (!cleanGroups.length) return null;
-
-  const cleanVariants: ProductVariantCombination[] = (variantEditorState.variants || [])
-    .filter((c) => {
-      const hasMatchingOptions = cleanGroups.every((g) =>
-        g.values.some((v) => v.label === c.options?.[g.name])
-      );
-      if (!hasMatchingOptions) return false;
-      return (
-        (typeof c.stock === 'number' && Number.isFinite(c.stock)) ||
-        (typeof c.price === 'number' && Number.isFinite(c.price)) ||
-        Boolean(c.image_url && c.image_url.trim()) ||
-        Boolean(c.description && c.description.trim())
-      );
-    })
-    .map((c) => {
-      const out: ProductVariantCombination = { options: { ...c.options } };
-      if (typeof c.price === 'number' && Number.isFinite(c.price) && c.price >= 0) out.price = c.price;
-      if (typeof c.stock === 'number' && Number.isFinite(c.stock) && c.stock >= 0) out.stock = Math.floor(c.stock);
-      if (c.image_url && c.image_url.trim()) out.image_url = c.image_url.trim();
-      if (c.description && c.description.trim()) out.description = c.description.trim();
-      return out;
-    });
-
-  const out: ProductOptionsConfig = { groups: cleanGroups };
-  if (variantEditorState.title?.trim()) out.title = variantEditorState.title.trim();
-  if (cleanVariants.length) out.variants = cleanVariants;
-  return out;
-}
-
-function syncVariantCombinationsFromGroups(basePrice?: number): void {
-  const activeGroups = variantEditorState.groups.filter(
+function syncUnifiedVariantsFromGroups(seedFromBase = false): void {
+  const activeGroups = unifiedState.groups.filter(
     (g) => g.name.trim() && g.values.some((v) => v.label.trim())
   );
   if (!activeGroups.length) {
-    variantEditorState.variants = [];
+    if (unifiedState.variants.length > 0) {
+      const carry = unifiedState.variants[unifiedState.activeVariantIdx] || unifiedState.variants[0];
+      unifiedState.baseItem = {
+        price: Number(carry.price ?? unifiedState.baseItem.price ?? 0),
+        originalPrice: carry.originalPrice ?? unifiedState.baseItem.originalPrice,
+        stock: getMainProductStockTotal(),
+        badge: carry.badge ?? unifiedState.baseItem.badge ?? '',
+        image_url: carry.image_url ?? unifiedState.baseItem.image_url ?? '',
+        description: carry.description ?? unifiedState.baseItem.description ?? '',
+      };
+    }
+    unifiedState.variants = [];
+    unifiedState.activeVariantIdx = 0;
     return;
   }
 
@@ -882,8 +862,8 @@ function syncVariantCombinationsFromGroups(basePrice?: number): void {
     combos = next;
   }
 
-  const existing = variantEditorState.variants || [];
-  variantEditorState.variants = combos.map((options) => {
+  const existing = unifiedState.variants || [];
+  unifiedState.variants = combos.map((options, idx) => {
     const match = existing.find((c) => {
       const entries = Object.entries(options);
       return (
@@ -893,10 +873,11 @@ function syncVariantCombinationsFromGroups(basePrice?: number): void {
     });
     if (match) return { ...match, options };
 
-    // Migrate legacy option-level delta/stock/description into the unified matrix
+    // Migrate legacy option-level delta/stock/image/description when opening older DB rows
     let deltaSum = 0;
     let hasDelta = false;
     let legacyStock: number | undefined;
+    let legacyImg = '';
     const legacyDescParts: string[] = [];
     for (const g of activeGroups) {
       const val = g.values.find((v) => v.label.trim() === options[g.name.trim()]);
@@ -908,179 +889,282 @@ function syncVariantCombinationsFromGroups(basePrice?: number): void {
       if (typeof val.stock === 'number' && Number.isFinite(val.stock)) {
         legacyStock = legacyStock === undefined ? val.stock : Math.min(legacyStock, val.stock);
       }
+      if (val.image_url?.trim() && (!legacyImg || g.kind === 'color')) {
+        legacyImg = val.image_url.trim();
+      }
       if (val.description?.trim()) {
         legacyDescParts.push(val.description.trim());
       }
     }
 
-    const nextCombo: ProductVariantCombination = { options };
-    if (hasDelta && typeof basePrice === 'number' && Number.isFinite(basePrice)) {
-      nextCombo.price = Math.max(0, basePrice + deltaSum);
-    }
-    if (legacyStock !== undefined) nextCombo.stock = Math.max(0, Math.floor(legacyStock));
-    if (legacyDescParts.length) nextCombo.description = legacyDescParts.join(' · ');
-    return nextCombo;
+    const base = unifiedState.baseItem;
+    const isInitialFirst = idx === 0 && (seedFromBase || existing.length === 0);
+    return {
+      options,
+      price: hasDelta ? Math.max(0, base.price + deltaSum) : base.price,
+      ...(typeof base.originalPrice === 'number'
+        ? { originalPrice: hasDelta ? Math.max(0, base.originalPrice + deltaSum) : base.originalPrice }
+        : {}),
+      stock:
+        legacyStock !== undefined
+          ? Math.max(0, Math.floor(legacyStock))
+          : isInitialFirst
+            ? Math.max(0, Math.floor(base.stock))
+            : 0,
+      ...(legacyImg ? { image_url: legacyImg } : base.image_url ? { image_url: base.image_url } : {}),
+      ...(legacyDescParts.length
+        ? { description: legacyDescParts.join(' · ') }
+        : base.description
+          ? { description: base.description }
+          : {}),
+      ...(base.badge ? { badge: base.badge } : {}),
+    };
   });
-}
 
-function syncTotalStockFromVariants(): void {
-  const stockEl = document.getElementById('prod-stock') as HTMLInputElement | null;
-  if (!stockEl) return;
-  const variantStocks = (variantEditorState.variants || [])
-    .map((v) => v.stock)
-    .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s >= 0);
-  if (variantStocks.length > 0) {
-    stockEl.value = String(variantStocks.reduce((sum, s) => sum + Math.floor(s), 0));
+  if (unifiedState.activeVariantIdx >= unifiedState.variants.length) {
+    unifiedState.activeVariantIdx = 0;
   }
 }
 
-function getInheritedColorImage(options: Record<string, string>): string {
-  for (const g of variantEditorState.groups) {
-    if (g.kind === 'color') {
-      const picked = options[g.name.trim()];
-      const val = g.values.find((v) => v.label.trim() === picked);
-      if (val?.image_url) return val.image_url;
+function buildUnifiedOptionsConfig(): ProductOptionsConfig | undefined {
+  const cleanGroups: ProductOptionGroup[] = unifiedState.groups
+    .map((g) => {
+      const name = g.name.trim();
+      const values: ProductOptionValue[] = g.values
+        .map((v) => {
+          const label = v.label.trim();
+          if (!label) return null;
+          const out: ProductOptionValue = { label };
+          if (g.kind === 'color' && v.hex) out.hex = v.hex;
+          if (v.default) out.default = true;
+          return out;
+        })
+        .filter((v): v is ProductOptionValue => v !== null);
+      if (!name || !values.length) return null;
+      return { name, kind: g.kind, values };
+    })
+    .filter((g): g is ProductOptionGroup => g !== null);
+
+  if (!cleanGroups.length || !unifiedState.variants.length) return undefined;
+
+  const cleanVariants: ProductVariantCombination[] = unifiedState.variants.map((c) => {
+    const out: ProductVariantCombination = {
+      options: { ...c.options },
+      price: Math.max(0, Number(c.price ?? unifiedState.baseItem.price ?? 0)),
+      stock: Math.max(0, Math.floor(Number(c.stock ?? 0))),
+    };
+    if (typeof c.originalPrice === 'number' && Number.isFinite(c.originalPrice) && c.originalPrice >= 0) {
+      out.originalPrice = c.originalPrice;
+    }
+    if (c.image_url?.trim()) out.image_url = c.image_url.trim();
+    if (c.description?.trim()) out.description = c.description.trim();
+    if (c.badge?.trim()) out.badge = c.badge.trim();
+    return out;
+  });
+
+  return { groups: cleanGroups, variants: cleanVariants };
+}
+
+function getColorOptionForCombo(combo?: ProductVariantCombination): { groupName: string; label: string } | null {
+  if (!combo) return null;
+  const colorGroup = unifiedState.groups.find((g) => g.kind === 'color');
+  if (!colorGroup) return null;
+  const label = combo.options?.[colorGroup.name.trim()];
+  return label ? { groupName: colorGroup.name.trim(), label } : null;
+}
+
+function refreshUnifiedSummaryOnly(): void {
+  const metaEl = document.getElementById('admin-ue-summary-meta');
+  const totalStock = getMainProductStockTotal();
+  if (metaEl) {
+    if (unifiedState.variants.length) {
+      const mainPrice = Number(unifiedState.variants[0].price ?? unifiedState.baseItem.price ?? 0);
+      metaEl.textContent = `${unifiedState.variants.length} Variant${unifiedState.variants.length > 1 ? 's' : ''} · Total Stock: ${totalStock} · Main Price: ${formatPeso(mainPrice)}`;
+    } else {
+      metaEl.textContent = `Standard Listing · Stock: ${totalStock} · Price: ${formatPeso(unifiedState.baseItem.price || 0)}`;
     }
   }
-  return '';
+  const activeTabMeta = document.querySelector<HTMLElement>(
+    `.admin-ue-tab[data-v-idx="${unifiedState.activeVariantIdx}"] .admin-ue-tab-meta`
+  );
+  if (activeTabMeta && unifiedState.variants[unifiedState.activeVariantIdx]) {
+    const v = unifiedState.variants[unifiedState.activeVariantIdx];
+    activeTabMeta.textContent = `${formatPeso(Number(v.price ?? 0))} · ${Math.max(0, Math.floor(Number(v.stock ?? 0)))} pcs`;
+  }
 }
 
-function renderVariantManager(): void {
-  const container = document.getElementById('prod-variant-manager');
+function renderUnifiedProductEditor(): void {
+  const container = document.getElementById('prod-unified-editor');
   if (!container) return;
 
-  const basePriceVal = Number((document.getElementById('prod-price') as HTMLInputElement | null)?.value || 0);
-  const groupsHtml = variantEditorState.groups
+  const hasColorGroup = unifiedState.groups.some((g) => g.kind === 'color');
+  const hasChipGroup = unifiedState.groups.some((g) => g.kind === 'chip');
+
+  const groupsHtml = unifiedState.groups
     .map((group, gIdx) => {
       const isColor = group.kind === 'color';
-      const valuesHtml = isColor
-        ? group.values
-            .map((val, vIdx) => {
-              const thumbHtml = val.image_url
-                ? `<img class="admin-vm-thumb" src="${escapeHtml(val.image_url)}" alt="${escapeHtml(val.label || 'Color')}" />
-                   <button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-val-img" data-g="${gIdx}" data-v="${vIdx}">Clear</button>`
-                : '';
-              return `
-                <div class="admin-vm-val-row" data-g="${gIdx}" data-v="${vIdx}">
-                  <div class="admin-vm-color-row">
-                    <input type="text" class="form-input" placeholder="Color name (e.g. Black)" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
-                    <input type="color" class="admin-vm-color-input" value="${escapeHtml(val.hex || '#111827')}" title="Swatch Color" data-vm-field="val-hex" data-g="${gIdx}" data-v="${vIdx}" />
-                    <div class="admin-vm-media-bar">
-                      ${thumbHtml}
-                      <label class="btn btn-sm btn-outline admin-vm-upload-btn">
-                        ${val.image_url ? 'Change' : 'Photo'}
-                        <input type="file" accept="image/*" data-vm-upload="val-img" data-g="${gIdx}" data-v="${vIdx}" />
-                      </label>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove color">&times;</button>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')
-        : `<div class="admin-vm-chips-wrap">
-            ${group.values
-              .map(
-                (val, vIdx) => `
-                  <div class="admin-vm-chip-pill" data-g="${gIdx}" data-v="${vIdx}">
-                    <input type="text" class="form-input" placeholder="e.g. 256GB" value="${escapeHtml(val.label)}" data-vm-field="val-label" data-g="${gIdx}" data-v="${vIdx}" />
-                    <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" title="Remove option">&times;</button>
-                  </div>
-                `
-              )
-              .join('')}
-          </div>`;
+      const pillsHtml = group.values
+        .map((val, vIdx) => {
+          const dot = isColor
+            ? `<span class="admin-ue-pill-dot" style="background:${escapeHtml(val.hex || '#111827')}"></span>`
+            : '';
+          return `
+            <span class="admin-ue-pill">
+              ${dot}
+              <span>${escapeHtml(val.label)}</span>
+              <button type="button" class="admin-ue-pill-rm" data-ue-action="remove-val" data-g="${gIdx}" data-v="${vIdx}" aria-label="Remove ${escapeHtml(val.label)}">&times;</button>
+            </span>
+          `;
+        })
+        .join('');
 
       return `
-        <div class="admin-vm-group" data-g="${gIdx}">
-          <div class="admin-vm-group-head">
-            <input type="text" class="form-input" placeholder="Group Name (e.g. Color, Storage)" value="${escapeHtml(group.name)}" data-vm-field="group-name" data-g="${gIdx}" />
-            <select class="form-select" data-vm-field="group-kind" data-g="${gIdx}">
-              <option value="color" ${isColor ? 'selected' : ''}>Color</option>
-              <option value="chip" ${!isColor ? 'selected' : ''}>Storage / Option</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-val" data-g="${gIdx}">+ Add</button>
-            <button type="button" class="btn btn-sm btn-outline" data-vm-action="remove-group" data-g="${gIdx}">Remove</button>
-          </div>
-          <div class="admin-vm-values">${group.values.length ? valuesHtml : '<p class="admin-vm-hint">No options yet. Click "+ Add".</p>'}</div>
+        <div class="admin-ue-group-row" data-g="${gIdx}">
+          <span class="admin-ue-group-name">
+            ${escapeHtml(group.name)}:
+            <button type="button" class="admin-ue-pill-rm" data-ue-action="remove-group" data-g="${gIdx}" title="Remove group">&times;</button>
+          </span>
+          ${pillsHtml}
+          <span class="admin-ue-add-inline">
+            <input type="text" class="form-input" placeholder="${isColor ? 'e.g. Titanium' : 'e.g. 512GB'}" data-ue-new-val="${gIdx}" />
+            ${isColor ? `<input type="color" class="admin-vm-color-input" value="#1e293b" data-ue-new-hex="${gIdx}" title="Color swatch" />` : ''}
+            <button type="button" class="btn btn-sm btn-outline" data-ue-action="add-val" data-g="${gIdx}">+ Add</button>
+          </span>
         </div>
       `;
     })
     .join('');
 
-  const variants = variantEditorState.variants || [];
-  const totalAllocated = variants.reduce(
-    (sum, c) => sum + (typeof c.stock === 'number' && Number.isFinite(c.stock) ? Math.max(0, Math.floor(c.stock)) : 0),
-    0
-  );
+  const variants = unifiedState.variants;
+  const activeCombo = variants.length ? variants[unifiedState.activeVariantIdx] || variants[0] : undefined;
+  const active = getActiveItemTarget();
+  const isMainItem = variants.length === 0 || unifiedState.activeVariantIdx === 0;
+  const activeTitle = activeCombo
+    ? Object.values(activeCombo.options || {}).join(' · ')
+    : 'Product Details, Media, Pricing & Stock';
 
-  const matrixHtml = variants.length
-    ? `
-      <div class="admin-vm-matrix">
-        <div class="admin-vm-matrix-head">
-          <span class="admin-vm-matrix-title">Per-Variant Allocation Matrix (${variants.length} combination${variants.length > 1 ? 's' : ''} · Allocated Qty: ${totalAllocated})</span>
-        </div>
-        <div class="admin-vm-matrix-list">
+  const tabsHtml =
+    variants.length > 1
+      ? `<div class="admin-ue-tabs" role="tablist" aria-label="Variants">
           ${variants
-            .map((combo, cIdx) => {
+            .map((combo, idx) => {
               const label = Object.values(combo.options || {}).join(' · ');
-              const inheritedImg = getInheritedColorImage(combo.options || {});
-              const activeImg = combo.image_url || inheritedImg;
-              const imgSourceLabel = combo.image_url ? 'Custom Photo' : inheritedImg ? 'Inherited Color Photo' : 'No Photo';
-              const deltaSum = variantEditorState.groups.reduce((sum, g) => {
-                const picked = combo.options?.[g.name.trim()];
-                const val = g.values.find((v) => v.label.trim() === picked);
-                return sum + Number(val?.delta || 0);
-              }, 0);
-              const fallbackPrice = Math.max(0, basePriceVal + deltaSum);
+              const colorMeta = getColorOptionForCombo(combo);
+              const colorVal = colorMeta
+                ? unifiedState.groups
+                    .find((g) => g.kind === 'color')
+                    ?.values.find((v) => v.label.trim() === colorMeta.label)
+                : undefined;
+              const dot = colorVal?.hex
+                ? `<span class="admin-ue-pill-dot" style="background:${escapeHtml(colorVal.hex)}"></span>`
+                : '';
+              const priceText = formatPeso(Number(combo.price ?? unifiedState.baseItem.price ?? 0));
+              const qtyText = `${Math.max(0, Math.floor(Number(combo.stock ?? 0)))} pcs`;
               return `
-                <div class="admin-vm-combo-card" data-c="${cIdx}">
-                  <div class="admin-vm-combo-top">
-                    <span class="admin-vm-combo-badge">${escapeHtml(label)}</span>
-                    <div class="admin-vm-media-bar">
-                      ${activeImg ? `<img class="admin-vm-thumb" src="${escapeHtml(activeImg)}" alt="${escapeHtml(label)}" />` : ''}
-                      <span class="admin-vm-hint">${imgSourceLabel}</span>
-                      <label class="btn btn-sm btn-outline admin-vm-upload-btn">
-                        ${combo.image_url ? 'Change Photo' : 'Upload Photo'}
-                        <input type="file" accept="image/*" data-vm-upload="combo-img" data-c="${cIdx}" />
-                      </label>
-                      ${combo.image_url ? `<button type="button" class="btn btn-sm btn-outline" data-vm-action="clear-combo-img" data-c="${cIdx}">Clear</button>` : ''}
-                    </div>
-                  </div>
-                  <div class="admin-vm-combo-fields">
-                    <label class="admin-vm-field-label">
-                      Quantity
-                      <input type="number" min="0" step="1" class="form-input" placeholder="Stock qty" value="${typeof combo.stock === 'number' ? combo.stock : ''}" data-vm-field="combo-stock" data-c="${cIdx}" />
-                    </label>
-                    <label class="admin-vm-field-label">
-                      Price (₱)
-                      <input type="number" min="0" step="1" class="form-input" placeholder="Auto: ₱${fallbackPrice}" value="${typeof combo.price === 'number' ? combo.price : ''}" data-vm-field="combo-price" data-c="${cIdx}" />
-                    </label>
-                  </div>
-                  <label class="admin-vm-field-label">
-                    Variant Details (optional)
-                    <input type="text" class="form-input" placeholder="Details for ${escapeHtml(label)}..." value="${escapeHtml(combo.description || '')}" data-vm-field="combo-desc" data-c="${cIdx}" />
-                  </label>
-                </div>
+                <button type="button" class="admin-ue-tab ${idx === unifiedState.activeVariantIdx ? 'is-active' : ''}" data-ue-action="select-variant" data-v-idx="${idx}">
+                  ${dot}
+                  <span>${escapeHtml(label)}</span>
+                  <span class="admin-ue-tab-meta">${priceText} · ${qtyText}</span>
+                </button>
               `;
             })
             .join('')}
-        </div>
-      </div>
-    `
-    : '';
+        </div>`
+      : '';
+
+  const colorTarget = getColorOptionForCombo(activeCombo);
+  const copyColorBtn =
+    variants.length > 1 && colorTarget && active.image_url?.trim()
+      ? `<button type="button" class="btn btn-sm btn-outline" data-ue-action="apply-color-photo">Copy Photo to All ${escapeHtml(colorTarget.label)}</button>`
+      : '';
+  const copyDetailsBtn =
+    variants.length > 1
+      ? `<button type="button" class="btn btn-sm btn-outline" data-ue-action="apply-details-all">Copy Details to All</button>`
+      : '';
 
   container.innerHTML = `
-    <div class="admin-vm-toolbar">
-      <p class="admin-vm-hint">Add Color and/or Storage groups, then allocate quantity, price, photo, and details per variant.</p>
-      <div class="admin-vm-toolbar-actions">
-        <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-color-group">+ Color Group</button>
-        <button type="button" class="btn btn-sm btn-outline" data-vm-action="add-chip-group">+ Storage / Size Group</button>
+    <div class="admin-ue-bar">
+      <div class="admin-ue-summary">
+        <span class="admin-ue-summary-meta" id="admin-ue-summary-meta"></span>
+        <div class="admin-vm-toolbar-actions">
+          ${!hasColorGroup ? `<button type="button" class="btn btn-sm btn-outline" data-ue-action="add-color-group">+ Color Variants</button>` : ''}
+          ${!hasChipGroup ? `<button type="button" class="btn btn-sm btn-outline" data-ue-action="add-chip-group">+ Storage / Size</button>` : ''}
+        </div>
+      </div>
+      ${groupsHtml ? `<div class="admin-ue-groups">${groupsHtml}</div>` : '<p class="admin-vm-hint">Optional: add Color swatches or Storage/Size options above to configure per-variant pricing, stock, photos, badges &amp; details.</p>'}
+    </div>
+
+    ${tabsHtml}
+
+    <div class="admin-ue-card">
+      <div class="admin-ue-card-head">
+        <div class="admin-ue-card-title">
+          <span>${escapeHtml(activeTitle)}</span>
+          ${variants.length > 0 && isMainItem ? '<span class="admin-ue-main-badge">Main Card</span>' : ''}
+        </div>
+        <div class="admin-vm-toolbar-actions">
+          ${copyColorBtn}
+          ${copyDetailsBtn}
+        </div>
+      </div>
+
+      <div class="admin-form-grid-4">
+        <div class="form-group">
+          <label class="form-label" for="ue-price">Sale Price (₱) *</label>
+          <input type="number" id="ue-price" class="form-input" min="0" step="1" value="${Number.isFinite(Number(active.price)) ? Number(active.price) : ''}" data-ue-field="price" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ue-original-price">Original Price (₱)</label>
+          <input type="number" id="ue-original-price" class="form-input" min="0" step="1" placeholder="Optional" value="${typeof active.originalPrice === 'number' && Number.isFinite(active.originalPrice) ? active.originalPrice : ''}" data-ue-field="originalPrice">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ue-stock">Quantity *</label>
+          <input type="number" id="ue-stock" class="form-input" min="0" step="1" value="${typeof active.stock === 'number' && Number.isFinite(active.stock) ? active.stock : 0}" data-ue-field="stock" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ue-badge">Promo Badge</label>
+          <input type="text" id="ue-badge" class="form-input" placeholder="e.g. Flash Deal" value="${escapeHtml(active.badge || '')}" data-ue-field="badge">
+        </div>
+      </div>
+
+      <div class="admin-media-desc-row">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Product Photo</label>
+          <div class="admin-media-editor admin-media-editor-compact">
+            <div class="admin-media-preview-box" id="prod-image-preview">
+              <div class="media-placeholder" aria-hidden="true"></div>
+            </div>
+            <div class="admin-media-controls">
+              <div class="admin-media-btn-row">
+                <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                  Upload
+                  <input type="file" id="prod-image-file" accept="image/*" hidden>
+                </label>
+                <button type="button" class="btn btn-outline btn-sm" id="prod-photo-adjust-toggle">Crop / Zoom</button>
+                <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove</button>
+              </div>
+              <div class="admin-photo-edit-bar" id="prod-photo-edit-bar" hidden>
+                <p class="admin-photo-drag-hint" id="prod-photo-drag-hint">Drag photo to reposition.</p>
+                <div class="admin-media-btn-row">
+                  <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-out" aria-label="Zoom out">−</button>
+                  <span class="admin-zoom-readout" id="prod-zoom-val">100%</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="prod-zoom-in" aria-label="Zoom in">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="ue-description">Details / Description</label>
+          <textarea id="ue-description" class="form-textarea" rows="4" placeholder="Key specs, box contents &amp; details..." data-ue-field="description">${escapeHtml(active.description || '')}</textarea>
+        </div>
       </div>
     </div>
-    ${groupsHtml}
-    ${matrixHtml}
   `;
+
+  refreshUnifiedSummaryOnly();
+  syncProductMediaPreview();
 }
 
 function openProductModal(product: ProductRow | null): void {
@@ -1096,36 +1180,45 @@ function openProductModal(product: ProductRow | null): void {
     if (el) el.value = value;
   };
 
-  const pos = parsePosition(product?.metadata?.image_position);
-  const rawZoom = Number(product?.metadata?.image_zoom);
-  const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
-
-  photoState.editing = false;
-  photoState.url = product?.image_url || '';
-  photoState.x = pos.x;
-  photoState.y = pos.y;
-  photoState.zoom = zoom;
-  commitPhotoEditorState();
-
   setVal('prod-id', product ? String(product.id) : '');
   setVal('prod-name', product?.name || '');
   setVal('prod-category', product?.category || 'Smartphones');
-  setVal('prod-price', product ? String(product.price) : '');
-  setVal('prod-original-price', product?.metadata?.originalPrice ? String(product.metadata.originalPrice) : '');
-  setVal('prod-badge', product?.metadata?.badge || '');
-  setVal('prod-stock', product ? String(product.stock) : '50');
-  setVal('prod-description', product?.description || '');
 
-  variantEditorState = cloneOptionsConfig(product?.metadata?.options_config);
-  if (variantEditorState.groups.length && (!variantEditorState.variants || !variantEditorState.variants.length)) {
-    syncVariantCombinationsFromGroups(product?.price);
+  const pos = parsePosition(product?.metadata?.image_position);
+  const rawZoom = Number(product?.metadata?.image_zoom);
+  photoState.editing = false;
+  photoState.x = pos.x;
+  photoState.y = pos.y;
+  photoState.zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+
+  unifiedState.activeVariantIdx = 0;
+  unifiedState.baseItem = {
+    price: product ? Number(product.price) : 0,
+    ...(product?.metadata?.originalPrice ? { originalPrice: Number(product.metadata.originalPrice) } : {}),
+    stock: product ? Number(product.stock) : 50,
+    badge: product?.metadata?.badge || '',
+    image_url: product?.image_url || '',
+    description: product?.description || '',
+  };
+
+  const optCfg = product?.metadata?.options_config;
+  unifiedState.groups = Array.isArray(optCfg?.groups)
+    ? optCfg.groups.map((g) => ({
+        name: String(g.name || ''),
+        kind: g.kind === 'color' ? 'color' : 'chip',
+        values: Array.isArray(g.values) ? g.values.map((v) => ({ ...v })) : [],
+      }))
+    : [];
+  unifiedState.variants = Array.isArray(optCfg?.variants)
+    ? optCfg.variants.map((c) => ({ ...c, options: { ...(c.options || {}) } }))
+    : [];
+
+  if (unifiedState.groups.length > 0) {
+    syncUnifiedVariantsFromGroups(true);
   }
-  renderVariantManager();
 
-  const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
-  if (fileInput) fileInput.value = '';
-  syncProductMediaPreview();
-
+  commitPhotoEditorState();
+  renderUnifiedProductEditor();
   modal.classList.add('is-active');
 }
 
@@ -1139,73 +1232,7 @@ function initAdminProductsPage(): void {
   if (!form) return;
 
   const modal = document.getElementById('admin-product-modal');
-  const previewBox = document.getElementById('prod-image-preview');
-  const fileInput = document.getElementById('prod-image-file') as HTMLInputElement | null;
-
-  document.getElementById('prod-photo-adjust-toggle')?.addEventListener('click', () => {
-    if (!photoState.url.trim()) return;
-    photoState.editing = !photoState.editing;
-    syncProductMediaPreview();
-  });
-
-  document.getElementById('prod-zoom-in')?.addEventListener('click', () => {
-    photoState.zoom = Math.min(2.5, Number((photoState.zoom + 0.15).toFixed(2)));
-    syncProductMediaPreview();
-  });
-
-  document.getElementById('prod-zoom-out')?.addEventListener('click', () => {
-    photoState.zoom = Math.max(1, Number((photoState.zoom - 0.15).toFixed(2)));
-    syncProductMediaPreview();
-  });
-
-  if (previewBox && !previewBox.dataset.dragBound) {
-    previewBox.dataset.dragBound = 'true';
-    let dragging = false;
-    let startClientX = 0;
-    let startClientY = 0;
-    let startPosX = 50;
-    let startPosY = 50;
-
-    previewBox.addEventListener('pointerdown', (e) => {
-      if (!photoState.editing || !photoState.url.trim()) return;
-      dragging = true;
-      startClientX = e.clientX;
-      startClientY = e.clientY;
-      startPosX = photoState.x;
-      startPosY = photoState.y;
-      previewBox.classList.add('is-dragging');
-      previewBox.setPointerCapture(e.pointerId);
-    });
-
-    previewBox.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const rect = previewBox.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dxPct = ((e.clientX - startClientX) / rect.width) * 100;
-      const dyPct = ((e.clientY - startClientY) / rect.height) * 100;
-      photoState.x = Math.min(100, Math.max(0, Math.round(startPosX - dxPct)));
-      photoState.y = Math.min(100, Math.max(0, Math.round(startPosY - dyPct)));
-      const img = previewBox.querySelector<HTMLImageElement>('img');
-      if (img) img.style.objectPosition = `${photoState.x}% ${photoState.y}%`;
-    });
-
-    const endDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      previewBox.classList.remove('is-dragging');
-    };
-    previewBox.addEventListener('pointerup', endDrag);
-    previewBox.addEventListener('pointercancel', endDrag);
-  }
-
-  document.getElementById('prod-image-clear')?.addEventListener('click', () => {
-    photoState.url = '';
-    photoState.x = 50;
-    photoState.y = 50;
-    photoState.zoom = 1;
-    if (fileInput) fileInput.value = '';
-    syncProductMediaPreview();
-  });
+  const ueContainer = document.getElementById('prod-unified-editor');
 
   document.getElementById('admin-btn-new-product')?.addEventListener('click', () => openProductModal(null));
   document.getElementById('admin-modal-close')?.addEventListener('click', () => modal?.classList.remove('is-active'));
@@ -1217,170 +1244,221 @@ function initAdminProductsPage(): void {
     renderProductsList((e.target as HTMLInputElement).value);
   });
 
-  // Image file upload to `site-assets`
-  fileInput?.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
-    try {
-      showToast('Uploading image to site-assets…', 'info');
-      const url = await uploadSiteAsset(file, 'products');
-      photoState.url = url;
-      photoState.x = 50;
-      photoState.y = 50;
-      photoState.zoom = 1;
-      syncProductMediaPreview();
-      showToast('Product image uploaded! Drag/zoom or click Confirm Changes.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Image upload failed', 'error');
-    }
-  });
+  if (ueContainer && !ueContainer.dataset.ueBound) {
+    ueContainer.dataset.ueBound = 'true';
 
-  const vmContainer = document.getElementById('prod-variant-manager');
-  if (vmContainer && !vmContainer.dataset.vmBound) {
-    vmContainer.dataset.vmBound = 'true';
+    let dragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let startPosX = 50;
+    let startPosY = 50;
 
-    vmContainer.addEventListener('click', (e) => {
-      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-vm-action]');
-      if (!target) return;
-      const action = target.dataset.vmAction;
-      const gIdx = Number(target.dataset.g);
-      const vIdx = Number(target.dataset.v);
-      const cIdx = Number(target.dataset.c);
+    ueContainer.addEventListener('pointerdown', (e) => {
+      const box = (e.target as HTMLElement).closest<HTMLElement>('#prod-image-preview');
+      if (!box || !photoState.editing || !photoState.url.trim()) return;
+      dragging = true;
+      startClientX = e.clientX;
+      startClientY = e.clientY;
+      startPosX = photoState.x;
+      startPosY = photoState.y;
+      box.classList.add('is-dragging');
+      box.setPointerCapture(e.pointerId);
+    });
+
+    ueContainer.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const box = document.getElementById('prod-image-preview');
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dxPct = ((e.clientX - startClientX) / rect.width) * 100;
+      const dyPct = ((e.clientY - startClientY) / rect.height) * 100;
+      photoState.x = Math.min(100, Math.max(0, Math.round(startPosX - dxPct)));
+      photoState.y = Math.min(100, Math.max(0, Math.round(startPosY - dyPct)));
+      const img = box.querySelector<HTMLImageElement>('img');
+      if (img) img.style.objectPosition = `${photoState.x}% ${photoState.y}%`;
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      document.getElementById('prod-image-preview')?.classList.remove('is-dragging');
+    };
+    ueContainer.addEventListener('pointerup', endDrag);
+    ueContainer.addEventListener('pointercancel', endDrag);
+
+    ueContainer.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+
+      if (target.closest('#prod-photo-adjust-toggle')) {
+        if (!photoState.url.trim()) return;
+        photoState.editing = !photoState.editing;
+        syncProductMediaPreview();
+        return;
+      }
+      if (target.closest('#prod-zoom-in')) {
+        photoState.zoom = Math.min(2.5, Number((photoState.zoom + 0.15).toFixed(2)));
+        syncProductMediaPreview();
+        return;
+      }
+      if (target.closest('#prod-zoom-out')) {
+        photoState.zoom = Math.max(1, Number((photoState.zoom - 0.15).toFixed(2)));
+        syncProductMediaPreview();
+        return;
+      }
+      if (target.closest('#prod-image-clear')) {
+        const active = getActiveItemTarget();
+        active.image_url = '';
+        if (unifiedState.variants.length === 0 || unifiedState.activeVariantIdx === 0) {
+          photoState.url = '';
+          photoState.x = 50;
+          photoState.y = 50;
+          photoState.zoom = 1;
+        }
+        syncProductMediaPreview();
+        return;
+      }
+
+      const actionEl = target.closest<HTMLElement>('[data-ue-action]');
+      if (!actionEl) return;
+      const action = actionEl.dataset.ueAction;
+      const gIdx = Number(actionEl.dataset.g);
+      const vIdx = Number(actionEl.dataset.v);
 
       if (action === 'add-color-group') {
-        variantEditorState.groups.push({
+        const wasEmpty = unifiedState.variants.length === 0;
+        unifiedState.groups.unshift({
           name: 'Color',
           kind: 'color',
           values: [{ label: 'Black', hex: '#111827', default: true }],
         });
-        syncVariantCombinationsFromGroups();
+        syncUnifiedVariantsFromGroups(wasEmpty);
       } else if (action === 'add-chip-group') {
-        variantEditorState.groups.push({
+        const wasEmpty = unifiedState.variants.length === 0;
+        unifiedState.groups.push({
           name: 'Storage',
           kind: 'chip',
           values: [{ label: '128GB', default: true }],
         });
-        syncVariantCombinationsFromGroups();
+        syncUnifiedVariantsFromGroups(wasEmpty);
       } else if (action === 'remove-group' && Number.isInteger(gIdx)) {
-        variantEditorState.groups.splice(gIdx, 1);
-        syncVariantCombinationsFromGroups();
+        unifiedState.groups.splice(gIdx, 1);
+        syncUnifiedVariantsFromGroups(false);
       } else if (action === 'add-val' && Number.isInteger(gIdx)) {
-        const g = variantEditorState.groups[gIdx];
-        if (g) {
-          g.values.push(g.kind === 'color' ? { label: '', hex: '#334155' } : { label: '' });
-          syncVariantCombinationsFromGroups();
+        const g = unifiedState.groups[gIdx];
+        const labelInput = ueContainer.querySelector<HTMLInputElement>(`[data-ue-new-val="${gIdx}"]`);
+        const hexInput = ueContainer.querySelector<HTMLInputElement>(`[data-ue-new-hex="${gIdx}"]`);
+        const label = (labelInput?.value || '').trim();
+        if (!label) {
+          showToast(`Enter a ${g?.kind === 'color' ? 'color' : 'option'} name first.`, 'info');
+          labelInput?.focus();
+          return;
+        }
+        if (g && !g.values.some((v) => v.label.toLowerCase() === label.toLowerCase())) {
+          g.values.push(
+            g.kind === 'color'
+              ? { label, hex: hexInput?.value || '#1e293b' }
+              : { label }
+          );
+          syncUnifiedVariantsFromGroups(false);
         }
       } else if (action === 'remove-val' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const g = variantEditorState.groups[gIdx];
+        const g = unifiedState.groups[gIdx];
         if (g) {
           g.values.splice(vIdx, 1);
-          syncVariantCombinationsFromGroups();
+          if (!g.values.length) {
+            unifiedState.groups.splice(gIdx, 1);
+          }
+          syncUnifiedVariantsFromGroups(false);
         }
-      } else if (action === 'clear-val-img' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const val = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (val) delete val.image_url;
-      } else if (action === 'clear-combo-img' && Number.isInteger(cIdx)) {
-        const combo = variantEditorState.variants?.[cIdx];
-        if (combo) delete combo.image_url;
+      } else if (action === 'select-variant') {
+        const idx = Number(actionEl.dataset.vIdx);
+        if (Number.isInteger(idx) && idx >= 0 && idx < unifiedState.variants.length) {
+          unifiedState.activeVariantIdx = idx;
+          photoState.editing = false;
+        }
+      } else if (action === 'apply-color-photo') {
+        const activeCombo = unifiedState.variants[unifiedState.activeVariantIdx];
+        const colorTarget = getColorOptionForCombo(activeCombo);
+        const imgUrl = (activeCombo?.image_url || '').trim();
+        if (colorTarget && imgUrl) {
+          unifiedState.variants.forEach((v) => {
+            if (v.options?.[colorTarget.groupName] === colorTarget.label) {
+              v.image_url = imgUrl;
+            }
+          });
+          showToast(`Copied photo to all ${colorTarget.label} variants.`, 'success');
+        }
+        return;
+      } else if (action === 'apply-details-all') {
+        const active = getActiveItemTarget();
+        const desc = (active.description || '').trim();
+        unifiedState.variants.forEach((v) => {
+          v.description = desc;
+        });
+        showToast('Copied details to all variants.', 'success');
+        return;
       } else {
         return;
       }
 
-      renderVariantManager();
-      syncTotalStockFromVariants();
+      renderUnifiedProductEditor();
     });
 
-    vmContainer.addEventListener('input', (e) => {
-      const target = e.target as HTMLInputElement | HTMLSelectElement | null;
-      if (!target || !target.dataset.vmField) return;
-      const field = target.dataset.vmField;
-      const gIdx = Number(target.dataset.g);
-      const vIdx = Number(target.dataset.v);
-      const cIdx = Number(target.dataset.c);
-
-      if (field === 'group-name' && Number.isInteger(gIdx)) {
-        const g = variantEditorState.groups[gIdx];
-        if (g) {
-          g.name = target.value;
-          syncVariantCombinationsFromGroups();
-        }
-      } else if (field === 'val-label' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const v = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (v) {
-          v.label = target.value;
-          syncVariantCombinationsFromGroups();
-        }
-      } else if (field === 'val-hex' && Number.isInteger(gIdx) && Number.isInteger(vIdx)) {
-        const v = variantEditorState.groups[gIdx]?.values[vIdx];
-        if (v) v.hex = target.value;
-      } else if (field === 'combo-stock' && Number.isInteger(cIdx)) {
-        const combo = variantEditorState.variants?.[cIdx];
-        if (combo) {
-          const num = parseInt(target.value, 10);
-          if (target.value.trim() === '' || isNaN(num)) delete combo.stock;
-          else combo.stock = Math.max(0, num);
-        }
-      } else if (field === 'combo-price' && Number.isInteger(cIdx)) {
-        const combo = variantEditorState.variants?.[cIdx];
-        if (combo) {
-          const num = Number(target.value);
-          if (target.value.trim() === '' || !Number.isFinite(num)) delete combo.price;
-          else combo.price = Math.max(0, num);
-        }
-      } else if (field === 'combo-desc' && Number.isInteger(cIdx)) {
-        const combo = variantEditorState.variants?.[cIdx];
-        if (combo) {
-          if (target.value.trim() === '') delete combo.description;
-          else combo.description = target.value;
-        }
+    ueContainer.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLInputElement | null;
+      if (e.key === 'Enter' && target && target.dataset.ueNewVal !== undefined) {
+        e.preventDefault();
+        const gIdx = Number(target.dataset.ueNewVal);
+        ueContainer.querySelector<HTMLButtonElement>(`[data-ue-action="add-val"][data-g="${gIdx}"]`)?.click();
       }
-
-      syncTotalStockFromVariants();
     });
 
-    vmContainer.addEventListener('change', async (e) => {
-      const target = e.target as HTMLInputElement | HTMLSelectElement | null;
-      if (!target) return;
+    ueContainer.addEventListener('input', (e) => {
+      const target = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!target || !target.dataset.ueField) return;
+      const field = target.dataset.ueField;
+      const active = getActiveItemTarget();
 
-      if (target.dataset.vmField === 'group-kind') {
-        const gIdx = Number(target.dataset.g);
-        const g = variantEditorState.groups[gIdx];
-        if (g) {
-          g.kind = target.value === 'color' ? 'color' : 'chip';
-          renderVariantManager();
-          syncTotalStockFromVariants();
-        }
-        return;
+      if (field === 'price') {
+        const num = Number(target.value);
+        active.price = Number.isFinite(num) && num >= 0 ? num : 0;
+      } else if (field === 'originalPrice') {
+        const num = Number(target.value);
+        if (target.value.trim() === '' || !Number.isFinite(num)) delete active.originalPrice;
+        else active.originalPrice = Math.max(0, num);
+      } else if (field === 'stock') {
+        const num = parseInt(target.value, 10);
+        active.stock = isNaN(num) || num < 0 ? 0 : num;
+      } else if (field === 'badge') {
+        active.badge = target.value;
+      } else if (field === 'description') {
+        active.description = target.value;
       }
 
-      if (target.dataset.vmField === 'group-name' || target.dataset.vmField === 'val-label') {
-        renderVariantManager();
-        return;
-      }
+      refreshUnifiedSummaryOnly();
+    });
 
-      const uploadKind = target.dataset.vmUpload;
-      if (uploadKind && target instanceof HTMLInputElement) {
-        const file = target.files?.[0];
-        if (!file) return;
-        try {
-          showToast('Uploading variant image...', 'info');
-          const publicUrl = await uploadSiteAsset(file, 'products');
-          if (uploadKind === 'val-img') {
-            const gIdx = Number(target.dataset.g);
-            const vIdx = Number(target.dataset.v);
-            const val = variantEditorState.groups[gIdx]?.values[vIdx];
-            if (val) val.image_url = publicUrl;
-          } else if (uploadKind === 'combo-img') {
-            const cIdx = Number(target.dataset.c);
-            const combo = variantEditorState.variants?.[cIdx];
-            if (combo) combo.image_url = publicUrl;
-          }
-          renderVariantManager();
-          syncTotalStockFromVariants();
-          showToast('Variant image uploaded!', 'success');
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Variant image upload failed', 'error');
+    ueContainer.addEventListener('change', async (e) => {
+      const target = e.target as HTMLInputElement | null;
+      if (!target || target.id !== 'prod-image-file') return;
+      const file = target.files?.[0];
+      if (!file) return;
+      try {
+        showToast('Uploading image to site-assets…', 'info');
+        const url = await uploadSiteAsset(file, 'products');
+        const active = getActiveItemTarget();
+        active.image_url = url;
+        if (unifiedState.variants.length === 0 || unifiedState.activeVariantIdx === 0) {
+          photoState.url = url;
+          photoState.x = 50;
+          photoState.y = 50;
+          photoState.zoom = 1;
         }
+        renderUnifiedProductEditor();
+        showToast('Photo uploaded!', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Image upload failed', 'error');
       }
     });
   }
@@ -1389,27 +1467,28 @@ function initAdminProductsPage(): void {
     e.preventDefault();
     commitPhotoEditorState();
     photoState.editing = false;
-    syncProductMediaPreview();
-    syncTotalStockFromVariants();
 
     const idStr = (document.getElementById('prod-id') as HTMLInputElement).value.trim();
     const name = (document.getElementById('prod-name') as HTMLInputElement).value.trim();
     const category = (document.getElementById('prod-category') as HTMLSelectElement).value;
-    const price = Number((document.getElementById('prod-price') as HTMLInputElement).value);
-    const originalPriceVal = (document.getElementById('prod-original-price') as HTMLInputElement).value.trim();
-    const badge = (document.getElementById('prod-badge') as HTMLInputElement).value.trim();
-    const stock = parseInt((document.getElementById('prod-stock') as HTMLInputElement).value, 10);
-    const imageUrl = photoState.savedUrl.trim();
+
+    const hasVariants = unifiedState.variants.length > 0;
+    const mainItem = hasVariants ? unifiedState.variants[0] : unifiedState.baseItem;
+    const price = Number(mainItem.price ?? unifiedState.baseItem.price ?? 0);
+    const originalPriceVal = mainItem.originalPrice;
+    const badge = (mainItem.badge || '').trim();
+    const stock = getMainProductStockTotal();
+    const imageUrl = (mainItem.image_url || '').trim();
     const posX = Math.round(photoState.savedX);
     const posY = Math.round(photoState.savedY);
     const zoom = Number(photoState.savedZoom.toFixed(2));
-    const description = (document.getElementById('prod-description') as HTMLTextAreaElement).value.trim();
-    const optionsConfig = buildCleanedOptionsConfig();
+    const description = (mainItem.description || '').trim();
+    const optionsConfig = buildUnifiedOptionsConfig();
 
     const existing = idStr ? adminProducts.find((p) => p.id === parseInt(idStr, 10)) : null;
     const metadata: Record<string, unknown> = {
       ...(existing?.metadata || {}),
-      originalPrice: originalPriceVal ? Number(originalPriceVal) : price,
+      originalPrice: typeof originalPriceVal === 'number' && Number.isFinite(originalPriceVal) ? originalPriceVal : price,
       badge: badge || undefined,
       image_position: `${posX}% ${posY}%`,
       image_zoom: zoom,

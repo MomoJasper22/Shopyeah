@@ -76,6 +76,7 @@ interface ComputedVariant {
   originalPrice: number;
   image: string;
   description: string;
+  badge: string;
   stock: number;
   heroDeal?: boolean;
   heroSlideId?: string;
@@ -502,9 +503,15 @@ function computeVariant(
       : product.price + delta;
 
   const originalDelta = comboPrice !== null ? comboPrice - product.price : delta;
+  const comboOriginal =
+    combo && typeof combo.originalPrice === 'number' && Number.isFinite(combo.originalPrice)
+      ? combo.originalPrice
+      : null;
   const originalBase = heroDealOverride
-    ? Math.max(product.originalPrice || product.price, product.price) + originalDelta
-    : (product.originalPrice || product.price) + originalDelta;
+    ? Math.max(comboOriginal ?? product.originalPrice ?? product.price, product.price) + originalDelta
+    : comboOriginal !== null
+      ? comboOriginal
+      : (product.originalPrice || product.price) + originalDelta;
   const dealMarker = heroDealOverride ? `hero:${heroDealOverride.slideId}` : '';
 
   const colorImg = matchedValues.find((m) => m.groupKind === 'color' && m.value.image_url?.trim())?.value.image_url?.trim();
@@ -514,6 +521,7 @@ function computeVariant(
   const chipDesc = matchedValues.find((m) => m.groupKind === 'chip' && m.value.description?.trim())?.value.description?.trim();
   const anyOptDesc = matchedValues.find((m) => m.value.description?.trim())?.value.description?.trim();
   const description = combo?.description?.trim() || chipDesc || anyOptDesc || product.description || '';
+  const badge = combo?.badge?.trim() || product.badge || '';
 
   let stock = product.stock;
   if (combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
@@ -536,6 +544,7 @@ function computeVariant(
     originalPrice: Math.max(0, originalBase),
     image,
     description,
+    badge,
     stock,
     heroDeal: Boolean(heroDealOverride),
     heroSlideId: heroDealOverride?.slideId,
@@ -740,7 +749,7 @@ function buildDetailHTML(state: DetailState): string {
   return `
       <div class="pd-layout">
         <div class="pd-media">
-          <div class="pd-badges">
+          <div class="pd-badges" id="pd-badges">
             ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
           </div>
           <div id="pd-media-slot" style="width:100%;display:flex;align-items:center;justify-content:center;">
@@ -825,6 +834,13 @@ function updateDetailDynamic(): void {
       isBaseImage ? product.imagePosition : '50% 50%',
       isBaseImage ? product.imageZoom : 1
     );
+  }
+
+  const badgesEl = byId('pd-badges');
+  if (badgesEl) {
+    badgesEl.innerHTML = v.badge
+      ? `<span class="badge-tag badge-promo">${escapeHtml(v.badge)}</span>`
+      : '';
   }
 
   const descEl = byId('pd-desc');

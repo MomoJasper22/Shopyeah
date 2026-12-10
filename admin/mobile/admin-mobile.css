@@ -347,12 +347,15 @@ body.admin-mobile-profile-locked .admin-mobile-profile-logout {
   grid-template-columns: 1fr;
 }
 
-.admin-vm-val-row .form-input,
-.admin-vm-field-label .form-input,
-.admin-vm-field-label .form-textarea,
 .admin-vm-color-row .form-input,
-.admin-vm-chip-pill .form-input {
+.admin-vm-chip-pill .form-input,
+.admin-ue-add-inline .form-input {
   font-size: 16px;
+}
+
+.admin-ue-add-inline .form-input {
+  width: 105px;
+  height: 36px;
 }
 
 .admin-vm-color-row {
