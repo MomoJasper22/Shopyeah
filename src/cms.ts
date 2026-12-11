@@ -10,6 +10,67 @@ import { CACHE_KEYS, getCached, setCached } from './cache';
 let cachedContent: LandingContentMap | null = null;
 let previewListenerBound = false;
 
+export type CmsStorefrontPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
+
+export function getCurrentStorefrontPageKey(): CmsStorefrontPageKey | null {
+  if (typeof window === 'undefined') return null;
+  const p = window.location.pathname.toLowerCase();
+  if (p.includes('/admin/') || p.includes('cart.html') || p.includes('profile.html')) {
+    return null;
+  }
+  if (p.includes('product')) return 'products';
+  if (p.includes('aboutus')) return 'about';
+  if (p.includes('contact')) return 'contact';
+  if (p.includes('auth')) return 'auth';
+  if (p === '/' || p === '/mobile' || p === '/mobile/' || p.includes('index')) return 'home';
+  return null;
+}
+
+export function applyPageBackgroundContent(content: LandingContentMap): void {
+  if (typeof document === 'undefined') return;
+  const pageKey = getCurrentStorefrontPageKey();
+  const existingLayer = document.getElementById('cms-page-bg-layer');
+
+  if (!pageKey) {
+    existingLayer?.remove();
+    document.body.classList.remove('has-cms-page-bg');
+    return;
+  }
+
+  const imageUrl = (content[`bg_image_${pageKey}`] || '').trim();
+  const rawPos = (content[`bg_pos_${pageKey}`] || '50% 50%').trim();
+  const pos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
+  const rawZoom = Number(content[`bg_zoom_${pageKey}`]);
+  const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+
+  if (!imageUrl) {
+    existingLayer?.remove();
+    document.body.classList.remove('has-cms-page-bg');
+    return;
+  }
+
+  let layer = existingLayer;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'cms-page-bg-layer';
+    layer.className = 'cms-page-bg-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<img class="cms-page-bg-img" alt="" />';
+    document.body.insertBefore(layer, document.body.firstChild);
+  }
+
+  const img = layer.querySelector<HTMLImageElement>('.cms-page-bg-img');
+  if (img) {
+    if (img.getAttribute('src') !== imageUrl) {
+      img.src = imageUrl;
+    }
+    img.style.objectPosition = pos;
+    img.style.transformOrigin = pos;
+    img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+  }
+  document.body.classList.add('has-cms-page-bg');
+}
+
 export function getLatestLandingContent(): LandingContentMap {
   return cachedContent || {};
 }
@@ -191,6 +252,7 @@ export function applyLandingContent(content: LandingContentMap): void {
       heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
+  applyPageBackgroundContent(cachedContent || content);
   document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: cachedContent || content }));
 }
 

@@ -671,8 +671,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const lineItems = buildPaymongoLineItems(resolvedItems, discountAmount, shippingFee);
 
     const basicAuth = Buffer.from(`${pmAuth.key}:`).toString('base64');
-    // Omitting payment_method_types instructs PayMongo Checkout to display all
-    // online payment methods enabled on the merchant account (never COD).
+
+    // PayMongo requires payment_method_types on checkout_sessions.
+    // Query enabled online methods for this merchant first, with a safe online-only fallback.
+    const ALLOWED_ONLINE_METHODS = ['card', 'gcash', 'paymaya', 'grab_pay', 'qrph', 'billease', 'dob', 'dob_ubp'];
+    let paymentMethodTypes: string[] = [];
+    try {
+      const capRes = await fetch('https://api.paymongo.com/v1/merchants/capabilities/payment_methods', {
+        method: 'GET',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          Accept: 'application/json',
+        },
+      });
+      if (capRes.ok) {
+        const capJson = (await capRes.json().catch(() => null)) as {
+          data?: Array<{ id?: string; attributes?: { type?: string; enabled?: boolean } }>;
+        } | null;
+        if (Array.isArray(capJson?.data)) {
+          paymentMethodTypes = capJson.data
+            .filter((m) => m?.attributes?.enabled !== false)
+            .map((m) => (m?.attributes?.type || m?.id || '').trim().toLowerCase())
+            .filter((t) => Boolean(t) && ALLOWED_ONLINE_METHODS.includes(t));
+        }
+      }
+    } catch {
+      // Fall back to default online methods below.
+    }
+    if (paymentMethodTypes.length === 0) {
+      paymentMethodTypes = ['card', 'gcash', 'paymaya'];
+    }
+
     const pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
       method: 'POST',
       headers: {
@@ -693,6 +722,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             show_line_items: true,
             description: `SHOPYEAH Order ${trackingId}`,
             reference_number: trackingId,
+            payment_method_types: paymentMethodTypes,
             line_items: lineItems,
             success_url: successUrl,
             cancel_url: cancelUrl,

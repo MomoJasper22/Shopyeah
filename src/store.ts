@@ -52,7 +52,7 @@ const STANDARD_SHIPPING_FEE = 120;
 const VALID_PROMO_CODE = 'SHOPYEAH100';
 const PROMO_DISCOUNT_AMOUNT = 100;
 const COD_MAX_AMOUNT = 5000;
-const MAX_QTY = 10;
+const FALLBACK_QTY_SAFETY_CAP = 9999;
 
 interface HeroDealOverride {
   price: number;
@@ -184,7 +184,7 @@ function addToCart(
     return;
   }
 
-  const maxAllowed = Math.min(MAX_QTY, v.stock);
+  const maxAllowed = v.stock;
   const cart = getCart();
   const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
 
@@ -228,7 +228,7 @@ async function buyNow(
     showToast(`"${variant.title}"${variant.label ? ` (${variant.label})` : ''} is currently out of stock.`, 'error');
     return;
   }
-  const safeQty = Math.min(Math.min(MAX_QTY, variant.stock), Math.max(1, quantity));
+  const safeQty = Math.min(variant.stock, Math.max(1, quantity));
   const item = buildCartItem(product, variant, safeQty);
   setBuyNowItem(item);
   const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
@@ -358,26 +358,112 @@ function renderMediaOrPlaceholder(
 /**
  * Exact preserved Product Card HTML matching original style.css & app.js
  */
+function getVariantCombinationStock(product: Product, combo: ProductVariantCombination): number {
+  if (typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
+    return Math.max(0, Math.floor(combo.stock));
+  }
+  return Math.max(0, Math.floor(product.stock));
+}
+
+function getOptionValueTotalStock(
+  product: Product,
+  config: ProductOptionsConfig | null,
+  groupName: string,
+  val: ProductOptionValue
+): number {
+  if (typeof val.stock === 'number' && Number.isFinite(val.stock) && val.stock <= 0) {
+    return 0;
+  }
+  const variants = config?.variants;
+  if (Array.isArray(variants) && variants.length > 0) {
+    const matching = variants.filter((c) => c.options && c.options[groupName] === val.label);
+    if (matching.length > 0) {
+      return matching.reduce((sum, c) => sum + getVariantCombinationStock(product, c), 0);
+    }
+  }
+  if (typeof val.stock === 'number' && Number.isFinite(val.stock)) {
+    return Math.max(0, Math.floor(val.stock));
+  }
+  return Math.max(0, Math.floor(product.stock));
+}
+
+function isOptionValueAvailableForSelections(
+  product: Product,
+  config: ProductOptionsConfig | null,
+  groupIndex: number,
+  val: ProductOptionValue,
+  selections: Record<string, string>
+): boolean {
+  const groups = config?.groups || [];
+  const group = groups[groupIndex];
+  if (!group) return false;
+
+  if (typeof val.stock === 'number' && Number.isFinite(val.stock) && val.stock <= 0) {
+    return false;
+  }
+
+  const variants = config?.variants;
+  if (Array.isArray(variants) && variants.length > 0) {
+    // Primary group (index 0) stays clickable as long as ANY combination using it has stock > 0.
+    // Dependent groups (index > 0) require a stocked combination compatible with earlier selected groups.
+    const matching = variants.filter((c) => {
+      if (!c.options || c.options[group.name] !== val.label) return false;
+      for (let i = 0; i < groupIndex; i++) {
+        const prevGroup = groups[i];
+        const prevSel = selections[prevGroup.name];
+        if (prevSel && c.options[prevGroup.name] !== prevSel) return false;
+      }
+      return true;
+    });
+    if (matching.length > 0) {
+      return matching.some((c) => getVariantCombinationStock(product, c) > 0);
+    }
+  }
+
+  return getOptionValueTotalStock(product, config, group.name, val) > 0;
+}
+
+function isProductOutOfStock(product: Product): boolean {
+  if (product.stock <= 0) return true;
+  const config = getProductConfig(product);
+  const groups = config?.groups || [];
+  const variants = config?.variants || [];
+  if (variants.length > 0) {
+    return !variants.some((c) => getVariantCombinationStock(product, c) > 0);
+  }
+  if (groups.length > 0) {
+    return groups.some((g) => g.values.length > 0 && g.values.every((v) => typeof v.stock === 'number' && v.stock <= 0));
+  }
+  return false;
+}
+
 function createProductCardHTML(product: Product): string {
   const hasOptions = productHasOptions(product);
+  const outOfStock = isProductOutOfStock(product);
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : 0;
 
   return `
-      <article class="product-card" data-id="${product.id}" data-category="${escapeHtml(product.category)}">
+      <article class="product-card${outOfStock ? ' is-out-of-stock' : ''}" data-id="${product.id}" data-category="${escapeHtml(product.category)}">
         <div class="card-badges">
           <span class="badge-tag badge-category">${escapeHtml(product.category)}</span>
-          ${product.badge ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>` : ''}
+          ${
+            outOfStock
+              ? '<span class="badge-tag badge-out-of-stock">Out of Stock</span>'
+              : product.badge
+                ? `<span class="badge-tag badge-promo">${escapeHtml(product.badge)}</span>`
+                : ''
+          }
         </div>
         
-        <div class="product-image-container" data-open-product="${product.id}">
+        <div class="product-image-container" ${outOfStock ? 'aria-disabled="true"' : `data-open-product="${product.id}"`}>
           ${renderMediaOrPlaceholder(product.image, product.name, 'product-image', 'loading="lazy" width="300" height="300"', product.imagePosition, product.imageZoom)}
         </div>
 
         <div class="product-category-text">${escapeHtml(product.category)}</div>
-        <h3 class="product-title" title="${escapeHtml(product.name)}"><button type="button" class="product-open-btn" data-open-product="${product.id}">${escapeHtml(product.name)}</button></h3>
+        <h3 class="product-title" title="${escapeHtml(product.name)}"><button type="button" class="product-open-btn" ${outOfStock ? 'disabled aria-disabled="true"' : `data-open-product="${product.id}"`}>${escapeHtml(product.name)}</button></h3>
 
         <div class="product-rating" aria-label="Rated ${product.rating} out of 5 stars with ${product.reviews} reviews">
           <div class="stars-wrapper" aria-hidden="true">${renderStars(product.rating)}</div>
@@ -401,12 +487,15 @@ function createProductCardHTML(product: Product): string {
           type="button" 
           class="btn-add-cart" 
           data-product-id="${product.id}" 
-          aria-label="${hasOptions ? 'Check' : 'Add'} ${escapeHtml(product.name)}${hasOptions ? '' : ' to cart'}"
+          ${outOfStock ? 'disabled aria-disabled="true"' : ''}
+          aria-label="${outOfStock ? `${escapeHtml(product.name)} is out of stock` : `${hasOptions ? 'Check' : 'Add'} ${escapeHtml(product.name)}${hasOptions ? '' : ' to cart'}`}"
         >
           ${
-            hasOptions
-              ? `Check`
-              : `
+            outOfStock
+              ? `Out of Stock`
+              : hasOptions
+                ? `Check`
+                : `
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="9" cy="21" r="1"></circle>
             <circle cx="20" cy="21" r="1"></circle>
@@ -422,9 +511,10 @@ function createProductCardHTML(product: Product): string {
 function attachProductGridEventListeners(container: HTMLElement): void {
   container.querySelectorAll<HTMLButtonElement>('.btn-add-cart').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.disabled) return;
       const productId = parseInt(btn.getAttribute('data-product-id') || '', 10);
       const product = allProducts.find((p) => p.id === productId);
-      if (!product) return;
+      if (!product || isProductOutOfStock(product)) return;
       if (productHasOptions(product)) {
         openProductDetail(product.id, btn);
       } else {
@@ -436,7 +526,9 @@ function attachProductGridEventListeners(container: HTMLElement): void {
   container.querySelectorAll<HTMLElement>('[data-open-product]').forEach((el) => {
     el.addEventListener('click', () => {
       const pid = parseInt(el.getAttribute('data-open-product') || '', 10);
-      if (pid) openProductDetail(pid, el.matches('button') ? el : null);
+      const product = allProducts.find((p) => p.id === pid);
+      if (!pid || (product && isProductOutOfStock(product))) return;
+      openProductDetail(pid, el.matches('button') ? el : null);
     });
   });
 }
@@ -445,13 +537,43 @@ function attachProductGridEventListeners(container: HTMLElement): void {
    Preserved Product Detail Modal ("Check" View)
    ========================================================================== */
 
-function defaultSelections(config: ProductOptionsConfig | null): Record<string, string> {
+function defaultSelections(config: ProductOptionsConfig | null, product?: Product): Record<string, string> {
   const selections: Record<string, string> = {};
-  ((config && config.groups) || []).forEach((group) => {
-    const pick = group.values.find((v) => v.default) || group.values[0];
+  const groups = (config && config.groups) || [];
+  groups.forEach((group, gi) => {
+    const pick = product
+      ? group.values.find(
+          (v) => v.default && isOptionValueAvailableForSelections(product, config, gi, v, selections)
+        ) ||
+        group.values.find((v) =>
+          isOptionValueAvailableForSelections(product, config, gi, v, selections)
+        ) ||
+        group.values.find((v) => v.default) ||
+        group.values[0]
+      : group.values.find((v) => v.default) || group.values[0];
     if (pick) selections[group.name] = pick.label;
   });
   return selections;
+}
+
+function normalizeDependentSelections(
+  product: Product,
+  config: ProductOptionsConfig | null,
+  selections: Record<string, string>
+): void {
+  const groups = (config && config.groups) || [];
+  groups.forEach((group, gi) => {
+    const cur = group.values.find((v) => v.label === selections[group.name]);
+    if (cur && isOptionValueAvailableForSelections(product, config, gi, cur, selections)) {
+      return;
+    }
+    const nextAvail = group.values.find((v) =>
+      isOptionValueAvailableForSelections(product, config, gi, v, selections)
+    );
+    if (nextAvail) {
+      selections[group.name] = nextAvail.label;
+    }
+  });
 }
 
 function findMatchingVariantCombination(
@@ -588,16 +710,28 @@ function ensureDetailModal(): HTMLElement {
     const input = e.target as HTMLInputElement | null;
     if (!input || !detailState) return;
     if (input.matches('input[data-group]')) {
+      if (input.disabled) return;
       const groupName = input.getAttribute('data-group');
-      if (groupName) detailState.selections[groupName] = input.value;
+      if (groupName) {
+        detailState.selections[groupName] = input.value;
+        normalizeDependentSelections(detailState.product, detailState.config, detailState.selections);
+      }
       updateDetailDynamic();
     } else if (input.id === 'pd-qty-input') {
+      const v = computeVariant(
+        detailState.product,
+        detailState.selections,
+        detailState.heroDealOverride || null
+      );
+      const maxAllowed = v.stock > 0 ? v.stock : 0;
       let val = parseInt(input.value, 10);
       if (isNaN(val) || val < 1) {
-        val = 1;
-      } else if (val > MAX_QTY) {
-        val = MAX_QTY;
-        showToast(`Maximum quantity of ${MAX_QTY} per item`, 'info');
+        val = maxAllowed > 0 ? 1 : 0;
+      } else if (maxAllowed > 0 && val > maxAllowed) {
+        val = maxAllowed;
+        showToast(`Only ${maxAllowed} in stock`, 'info');
+      } else if (maxAllowed === 0) {
+        val = 0;
       }
       detailState.qty = val;
       input.value = String(val);
@@ -608,25 +742,26 @@ function ensureDetailModal(): HTMLElement {
   overlay.addEventListener('input', (e) => {
     const input = e.target as HTMLInputElement | null;
     if (input && input.id === 'pd-qty-input' && detailState) {
+      const v = computeVariant(
+        detailState.product,
+        detailState.selections,
+        detailState.heroDealOverride || null
+      );
+      const maxAllowed = v.stock > 0 ? v.stock : 0;
       let val = parseInt(input.value, 10);
       if (!isNaN(val) && val >= 1) {
-        if (val > MAX_QTY) {
-          val = MAX_QTY;
-          input.value = String(MAX_QTY);
-          showToast(`Maximum quantity of ${MAX_QTY} per item`, 'info');
+        if (maxAllowed > 0 && val > maxAllowed) {
+          val = maxAllowed;
+          input.value = String(maxAllowed);
+          showToast(`Only ${maxAllowed} in stock`, 'info');
         }
         detailState.qty = val;
-        const v = computeVariant(
-          detailState.product,
-          detailState.selections,
-          detailState.heroDealOverride || null
-        );
         const totalEl = document.getElementById('pd-total');
         if (totalEl) totalEl.textContent = formatPeso(v.price * val);
         const decBtn = document.getElementById('pd-qty-dec') as HTMLButtonElement | null;
         const incBtn = document.getElementById('pd-qty-inc') as HTMLButtonElement | null;
-        if (decBtn) decBtn.disabled = val <= 1;
-        if (incBtn) incBtn.disabled = val >= MAX_QTY;
+        if (decBtn) decBtn.disabled = val <= 1 || maxAllowed <= 0;
+        if (incBtn) incBtn.disabled = maxAllowed <= 0 || val >= maxAllowed;
       }
     }
   });
@@ -644,8 +779,14 @@ function ensureDetailModal(): HTMLElement {
     const target = e.target as HTMLElement;
     const qtyBtn = target.closest('[data-pd-qty]');
     if (qtyBtn) {
+      const v = computeVariant(
+        detailState.product,
+        detailState.selections,
+        detailState.heroDealOverride || null
+      );
+      if (v.stock <= 0) return;
       const step = qtyBtn.getAttribute('data-pd-qty') === 'inc' ? 1 : -1;
-      detailState.qty = Math.min(MAX_QTY, Math.max(1, detailState.qty + step));
+      detailState.qty = Math.min(v.stock, Math.max(1, detailState.qty + step));
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
       if (qtyInput) qtyInput.value = String(detailState.qty);
       updateDetailDynamic();
@@ -654,28 +795,30 @@ function ensureDetailModal(): HTMLElement {
 
     const addBtn = target.closest('#pd-add') as HTMLButtonElement | null;
     if (addBtn) {
+      const { product, selections, heroDealOverride } = detailState;
+      const v = computeVariant(product, selections, heroDealOverride || null);
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
-      if (qtyInput) {
+      if (qtyInput && v.stock > 0) {
         const val = parseInt(qtyInput.value, 10);
         if (!isNaN(val) && val >= 1) {
-          detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
+          detailState.qty = Math.min(v.stock, Math.max(1, val));
         }
       }
-      const { product, selections, qty, heroDealOverride } = detailState;
-      addToCart(product, qty, addBtn, computeVariant(product, selections, heroDealOverride || null));
+      addToCart(product, detailState.qty, addBtn, v);
       return;
     }
 
     if (target.closest('#pd-buy')) {
+      const { product, selections, heroDealOverride } = detailState;
+      const v = computeVariant(product, selections, heroDealOverride || null);
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
-      if (qtyInput) {
+      if (qtyInput && v.stock > 0) {
         const val = parseInt(qtyInput.value, 10);
         if (!isNaN(val) && val >= 1) {
-          detailState.qty = Math.min(MAX_QTY, Math.max(1, val));
+          detailState.qty = Math.min(v.stock, Math.max(1, val));
         }
       }
-      const { product, selections, qty, heroDealOverride } = detailState;
-      void buyNow(product, qty, computeVariant(product, selections, heroDealOverride || null));
+      void buyNow(product, detailState.qty, v);
     }
   });
 
@@ -714,22 +857,26 @@ function buildDetailHTML(state: DetailState): string {
       const selected = state.selections[group.name];
       const items = group.values
         .map((v) => {
+          const available = isOptionValueAvailableForSelections(product, config, gi, v, state.selections);
           const checked = v.label === selected ? 'checked' : '';
-          const common = `type="radio" name="pd-opt-${gi}" value="${escapeHtml(v.label)}" data-group="${escapeHtml(group.name)}" ${checked}`;
+          const disabledAttr = available ? '' : 'disabled aria-disabled="true"';
+          const oosClass = available ? '' : ' is-out-of-stock';
+          const titleText = available ? v.label : `${v.label} (Out of Stock)`;
+          const common = `type="radio" name="pd-opt-${gi}" value="${escapeHtml(v.label)}" data-group="${escapeHtml(group.name)}" ${checked} ${disabledAttr}`;
           if (group.kind === 'color') {
             return `
-                <label class="pd-swatch" title="${escapeHtml(v.label)}">
-                  <input ${common} aria-label="${escapeHtml(v.label)}">
+                <label class="pd-swatch${oosClass}" title="${escapeHtml(titleText)}">
+                  <input ${common} aria-label="${escapeHtml(titleText)}">
                   <span class="pd-swatch-face" style="background:${escapeHtml(v.hex || '#cbd5e1')}"></span>
                 </label>`;
           }
           const delta = formatDelta(v.delta);
           return `
-              <label class="pd-chip">
+              <label class="pd-chip${oosClass}" title="${escapeHtml(titleText)}">
                 <input ${common}>
                 <span class="pd-chip-face">
                   <span class="pd-chip-label">${escapeHtml(v.label)}</span>
-                  ${delta ? `<span class="pd-chip-delta">${delta}</span>` : ''}
+                  ${available ? (delta ? `<span class="pd-chip-delta">${delta}</span>` : '') : `<span class="pd-chip-delta">Out of stock</span>`}
                 </span>
               </label>`;
         })
@@ -784,7 +931,7 @@ function buildDetailHTML(state: DetailState): string {
             </div>
             <div class="pd-qty" role="group" aria-labelledby="pd-qty-label">
               <button type="button" class="pd-qty-btn" data-pd-qty="dec" id="pd-qty-dec" aria-label="Decrease quantity">−</button>
-              <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" max="${MAX_QTY}" value="${state.qty || 1}" aria-label="Quantity">
+              <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" max="${Math.max(1, product.stock || 1)}" value="${state.qty || 1}" aria-label="Quantity">
               <button type="button" class="pd-qty-btn" data-pd-qty="inc" id="pd-qty-inc" aria-label="Increase quantity">+</button>
             </div>
           </div>
@@ -813,14 +960,43 @@ function buildDetailHTML(state: DetailState): string {
 
 function updateDetailDynamic(): void {
   if (!detailState) return;
-  const { product, selections, heroDealOverride } = detailState;
+  const { product, config, selections, heroDealOverride } = detailState;
   const v = computeVariant(product, selections, heroDealOverride || null);
-  const maxAllowed = v.stock > 0 ? Math.min(MAX_QTY, v.stock) : 1;
-  if (detailState.qty > maxAllowed) {
-    detailState.qty = maxAllowed;
+  const maxAllowed = v.stock > 0 ? v.stock : 0;
+  if (maxAllowed === 0) {
+    detailState.qty = 0;
+  } else {
+    if (detailState.qty < 1) detailState.qty = 1;
+    if (detailState.qty > maxAllowed) detailState.qty = maxAllowed;
   }
   const qty = detailState.qty;
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  // Refresh availability & disabled states on every option swatch/chip
+  ((config && config.groups) || []).forEach((group, gi) => {
+    const selectedLabel = selections[group.name] || '';
+    document
+      .querySelectorAll<HTMLInputElement>(`#product-detail-modal input[name="pd-opt-${gi}"]`)
+      .forEach((radio) => {
+        const valObj = group.values.find((gv) => gv.label === radio.value);
+        if (!valObj) return;
+        const available = isOptionValueAvailableForSelections(product, config, gi, valObj, selections);
+        radio.disabled = !available;
+        radio.checked = radio.value === selectedLabel;
+        if (available) radio.removeAttribute('aria-disabled');
+        else radio.setAttribute('aria-disabled', 'true');
+
+        const labelEl = radio.closest('label');
+        if (labelEl) {
+          labelEl.classList.toggle('is-out-of-stock', !available);
+          labelEl.title = available ? valObj.label : `${valObj.label} (Out of Stock)`;
+          const deltaEl = labelEl.querySelector('.pd-chip-delta');
+          if (deltaEl && group.kind !== 'color') {
+            deltaEl.textContent = available ? formatDelta(valObj.delta) : 'Out of stock';
+          }
+        }
+      });
+  });
 
   const mediaSlot = byId('pd-media-slot');
   if (mediaSlot && mediaSlot.dataset.currentImage !== v.image) {
@@ -871,13 +1047,14 @@ function updateDetailDynamic(): void {
   }
 
   const totalEl = byId('pd-total');
-  if (totalEl) totalEl.textContent = formatPeso(v.price * qty);
+  if (totalEl) totalEl.textContent = formatPeso(v.price * Math.max(0, qty));
 
   const qtyInput = byId<HTMLInputElement>('pd-qty-input');
   if (qtyInput) {
-    qtyInput.max = String(maxAllowed);
+    qtyInput.max = String(Math.max(0, maxAllowed));
+    qtyInput.disabled = v.stock <= 0;
     if (document.activeElement !== qtyInput) {
-      qtyInput.value = String(qty);
+      qtyInput.value = String(v.stock > 0 ? qty : 0);
     }
   }
   const decBtn = byId<HTMLButtonElement>('pd-qty-dec');
@@ -908,14 +1085,14 @@ function openProductDetail(
   heroDealOverride: HeroDealOverride | null = null
 ): void {
   const product = allProducts.find((p) => p.id === productId);
-  if (!product) return;
+  if (!product || isProductOutOfStock(product)) return;
 
   const overlay = ensureDetailModal();
   const config = getProductConfig(product);
   detailState = {
     product,
     config,
-    selections: defaultSelections(config),
+    selections: defaultSelections(config, product),
     qty: 1,
     heroDealOverride,
   };
@@ -1034,7 +1211,8 @@ async function initHomePage(): Promise<void> {
   const buildSlideHTML = (item: HeroFeaturedItem, isClone = false): string => {
     const product = resolveHeroProduct(item.product_id);
     const title = item.title || product?.name || 'Featured Product';
-    const badge = item.badge_label || product?.badge || '';
+    const outOfStock = product ? isProductOutOfStock(product) : false;
+    const badge = outOfStock ? 'Out of Stock' : item.badge_label || product?.badge || '';
     const displayPrice = formatSlidePriceDisplay(item.price, product);
     const mediaHtml = renderMediaOrPlaceholder(
       product?.image || '',
@@ -1046,11 +1224,11 @@ async function initHomePage(): Promise<void> {
     );
 
     return `
-      <div class="hero-slide" ${isClone ? 'aria-hidden="true"' : ''}>
+      <div class="hero-slide${outOfStock ? ' is-out-of-stock' : ''}" ${isClone ? 'aria-hidden="true"' : ''}>
         <div class="hero-card-media">${mediaHtml}</div>
         <div class="hero-card-meta">
           <div>
-            ${badge ? `<span class="hero-card-badge">${escapeHtml(badge)}</span>` : ''}
+            ${badge ? `<span class="hero-card-badge${outOfStock ? ' is-out-of-stock' : ''}">${escapeHtml(badge)}</span>` : ''}
             <div class="hero-card-title">${escapeHtml(title)}</div>
           </div>
           <div class="hero-card-price">${escapeHtml(displayPrice)}</div>
@@ -1066,11 +1244,15 @@ async function initHomePage(): Promise<void> {
     if (!heroDealBtn || !activeHeroItems.length) return;
     const item = activeHeroItems[realIdx] || activeHeroItems[0];
     const product = resolveHeroProduct(item.product_id);
+    const outOfStock = product ? isProductOutOfStock(product) : false;
     const productId = product ? product.id : parseInt(item.product_id, 10) || 1;
     const parsedOverride = parsePesoPrice(item.price);
     heroDealBtn.setAttribute('data-open-product', String(productId));
     heroDealBtn.setAttribute('data-hero-slide-id', item.id);
     heroDealBtn.setAttribute('data-hero-deal-price', parsedOverride !== null ? String(parsedOverride) : '');
+    heroDealBtn.disabled = outOfStock;
+    heroDealBtn.classList.toggle('is-out-of-stock', outOfStock);
+    heroDealBtn.textContent = outOfStock ? 'Out of Stock' : 'View Deal';
   };
 
   const syncHeroCarousel = (cmsContent?: LandingContentMap) => {
@@ -1208,6 +1390,7 @@ async function initHomePage(): Promise<void> {
   if (heroDealBtn && !heroDealBtn.dataset.dealBound) {
     heroDealBtn.dataset.dealBound = 'true';
     heroDealBtn.addEventListener('click', () => {
+      if (heroDealBtn.disabled) return;
       const pid = parseInt(heroDealBtn.getAttribute('data-open-product') || '1', 10);
       const rawDealPrice = heroDealBtn.getAttribute('data-hero-deal-price');
       const slideId = heroDealBtn.getAttribute('data-hero-slide-id') || 'slide-1';
@@ -1565,15 +1748,46 @@ async function initCartPage(): Promise<void> {
   });
 }
 
+function getCartItemAvailableStock(item: CartItem): number | null {
+  const product = allProducts.find((p) => p.id === item.id);
+  if (!product) return null;
+  const v = computeVariant(product, item.options || {});
+  return v.stock;
+}
+
 async function renderCartView(): Promise<void> {
   const cartRoot = document.getElementById('cart-page-root');
   if (!cartRoot) return;
 
-  const cart = getCartItems();
+  if (allProducts.length === 0) {
+    await fetchProducts();
+  }
+
+  let cart = getCartItems();
+  // Clamp any cart quantity that exceeds current live database stock (when stocked > 0)
+  let cartAdjusted = false;
+  cart = cart.map((item) => {
+    const liveStock = getCartItemAvailableStock(item);
+    if (liveStock !== null && liveStock > 0 && item.quantity > liveStock) {
+      cartAdjusted = true;
+      return { ...item, quantity: liveStock };
+    }
+    return item;
+  });
+  if (cartAdjusted) {
+    setCartItems(cart);
+    showToast('Adjusted cart quantities to match available stock.', 'info');
+  }
+
   const itemCount = cart.reduce((total, item) => total + (item.quantity || 1), 0);
   const productsLink = isMobilePath() ? '/mobile/product.html' : '/product.html';
   const cartLink = isMobilePath() ? '/mobile/cart.html' : '/cart.html';
   const ordersProfileLink = getProfilePageUrl('tab=orders');
+
+  const hasUnavailableCartItem = cart.some((item) => {
+    const stock = getCartItemAvailableStock(item);
+    return stock !== null && (stock <= 0 || item.quantity > stock);
+  });
 
   if (cart.length === 0) {
     cartRoot.innerHTML = `
@@ -1636,22 +1850,33 @@ async function renderCartView(): Promise<void> {
 
           <div class="cart-items-list">
             ${cart
-              .map(
-                (item) => `
-              <div class="cart-item-row" data-key="${escapeHtml(itemKey(item))}">
+              .map((item) => {
+                const liveStock = getCartItemAvailableStock(item);
+                const maxQty = liveStock !== null ? Math.max(1, liveStock) : FALLBACK_QTY_SAFETY_CAP;
+                const isOos = liveStock !== null && liveStock <= 0;
+                const decDisabled = item.quantity <= 1 || isOos ? 'disabled' : '';
+                const incDisabled = isOos || (liveStock !== null && item.quantity >= liveStock) ? 'disabled' : '';
+                const stockBadge =
+                  liveStock === null
+                    ? ''
+                    : liveStock <= 0
+                      ? '<span class="cart-item-stock is-out">Out of Stock</span>'
+                      : `<span class="cart-item-stock">${liveStock} in stock</span>`;
+                return `
+              <div class="cart-item-row${isOos ? ' is-out-of-stock' : ''}" data-key="${escapeHtml(itemKey(item))}">
                 ${renderMediaOrPlaceholder(item.image, item.name, 'cart-item-thumb', 'loading="lazy"')}
                 
                 <div class="cart-item-details">
                   <span class="cart-item-category">${escapeHtml(item.category)}</span>
                   <h3 class="cart-item-title">${escapeHtml(item.name)}</h3>
                   ${item.variantLabel ? `<span class="cart-item-variant">${escapeHtml(item.variantLabel)}</span>` : ''}
-                  <span class="cart-item-unit-price">${formatPeso(item.price)} each</span>
+                  <span class="cart-item-unit-price">${formatPeso(item.price)} each ${stockBadge}</span>
                 </div>
 
                 <div class="qty-controller">
-                  <button type="button" class="qty-btn btn-qty-dec" data-key="${escapeHtml(itemKey(item))}" aria-label="Decrease quantity for ${escapeHtml(item.name)}">−</button>
-                  <input type="number" min="1" max="${MAX_QTY}" class="qty-input" value="${item.quantity}" data-key="${escapeHtml(itemKey(item))}" aria-label="Quantity for ${escapeHtml(item.name)}">
-                  <button type="button" class="qty-btn btn-qty-inc" data-key="${escapeHtml(itemKey(item))}" aria-label="Increase quantity for ${escapeHtml(item.name)}">+</button>
+                  <button type="button" class="qty-btn btn-qty-dec" data-key="${escapeHtml(itemKey(item))}" ${decDisabled} aria-label="Decrease quantity for ${escapeHtml(item.name)}">−</button>
+                  <input type="number" min="1" max="${maxQty}" class="qty-input" value="${item.quantity}" data-key="${escapeHtml(itemKey(item))}" ${isOos ? 'disabled' : ''} aria-label="Quantity for ${escapeHtml(item.name)}">
+                  <button type="button" class="qty-btn btn-qty-inc" data-key="${escapeHtml(itemKey(item))}" ${incDisabled} aria-label="Increase quantity for ${escapeHtml(item.name)}">+</button>
                 </div>
 
                 <div class="cart-item-subtotal">
@@ -1662,8 +1887,8 @@ async function renderCartView(): Promise<void> {
                   <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
               </div>
-            `
-              )
+            `;
+              })
               .join('')}
           </div>
         </section>
@@ -1730,8 +1955,8 @@ async function renderCartView(): Promise<void> {
             <span class="total-amount">${formatPeso(grandTotal)}</span>
           </div>
 
-          <button type="button" class="btn btn-block btn-lg" id="btn-proceed-checkout">
-            Proceed to Checkout
+          <button type="button" class="btn btn-block btn-lg" id="btn-proceed-checkout" ${hasUnavailableCartItem ? 'disabled aria-disabled="true"' : ''}>
+            ${hasUnavailableCartItem ? 'Remove Out-of-Stock Items to Checkout' : 'Proceed to Checkout'}
           </button>
 
           <div class="checkout-trust-badges">
@@ -1843,8 +2068,14 @@ function attachCartEventListeners(grandTotal: number): void {
       const key = btn.getAttribute('data-key') || '';
       const item = getCartItems().find((i) => itemKey(i) === key);
       if (item) {
-        if (item.quantity >= MAX_QTY) {
-          showToast(`Maximum quantity of ${MAX_QTY} allowed per item`, 'info');
+        const liveStock = getCartItemAvailableStock(item);
+        const maxQty = liveStock !== null ? liveStock : FALLBACK_QTY_SAFETY_CAP;
+        if (maxQty <= 0) {
+          showToast(`"${item.name}" is out of stock.`, 'error');
+          return;
+        }
+        if (item.quantity >= maxQty) {
+          showToast(`Only ${maxQty} in stock for this item`, 'info');
           return;
         }
         updateCartQuantity(key, item.quantity + 1);
@@ -1855,11 +2086,14 @@ function attachCartEventListeners(grandTotal: number): void {
   document.querySelectorAll<HTMLInputElement>('.qty-input').forEach((input) => {
     input.addEventListener('change', () => {
       const key = input.getAttribute('data-key') || '';
+      const item = getCartItems().find((i) => itemKey(i) === key);
+      const liveStock = item ? getCartItemAvailableStock(item) : null;
+      const maxQty = liveStock !== null ? Math.max(1, liveStock) : FALLBACK_QTY_SAFETY_CAP;
       let val = parseInt(input.value, 10);
       if (isNaN(val) || val < 1) val = 1;
-      else if (val > MAX_QTY) {
-        val = MAX_QTY;
-        showToast(`Maximum quantity of ${MAX_QTY} allowed per item`, 'info');
+      else if (val > maxQty) {
+        val = maxQty;
+        showToast(liveStock !== null ? `Only ${liveStock} in stock for this item` : `Invalid quantity`, 'info');
       }
       input.value = String(val);
       updateCartQuantity(key, val);

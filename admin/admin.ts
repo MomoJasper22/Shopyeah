@@ -33,7 +33,15 @@ let activeOrderStage = 'all';
 let activeLedgerMethod = 'all';
 let activeLedgerStatus = 'all';
 
-type CmsPageKey = 'home' | 'about' | 'contact';
+type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
+
+const CMS_BG_PAGE_META: Array<{ key: CmsPageKey; section: string; label: string }> = [
+  { key: 'home', section: 'home_bg', label: 'Home' },
+  { key: 'products', section: 'products_bg', label: 'Products' },
+  { key: 'about', section: 'about_bg', label: 'About Us' },
+  { key: 'contact', section: 'contact_bg', label: 'Contact Us' },
+  { key: 'auth', section: 'auth_bg', label: 'Sign/Sign out' },
+];
 
 interface DefaultCmsField {
   key: string;
@@ -44,12 +52,18 @@ interface DefaultCmsField {
 }
 
 const CMS_SECTION_LABELS: Record<string, string> = {
+  home_bg: 'Page Background Picture',
+  products_bg: 'Page Background Picture',
+  about_bg: 'Page Background Picture',
+  contact_bg: 'Page Background Picture',
+  auth_bg: 'Page Background Picture',
   announcement: 'Announcement Bar',
   hero: 'Hero Banner Copy & Buttons',
   hero_card: 'Hero Featured Product Card',
   featured: 'Best Sellers Heading',
   discovery: 'Brand Discovery & About CTA',
   footer: 'Footer Copy',
+  products_header: 'Products Catalog Header',
   about_hero: 'About Hero Introduction',
   about_mv: 'Mission & Vision Cards',
   about_stats: 'Store Impact & Milestones',
@@ -58,23 +72,31 @@ const CMS_SECTION_LABELS: Record<string, string> = {
   contact_header: 'Contact Page Header',
   contact_channels: 'Contact Channels & Operating Hours',
   contact_form: 'Contact Form Heading & Copy',
+  auth_copy: 'Sign/Sign out Page Copy',
 };
 
 const SECTION_PAGE_MAP: Record<string, CmsPageKey> = {
+  home_bg: 'home',
   announcement: 'home',
   hero: 'home',
   hero_card: 'home',
   featured: 'home',
   discovery: 'home',
   footer: 'home',
+  products_bg: 'products',
+  products_header: 'products',
+  about_bg: 'about',
   about_hero: 'about',
   about_mv: 'about',
   about_stats: 'about',
   about_why: 'about',
   about_cta: 'about',
+  contact_bg: 'contact',
   contact_header: 'contact',
   contact_channels: 'contact',
   contact_form: 'contact',
+  auth_bg: 'auth',
+  auth_copy: 'auth',
 };
 
 const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
@@ -145,6 +167,22 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'contact_hours_note', section: 'contact_channels', label: 'Operating Hours Note', content_type: 'textarea', value: 'Orders placed on Sundays are processed early Monday morning.' },
   { key: 'contact_form_title', section: 'contact_form', label: 'Contact Form Heading', content_type: 'text', value: 'Send Us a Message' },
   { key: 'contact_form_subtitle', section: 'contact_form', label: 'Contact Form Subtitle', content_type: 'textarea', value: 'Fill out the form below and our dedicated support team will reach back out within 24 hours.' },
+  { key: 'products_page_title', section: 'products_header', label: 'Products Page Heading', content_type: 'text', value: 'Famous Gadgets in the Philippines' },
+  { key: 'products_page_subtitle', section: 'products_header', label: 'Products Page Subtitle', content_type: 'textarea', value: 'Explore top gadgets across smartphones, laptops, audio, tablets, wearables, accessories, and gaming with official warranty and nationwide delivery.' },
+  { key: 'auth_aside_kicker', section: 'auth_copy', label: 'Left Banner Kicker', content_type: 'text', value: 'SHOPYEAH account' },
+  { key: 'auth_aside_title', section: 'auth_copy', label: 'Left Banner Heading', content_type: 'text', value: 'Gadgets delivered nationwide, checkout in seconds.' },
+  { key: 'auth_benefit_1', section: 'auth_copy', label: 'Benefit Bullet 1', content_type: 'text', value: 'Your name and mobile number are filled in at checkout' },
+  { key: 'auth_benefit_2', section: 'auth_copy', label: 'Benefit Bullet 2', content_type: 'text', value: 'Pay by Cash on Delivery, GCash, Maya or card' },
+  { key: 'auth_benefit_3', section: 'auth_copy', label: 'Benefit Bullet 3', content_type: 'text', value: 'Free shipping on orders over ₱1,500' },
+  { key: 'auth_login_title', section: 'auth_copy', label: 'Sign In Heading', content_type: 'text', value: 'Welcome back' },
+  { key: 'auth_login_subtitle', section: 'auth_copy', label: 'Sign In Subtitle', content_type: 'textarea', value: 'Sign in to check out faster and keep track of your orders.' },
+  { key: 'auth_register_title', section: 'auth_copy', label: 'Create Account Heading', content_type: 'text', value: 'Create your account' },
+  { key: 'auth_register_subtitle', section: 'auth_copy', label: 'Create Account Subtitle', content_type: 'textarea', value: 'Register in seconds—no email confirmation required.' },
+  ...CMS_BG_PAGE_META.flatMap((pg): DefaultCmsField[] => [
+    { key: `bg_image_${pg.key}`, section: pg.section, label: `${pg.label} Background Photo`, content_type: 'image', value: '' },
+    { key: `bg_pos_${pg.key}`, section: pg.section, label: `${pg.label} Background Position`, content_type: 'text', value: '50% 50%' },
+    { key: `bg_zoom_${pg.key}`, section: pg.section, label: `${pg.label} Background Zoom`, content_type: 'text', value: '1' },
+  ]),
 ];
 
 function renderAdminIdentity(profile: Profile): void {
@@ -1671,11 +1709,17 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
 
 function getPreviewUrlForPage(page: CmsPageKey): string {
   const mobile = isMobilePath();
+  if (page === 'products') {
+    return mobile ? '/mobile/product.html?view=mobile' : '/product.html?view=desktop';
+  }
   if (page === 'about') {
     return mobile ? '/mobile/aboutus.html?view=mobile' : '/aboutus.html?view=desktop';
   }
   if (page === 'contact') {
     return mobile ? '/mobile/contact.html?view=mobile' : '/contact.html?view=desktop';
+  }
+  if (page === 'auth') {
+    return mobile ? '/mobile/auth.html?view=mobile&cms_preview=1' : '/auth.html?view=desktop&cms_preview=1';
   }
   return mobile ? '/mobile/index.html?view=mobile' : '/index.html?view=desktop';
 }
@@ -1807,6 +1851,46 @@ async function initCmsEditorPage(): Promise<void> {
   container.innerHTML = Array.from(grouped.entries())
     .map(([section, rows]) => {
       const page = SECTION_PAGE_MAP[section] || 'home';
+      if (section.endsWith('_bg')) {
+        const bgUrl = (rows.find((r) => r.key === `bg_image_${page}`)?.value || '').trim();
+        const rawPos = (rows.find((r) => r.key === `bg_pos_${page}`)?.value || '50% 50%').trim();
+        const bgPos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
+        const rawZoom = Number(rows.find((r) => r.key === `bg_zoom_${page}`)?.value);
+        const bgZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+        const hasImg = Boolean(bgUrl);
+        return `
+          <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
+            <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || 'Page Background Picture')}</h3>
+            <input type="hidden" id="cms-bg_image_${page}" value="${escapeHtml(bgUrl)}" data-cms-input="bg_image_${page}" data-cms-type="image" />
+            <input type="hidden" id="cms-bg_pos_${page}" value="${escapeHtml(bgPos)}" data-cms-input="bg_pos_${page}" data-cms-type="text" />
+            <input type="hidden" id="cms-bg_zoom_${page}" value="${bgZoom.toFixed(2)}" data-cms-input="bg_zoom_${page}" data-cms-type="text" />
+            <div class="cms-bg-editor" data-bg-editor="${page}">
+              <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${page}" data-bg-preview="${page}">
+                ${
+                  hasImg
+                    ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(page)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});" draggable="false" />`
+                    : `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize this page.</span>`
+                }
+              </div>
+              <div class="cms-bg-toolbar">
+                <div class="admin-media-btn-row">
+                  <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                    Upload Photo
+                    <input type="file" accept="image/*" hidden data-bg-upload="${page}" />
+                  </label>
+                  <button type="button" class="btn btn-sm btn-danger-outline" data-bg-clear="${page}" ${hasImg ? '' : 'hidden'}>Remove</button>
+                </div>
+                <div class="cms-bg-zoom-controls" id="cms-bg-controls-${page}" ${hasImg ? '' : 'hidden'}>
+                  <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="-0.15" data-bg-target="${page}" title="Zoom out" aria-label="Zoom out background">−</button>
+                  <span class="admin-zoom-readout" id="cms-bg-zoom-readout-${page}">${Math.round(bgZoom * 100)}%</span>
+                  <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="0.15" data-bg-target="${page}" title="Zoom in" aria-label="Zoom in background">+</button>
+                  <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${page}" title="Center position and reset zoom">Reset</button>
+                </div>
+              </div>
+              <p class="admin-photo-drag-hint" id="cms-bg-hint-${page}" ${hasImg ? '' : 'hidden'}>Drag the picture to adjust its position · Use − / + to zoom out or zoom in</p>
+            </div>
+          </section>`;
+      }
       if (section === 'hero_card') {
         return `
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
@@ -2044,8 +2128,10 @@ async function initCmsEditorPage(): Promise<void> {
 
   const pageLabels: Record<CmsPageKey, string> = {
     home: 'Home',
+    products: 'Products',
     about: 'About Us',
     contact: 'Contact Us',
+    auth: 'Sign/Sign out',
   };
 
   const switchStorefrontPage = (page: CmsPageKey) => {
@@ -2077,11 +2163,195 @@ async function initCmsEditorPage(): Promise<void> {
   document.querySelectorAll<HTMLButtonElement>('[data-cms-page-tab]').forEach((tab) => {
     tab.addEventListener('click', () => {
       const pageAttr = tab.getAttribute('data-cms-page-tab');
-      if (pageAttr === 'about' || pageAttr === 'contact' || pageAttr === 'home') {
+      if (
+        pageAttr === 'home' ||
+        pageAttr === 'products' ||
+        pageAttr === 'about' ||
+        pageAttr === 'contact' ||
+        pageAttr === 'auth'
+      ) {
         switchStorefrontPage(pageAttr);
       }
     });
   });
+
+  // Per-page background image editor (Upload, Remove, Zoom In/Out, Drag Reposition)
+  const parsePosPair = (raw: string): [number, number] => {
+    const m = (raw || '').trim().match(/^(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/);
+    if (!m) return [50, 50];
+    return [
+      Math.min(100, Math.max(0, Math.round(Number(m[1])))),
+      Math.min(100, Math.max(0, Math.round(Number(m[2])))),
+    ];
+  };
+
+  const syncBgEditorUI = (page: CmsPageKey) => {
+    const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
+    const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+    const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+    const box = document.getElementById(`cms-bg-preview-${page}`);
+    const controls = document.getElementById(`cms-bg-controls-${page}`);
+    const hint = document.getElementById(`cms-bg-hint-${page}`);
+    const clearBtn = container.querySelector<HTMLButtonElement>(`[data-bg-clear="${page}"]`);
+    const readout = document.getElementById(`cms-bg-zoom-readout-${page}`);
+
+    const url = (imgInput?.value || '').trim();
+    const pos = (posInput?.value || '50% 50%').trim();
+    const rawZoom = Number(zoomInput?.value);
+    const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+    const hasImg = Boolean(url);
+
+    if (box) {
+      box.classList.toggle('has-image', hasImg);
+      if (hasImg) {
+        let img = box.querySelector<HTMLImageElement>('img');
+        if (!img) {
+          box.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(page)} background" draggable="false" />`;
+          img = box.querySelector<HTMLImageElement>('img');
+        } else if (img.getAttribute('src') !== url) {
+          img.src = url;
+        }
+        if (img) {
+          img.style.objectPosition = pos;
+          img.style.transformOrigin = pos;
+          img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+        }
+      } else {
+        box.innerHTML = `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize this page.</span>`;
+      }
+    }
+    if (controls) controls.hidden = !hasImg;
+    if (hint) hint.hidden = !hasImg;
+    if (clearBtn) clearBtn.hidden = !hasImg;
+    if (readout) readout.textContent = `${Math.round(zoom * 100)}%`;
+
+    pushFullPreviewToFrame();
+  };
+
+  container.querySelectorAll<HTMLInputElement>('[data-bg-upload]').forEach((fileInput) => {
+    fileInput.addEventListener('change', async () => {
+      const page = fileInput.getAttribute('data-bg-upload') as CmsPageKey | null;
+      const file = fileInput.files?.[0];
+      if (!file || !page) return;
+      try {
+        showToast('Uploading background picture…', 'info');
+        const url = await uploadSiteAsset(file, 'cms-bg');
+        const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
+        const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+        const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+        if (imgInput) imgInput.value = url;
+        if (posInput && !posInput.value) posInput.value = '50% 50%';
+        if (zoomInput && !zoomInput.value) zoomInput.value = '1.00';
+        syncBgEditorUI(page);
+        showToast('Background picture uploaded! Click Publish to save.', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+      } finally {
+        fileInput.value = '';
+      }
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-bg-clear]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const page = btn.getAttribute('data-bg-clear') as CmsPageKey | null;
+      if (!page) return;
+      const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
+      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      if (imgInput) imgInput.value = '';
+      if (posInput) posInput.value = '50% 50%';
+      if (zoomInput) zoomInput.value = '1.00';
+      syncBgEditorUI(page);
+      showToast('Background picture removed. Click Publish to save.', 'info');
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-bg-zoom-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const page = btn.getAttribute('data-bg-target') as CmsPageKey | null;
+      const step = Number(btn.getAttribute('data-bg-zoom-step') || '0');
+      if (!page || !step) return;
+      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      const cur = Number(zoomInput?.value) || 1;
+      const next = Math.min(2.5, Math.max(1, Number((cur + step).toFixed(2))));
+      if (zoomInput) zoomInput.value = next.toFixed(2);
+      syncBgEditorUI(page);
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-bg-reset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const page = btn.getAttribute('data-bg-reset') as CmsPageKey | null;
+      if (!page) return;
+      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      if (posInput) posInput.value = '50% 50%';
+      if (zoomInput) zoomInput.value = '1.00';
+      syncBgEditorUI(page);
+    });
+  });
+
+  if (!container.dataset.bgDragBound) {
+    container.dataset.bgDragBound = 'true';
+    let bgDraggingPage: CmsPageKey | null = null;
+    let bgStartX = 0;
+    let bgStartY = 0;
+    let bgOriginX = 50;
+    let bgOriginY = 50;
+
+    container.addEventListener('pointerdown', (e) => {
+      const box = (e.target as HTMLElement).closest<HTMLElement>('[data-bg-preview]');
+      if (!box || !box.classList.contains('has-image')) return;
+      const page = box.getAttribute('data-bg-preview') as CmsPageKey | null;
+      if (!page) return;
+      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+      const [ox, oy] = parsePosPair(posInput?.value || '50% 50%');
+      bgDraggingPage = page;
+      bgStartX = e.clientX;
+      bgStartY = e.clientY;
+      bgOriginX = ox;
+      bgOriginY = oy;
+      box.classList.add('is-dragging');
+      try {
+        box.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+    });
+
+    container.addEventListener('pointermove', (e) => {
+      if (!bgDraggingPage) return;
+      const box = document.getElementById(`cms-bg-preview-${bgDraggingPage}`);
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dxPct = ((e.clientX - bgStartX) / rect.width) * 100;
+      const dyPct = ((e.clientY - bgStartY) / rect.height) * 100;
+      const nextX = Math.min(100, Math.max(0, Math.round(bgOriginX - dxPct)));
+      const nextY = Math.min(100, Math.max(0, Math.round(bgOriginY - dyPct)));
+      const posInput = document.getElementById(`cms-bg_pos_${bgDraggingPage}`) as HTMLInputElement | null;
+      if (posInput) posInput.value = `${nextX}% ${nextY}%`;
+      syncBgEditorUI(bgDraggingPage);
+    });
+
+    const stopBgDrag = (e: PointerEvent) => {
+      if (!bgDraggingPage) return;
+      const box = document.getElementById(`cms-bg-preview-${bgDraggingPage}`);
+      box?.classList.remove('is-dragging');
+      try {
+        if (box?.hasPointerCapture(e.pointerId)) {
+          box.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        /* ignore */
+      }
+      bgDraggingPage = null;
+    };
+
+    container.addEventListener('pointerup', stopBgDrag);
+    container.addEventListener('pointercancel', stopBgDrag);
+  }
 
   container.querySelectorAll<HTMLButtonElement>('[data-speed-step]').forEach((btn) => {
     btn.addEventListener('click', () => {

@@ -1300,6 +1300,37 @@ main {
   box-shadow: 0 2px 4px rgba(239, 68, 68, 0.25);
 }
 
+.badge-out-of-stock {
+  background-color: #334155;
+  color: #ffffff;
+}
+
+.product-card.is-out-of-stock {
+  opacity: 0.78;
+}
+
+.product-card.is-out-of-stock:hover {
+  transform: none;
+  box-shadow: var(--shadow-xs);
+  border-color: var(--color-border);
+}
+
+.product-card.is-out-of-stock .product-image-container,
+.product-card.is-out-of-stock .product-open-btn,
+.product-card.is-out-of-stock .btn-add-cart {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.product-card.is-out-of-stock .product-image {
+  filter: grayscale(35%);
+}
+
+.product-open-btn:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
 .badge-category {
   background-color: rgba(255, 255, 255, 0.92);
   color: var(--color-primary-dark);
@@ -1485,10 +1516,41 @@ main {
   min-height: var(--touch-target);
 }
 
-.btn-add-cart:hover {
+.btn-add-cart:hover:not(:disabled) {
   background-color: var(--color-primary);
   color: #ffffff;
   border-color: var(--color-primary);
+}
+
+.btn-add-cart:disabled {
+  background-color: #e2e8f0;
+  color: #64748b;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.hero-view-deal-btn:disabled,
+.hero-view-deal-btn.is-out-of-stock {
+  background-color: #475569;
+  color: #e2e8f0;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.cart-item-stock {
+  display: inline-block;
+  margin-left: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #065f46;
+  background: var(--color-success-light);
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-full);
+}
+
+.cart-item-stock.is-out {
+  color: var(--color-sale-text);
+  background: var(--color-sale-light);
 }
 
 .btn-add-cart svg {
@@ -3322,8 +3384,50 @@ main {
   transition: box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
-.pd-swatch:hover .pd-swatch-face {
+.pd-swatch:not(.is-out-of-stock):hover .pd-swatch-face {
   transform: scale(1.06);
+}
+
+.pd-swatch.is-out-of-stock,
+.pd-chip.is-out-of-stock {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.pd-swatch.is-out-of-stock .pd-swatch-face {
+  opacity: 0.35;
+  position: relative;
+  overflow: hidden;
+}
+
+.pd-swatch.is-out-of-stock .pd-swatch-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    #dc2626 calc(50% - 1px),
+    #dc2626 calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+
+.pd-chip.is-out-of-stock .pd-chip-face {
+  opacity: 0.5;
+  background: #f1f5f9;
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+
+.pd-chip.is-out-of-stock .pd-chip-label {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.pd-chip.is-out-of-stock .pd-chip-delta {
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .pd-swatch input:checked + .pd-swatch-face {
@@ -3349,7 +3453,7 @@ main {
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.pd-chip:hover .pd-chip-face {
+.pd-chip:not(.is-out-of-stock):hover .pd-chip-face {
   border-color: var(--color-text-light);
 }
 
@@ -4444,4 +4548,39 @@ main {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Custom Storefront Page Background Image Layer (managed in Admin Edit Storefront) */
+body.has-cms-page-bg {
+  background-color: transparent !important;
+}
+
+body.has-cms-page-bg > main,
+body.has-cms-page-bg > footer.site-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.cms-page-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--color-bg);
+}
+
+.cms-page-bg-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(248, 250, 252, 0.25);
+  pointer-events: none;
+}
+
+.cms-page-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }

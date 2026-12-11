@@ -198,16 +198,19 @@ body.admin-loading .admin-mobile-wrap {
 }
 
 .cms-page-tabs-mobile {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   width: 100%;
   margin-bottom: 1rem;
 }
 
 .cms-page-tabs-mobile .cms-page-tab {
-  padding: 0.5rem 0.4rem;
-  font-size: 0.8125rem;
+  flex: 1 1 auto;
+  padding: 0.5rem 0.55rem;
+  font-size: 0.78rem;
   text-align: center;
+  white-space: nowrap;
 }
 
 .admin-mobile-main .cms-hero-slide-card {

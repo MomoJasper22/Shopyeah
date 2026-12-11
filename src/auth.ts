@@ -7,9 +7,10 @@ import {
   showToast,
   type Profile,
   type UserRole,
+  type LandingContentMap,
 } from './supabase';
 import { CACHE_KEYS, invalidateCache, invalidateCachePrefix, initLinkPrefetch } from './cache';
-import { initCms } from './cms';
+import { initCms, getLatestLandingContent } from './cms';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const VIEW_MODE_SESSION_KEY = 'shopyeah_view_mode_v1';
@@ -591,7 +592,11 @@ export async function initAuthPage(): Promise<void> {
 
   const existingSession = await getSession();
   const existingProfile = existingSession ? await getCurrentProfile() : null;
-  const nextParam = new URLSearchParams(window.location.search).get('next');
+  const searchParams = new URLSearchParams(window.location.search);
+  const nextParam = searchParams.get('next');
+  const isCmsPreview =
+    (typeof window !== 'undefined' && window.self !== window.top) ||
+    searchParams.has('cms_preview');
 
   if (existingSession && !existingProfile) {
     const loginErrBox = loginForm.querySelector<HTMLElement>('.auth-form-error');
@@ -602,7 +607,7 @@ export async function initAuthPage(): Promise<void> {
     }
   }
 
-  if (existingProfile) {
+  if (existingProfile && !isCmsPreview) {
     if (nextParam) {
       window.location.replace(getSafeNextUrl(getRoleLandingUrl(existingProfile.role)));
       return;
@@ -622,7 +627,7 @@ export async function initAuthPage(): Promise<void> {
     register: tabRegister,
   };
 
-  const copy = {
+  const defaultCopy = {
     login: {
       title: 'Welcome back',
       subtitle: 'Sign in to check out faster and keep track of your orders.',
@@ -633,7 +638,18 @@ export async function initAuthPage(): Promise<void> {
     },
   };
 
+  let activeTab: 'login' | 'register' = 'login';
+
+  function applyAuthHeaderCopy(content?: LandingContentMap): void {
+    const map = content || getLatestLandingContent();
+    const tKey = activeTab === 'login' ? 'auth_login_title' : 'auth_register_title';
+    const sKey = activeTab === 'login' ? 'auth_login_subtitle' : 'auth_register_subtitle';
+    if (title) title.textContent = (map[tKey] || '').trim() || defaultCopy[activeTab].title;
+    if (subtitle) subtitle.textContent = (map[sKey] || '').trim() || defaultCopy[activeTab].subtitle;
+  }
+
   function switchTab(which: 'login' | 'register', moveFocus: boolean): void {
+    activeTab = which;
     const isLogin = which === 'login';
     loginForm!.hidden = !isLogin;
     registerForm!.hidden = isLogin;
@@ -644,10 +660,14 @@ export async function initAuthPage(): Promise<void> {
       btn.setAttribute('aria-selected', String(active));
       btn.tabIndex = active ? 0 : -1;
     });
-    if (title) title.textContent = copy[which].title;
-    if (subtitle) subtitle.textContent = copy[which].subtitle;
+    applyAuthHeaderCopy();
     if (moveFocus) tabs[which]?.focus();
   }
+
+  document.addEventListener('shopyeah:cms-applied', (e) => {
+    const custom = e as CustomEvent<LandingContentMap>;
+    applyAuthHeaderCopy(custom.detail);
+  });
 
   (Object.keys(tabs) as Array<'login' | 'register'>).forEach((key) => {
     const btn = tabs[key];
