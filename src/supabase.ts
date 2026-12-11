@@ -219,25 +219,112 @@ export function parsePositiveIntLimit(value: unknown): number | null {
   return Math.floor(n);
 }
 
-export function getProductTotalStock(row: Pick<ProductRow, 'stock' | 'metadata'>): number {
-  const variants = row.metadata?.options_config?.variants;
-  if (Array.isArray(variants) && variants.length > 0) {
-    const withStock = variants.filter((v) => typeof v.stock === 'number' && Number.isFinite(v.stock));
-    if (withStock.length > 0) {
-      return withStock.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock as number)), 0);
-    }
+export function resolveProductOptionsConfig(
+  row: Pick<ProductRow, 'price' | 'stock' | 'image_url' | 'description' | 'metadata'>
+): ProductOptionsConfig | null {
+  const cfg = row.metadata?.options_config;
+  const rawGroups = Array.isArray(cfg?.groups) ? cfg!.groups : [];
+  const activeGroups = rawGroups.filter(
+    (g) => g && g.name?.trim() && Array.isArray(g.values) && g.values.some((v) => v && v.label?.trim())
+  );
+  if (!activeGroups.length) return null;
+
+  const existingVariants = Array.isArray(cfg?.variants) ? cfg!.variants : [];
+  const basePrice = Number(row.price) || 0;
+  const rawOrig = Number(row.metadata?.originalPrice);
+  const baseOriginal = Number.isFinite(rawOrig) && rawOrig >= 0 ? rawOrig : undefined;
+  const baseStock =
+    typeof row.stock === 'number' && Number.isFinite(row.stock) ? Math.max(0, Math.floor(row.stock)) : 0;
+
+  if (existingVariants.length > 0) {
+    return {
+      ...(cfg?.title ? { title: cfg.title } : {}),
+      groups: activeGroups,
+      variants: existingVariants.map((c) => ({
+        ...c,
+        stock: typeof c.stock === 'number' && Number.isFinite(c.stock) ? Math.max(0, Math.floor(c.stock)) : 0,
+      })),
+    };
   }
-  const groups = row.metadata?.options_config?.groups;
-  if (Array.isArray(groups) && groups.length > 0) {
-    for (const g of groups) {
-      if (
-        Array.isArray(g.values) &&
-        g.values.length > 0 &&
-        g.values.every((v) => typeof v.stock === 'number' && Number.isFinite(v.stock))
-      ) {
-        return g.values.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock as number)), 0);
+
+  // Matches Admin Unified Editor behavior: when groups exist without an explicit variants matrix yet,
+  // build combinations deterministically so variant #0 inherits product stock (or option-level stocks)
+  // and remaining unconfigured variants default to 0 until stocked by Admin.
+  let combos: Array<Record<string, string>> = [{}];
+  for (const group of activeGroups) {
+    const gName = group.name.trim();
+    const vals = group.values.map((v) => v.label.trim()).filter(Boolean);
+    const next: Array<Record<string, string>> = [];
+    for (const prefix of combos) {
+      for (const label of vals) {
+        next.push({ ...prefix, [gName]: label });
       }
     }
+    combos = next;
+  }
+
+  const synthesizedVariants: ProductVariantCombination[] = combos.map((options, idx) => {
+    let deltaSum = 0;
+    let hasDelta = false;
+    let legacyStock: number | undefined;
+    let legacyImg = '';
+    const legacyDescParts: string[] = [];
+
+    for (const g of activeGroups) {
+      const val = g.values.find((v) => v.label.trim() === options[g.name.trim()]);
+      if (!val) continue;
+      if (typeof val.delta === 'number' && Number.isFinite(val.delta) && val.delta !== 0) {
+        deltaSum += val.delta;
+        hasDelta = true;
+      }
+      if (typeof val.stock === 'number' && Number.isFinite(val.stock)) {
+        legacyStock = legacyStock === undefined ? val.stock : Math.min(legacyStock, val.stock);
+      }
+      if (val.image_url?.trim() && (!legacyImg || g.kind === 'color')) {
+        legacyImg = val.image_url.trim();
+      }
+      if (val.description?.trim()) {
+        legacyDescParts.push(val.description.trim());
+      }
+    }
+
+    const stockVal =
+      legacyStock !== undefined
+        ? Math.max(0, Math.floor(legacyStock))
+        : idx === 0
+          ? baseStock
+          : 0;
+
+    return {
+      options,
+      price: hasDelta ? Math.max(0, basePrice + deltaSum) : basePrice,
+      ...(typeof baseOriginal === 'number'
+        ? { originalPrice: hasDelta ? Math.max(0, baseOriginal + deltaSum) : baseOriginal }
+        : {}),
+      stock: stockVal,
+      ...(legacyImg ? { image_url: legacyImg } : row.image_url?.trim() ? { image_url: row.image_url.trim() } : {}),
+      ...(legacyDescParts.length
+        ? { description: legacyDescParts.join(' · ') }
+        : row.description?.trim()
+          ? { description: row.description.trim() }
+          : {}),
+      ...(row.metadata?.badge?.trim() ? { badge: row.metadata.badge.trim() } : {}),
+    };
+  });
+
+  return {
+    ...(cfg?.title ? { title: cfg.title } : {}),
+    groups: activeGroups,
+    variants: synthesizedVariants,
+  };
+}
+
+export function getProductTotalStock(
+  row: Pick<ProductRow, 'price' | 'stock' | 'image_url' | 'description' | 'metadata'>
+): number {
+  const resolved = resolveProductOptionsConfig(row);
+  if (resolved?.variants && resolved.variants.length > 0) {
+    return resolved.variants.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock ?? 0)), 0);
   }
   return typeof row.stock === 'number' && Number.isFinite(row.stock) ? Math.max(0, Math.floor(row.stock)) : 0;
 }
@@ -250,6 +337,12 @@ export function normalizeProduct(row: ProductRow): Product {
   const reviews = typeof meta.reviews === 'number' ? meta.reviews : 0;
   const rawZoom = Number(meta.image_zoom);
   const imageZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+  const optionsConfig = resolveProductOptionsConfig(row);
+  const stock = optionsConfig?.variants?.length
+    ? optionsConfig.variants.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock ?? 0)), 0)
+    : typeof row.stock === 'number' && Number.isFinite(row.stock)
+      ? Math.max(0, Math.floor(row.stock))
+      : 0;
 
   return {
     id: row.id,
@@ -265,10 +358,10 @@ export function normalizeProduct(row: ProductRow): Product {
     image: row.image_url ? row.image_url.trim() : '',
     imagePosition: meta.image_position || '50% 50%',
     imageZoom,
-    stock: getProductTotalStock(row),
+    stock,
     maxCartQty: parsePositiveIntLimit(meta.max_cart_qty),
     maxBuyQty: parsePositiveIntLimit(meta.max_buy_qty),
-    optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
+    optionsConfig,
   };
 }
 

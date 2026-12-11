@@ -22,7 +22,7 @@ import {
   type HeroFeaturedItem,
   type LandingContentMap,
 } from './supabase';
-import { CACHE_KEYS, getCached, setCached, invalidateCachePrefix } from './cache';
+import { CACHE_KEYS, getCached, setCached, invalidateCache, invalidateCachePrefix } from './cache';
 import {
   initMobileRedirect,
   initHeaderNav,
@@ -46,6 +46,7 @@ const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const PROMO_CODE_STORAGE_KEY = 'shopyeah_applied_promo';
 const BUY_NOW_STORAGE_KEY = 'shopyeah_buy_now_item';
 const PENDING_CHECKOUT_MODE_KEY = 'shopyeah_pending_checkout_mode';
+const PRODUCTS_DIRTY_STORAGE_KEY = 'shopyeah_products_dirty_at';
 
 const FREE_SHIPPING_THRESHOLD = 1500;
 const STANDARD_SHIPPING_FEE = 120;
@@ -319,43 +320,81 @@ function clearCart(): void {
    Products Fetching & Preserved Card UI
    ========================================================================== */
 
+let activeProductsFetch: Promise<Product[]> | null = null;
+let lastProductsFetchAt = 0;
+
+function getCacheStoredTimestamp(): number {
+  try {
+    const raw = window.sessionStorage.getItem(CACHE_KEYS.PRODUCTS);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { ts?: number };
+    return typeof parsed?.ts === 'number' ? parsed.ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function isProductCacheInvalidated(): boolean {
+  try {
+    const dirtyAt = Number(window.localStorage.getItem(PRODUCTS_DIRTY_STORAGE_KEY) || '0');
+    const cacheTs = getCacheStoredTimestamp();
+    return Number.isFinite(dirtyAt) && dirtyAt > cacheTs;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchProducts(forceRefresh = false): Promise<Product[]> {
-  if (!forceRefresh) {
-    if (allProducts.length > 0) return allProducts;
+  const dirty = isProductCacheInvalidated();
+  if (dirty) {
+    invalidateCache(CACHE_KEYS.PRODUCTS, 'session');
+  }
+
+  const runLiveFetch = async (): Promise<Product[]> => {
+    if (activeProductsFetch) return activeProductsFetch;
+    activeProductsFetch = (async () => {
+      try {
+        const prevSerialized = JSON.stringify(allProducts);
+        const { data, error } = await supabase
+          .from('products')
+          .select('*')
+          .order('id', { ascending: true });
+
+        if (error) {
+          console.error('Failed to load products from Supabase:', error.message);
+          return allProducts;
+        }
+
+        lastProductsFetchAt = Date.now();
+        setCached(CACHE_KEYS.PRODUCTS, data || [], 'session');
+        allProducts = ((data || []) as ProductRow[]).map(normalizeProduct);
+        if (JSON.stringify(allProducts) !== prevSerialized) {
+          document.dispatchEvent(new CustomEvent('shopyeah:products-updated', { detail: allProducts }));
+        }
+        return allProducts;
+      } finally {
+        activeProductsFetch = null;
+      }
+    })();
+    return activeProductsFetch;
+  };
+
+  if (!forceRefresh && !dirty) {
+    if (allProducts.length > 0) {
+      if (Date.now() - lastProductsFetchAt > 15_000) {
+        void runLiveFetch();
+      }
+      return allProducts;
+    }
     const cached = getCached<ProductRow[]>(CACHE_KEYS.PRODUCTS, 5 * 60 * 1000, 'session');
     if (cached && cached.length > 0) {
       allProducts = cached.map(normalizeProduct);
-      void supabase
-        .from('products')
-        .select('*')
-        .order('id', { ascending: true })
-        .then(({ data }) => {
-          if (data) {
-            const changed = JSON.stringify(data) !== JSON.stringify(cached);
-            setCached(CACHE_KEYS.PRODUCTS, data, 'session');
-            allProducts = (data as ProductRow[]).map(normalizeProduct);
-            if (changed) {
-              document.dispatchEvent(new CustomEvent('shopyeah:products-updated', { detail: allProducts }));
-            }
-          }
-        });
+      void runLiveFetch();
       return allProducts;
     }
   }
 
-  const { data, error } = await supabase
-    .from('products')
-    .select('*')
-    .order('id', { ascending: true });
-
-  if (error) {
-    console.error('Failed to load products from Supabase:', error.message);
-    return allProducts;
-  }
-
-  setCached(CACHE_KEYS.PRODUCTS, data || [], 'session');
-  allProducts = ((data || []) as ProductRow[]).map(normalizeProduct);
-  return allProducts;
+  return runLiveFetch();
 }
 
 function renderStars(rating: number): string {
@@ -846,6 +885,11 @@ function ensureDetailModal(): HTMLElement {
   overlay.addEventListener('click', (e) => {
     if (!detailState) return;
     const target = e.target as HTMLElement;
+    if (target.closest('.is-out-of-stock')) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const qtyBtn = target.closest('[data-pd-qty]');
     if (qtyBtn) {
       const v = computeVariant(
@@ -1205,6 +1249,7 @@ function openProductDetail(
   document.body.style.overflow = 'hidden';
   overlay.classList.add('is-active');
   (overlay.querySelector('#pd-close') as HTMLElement | null)?.focus();
+  void fetchProducts(true);
 }
 
 function closeProductDetail(): void {
@@ -2881,6 +2926,14 @@ async function initStorefront(): Promise<void> {
       if (document.getElementById('cart-page-root')) {
         void renderCartView();
       }
+    } else if (e.key === PRODUCTS_DIRTY_STORAGE_KEY) {
+      void fetchProducts(true);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      void fetchProducts(true);
     }
   });
 }

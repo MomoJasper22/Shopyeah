@@ -530,6 +530,7 @@ function renderProductsList(query = ''): void {
       showToast('Product deleted', 'success');
       invalidateCache(CACHE_KEYS.PRODUCTS, 'session');
       invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+      try { localStorage.setItem('shopyeah_products_dirty_at', String(Date.now())); } catch { /* ignore */ }
       await loadDashboardData(true);
     });
   });
@@ -1595,6 +1596,7 @@ function initAdminProductsPage(): void {
     showToast(idStr ? 'Product updated!' : 'Product created!', 'success');
     invalidateCache(CACHE_KEYS.PRODUCTS, 'session');
     invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
+    try { localStorage.setItem('shopyeah_products_dirty_at', String(Date.now())); } catch { /* ignore */ }
     await loadDashboardData(true);
   });
 

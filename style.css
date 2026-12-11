@@ -3399,6 +3399,10 @@ main {
 .pd-swatch.is-out-of-stock,
 .pd-chip.is-out-of-stock {
   cursor: not-allowed;
+}
+
+.pd-swatch.is-out-of-stock > *,
+.pd-chip.is-out-of-stock > * {
   pointer-events: none;
 }
 

@@ -254,12 +254,24 @@ function resolveCanonicalItem(
       : normalUnitPrice;
 
   const imageUrl = (combo?.image_url && combo.image_url.trim()) || optionImage || product.image_url || '';
-  const availableStock =
-    combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)
-      ? Math.max(0, combo.stock)
-      : optionStock !== null
-        ? Math.max(0, optionStock)
-        : Math.max(0, Number(product.stock || 0));
+
+  let availableStock = Math.max(0, Number(product.stock || 0));
+  if (Array.isArray(config?.variants) && config!.variants!.length > 0) {
+    availableStock =
+      combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)
+        ? Math.max(0, Math.floor(combo.stock))
+        : 0;
+  } else if (optionStock !== null) {
+    availableStock = Math.max(0, Math.floor(optionStock));
+  } else if (groups.length > 0) {
+    // Mirrors Storefront & Admin Editor fallback when legacy groups exist without a persisted variants matrix:
+    // only the first combination inherits product stock; unconfigured combinations have 0 stock.
+    const isInitialFirstCombo = groups.every((g) => {
+      const firstLabel = g.values[0]?.label?.trim() || '';
+      return (selectedOptions[g.name] || '').trim() === firstLabel;
+    });
+    availableStock = isInitialFirstCombo ? Math.max(0, Number(product.stock || 0)) : 0;
+  }
 
   const title = config?.title || product.name;
   return {
