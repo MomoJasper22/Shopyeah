@@ -1553,6 +1553,14 @@ main {
   background: var(--color-sale-light);
 }
 
+.cart-item-limit,
+.pd-limits-note {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  margin: 0.25rem 0 0;
+}
+
 .btn-add-cart svg {
   width: 18px;
   height: 18px;
@@ -3878,6 +3886,13 @@ main {
   flex-direction: column;
   justify-content: center;
   gap: 1.5rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-aside > :not(.cms-section-bg-layer) {
+  position: relative;
+  z-index: 2;
 }
 
 .auth-aside-kicker {
@@ -4579,6 +4594,30 @@ body.has-cms-page-bg > footer.site-footer {
 }
 
 .cms-page-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Section Background Layer (Hero Banner & Sign/Sign out Aside) */
+.cms-section-bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cms-section-bg-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+  pointer-events: none;
+}
+
+.cms-section-bg-img {
   width: 100%;
   height: 100%;
   object-fit: cover;

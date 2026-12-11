@@ -1344,7 +1344,13 @@ VALUES
   ('bg_zoom_contact', 'contact_bg', 'Contact Us Background Zoom', 'text', '1'),
   ('bg_image_auth', 'auth_bg', 'Sign/Sign out Background Photo', 'image', ''),
   ('bg_pos_auth', 'auth_bg', 'Sign/Sign out Background Position', 'text', '50% 50%'),
-  ('bg_zoom_auth', 'auth_bg', 'Sign/Sign out Background Zoom', 'text', '1')
+  ('bg_zoom_auth', 'auth_bg', 'Sign/Sign out Background Zoom', 'text', '1'),
+  ('hero_bg_image', 'hero', 'Hero Banner Background Photo', 'image', ''),
+  ('hero_bg_pos', 'hero', 'Hero Banner Background Position', 'text', '50% 50%'),
+  ('hero_bg_zoom', 'hero', 'Hero Banner Background Zoom', 'text', '1'),
+  ('auth_aside_bg_image', 'auth_copy', 'Sign/Sign out Banner Background Photo', 'image', ''),
+  ('auth_aside_bg_pos', 'auth_copy', 'Sign/Sign out Banner Background Position', 'text', '50% 50%'),
+  ('auth_aside_bg_zoom', 'auth_copy', 'Sign/Sign out Banner Background Zoom', 'text', '1')
 ON CONFLICT (key) DO NOTHING;
 
 -- ----------------------------------------------------------------------------

@@ -63,6 +63,8 @@ export interface ProductMetadata {
   reviews?: number;
   image_position?: string;
   image_zoom?: number;
+  max_cart_qty?: number | null;
+  max_buy_qty?: number | null;
   options_config?: ProductOptionsConfig;
 }
 
@@ -96,6 +98,8 @@ export interface Product {
   imagePosition: string;
   imageZoom: number;
   stock: number;
+  maxCartQty: number | null;
+  maxBuyQty: number | null;
   optionsConfig: ProductOptionsConfig | null;
 }
 
@@ -208,12 +212,31 @@ export function formatPaymentCode(order: Pick<OrderRow, 'id' | 'payment_code'>):
   return `S-${(order.id || '00000000').replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase().padEnd(8, '0')}`;
 }
 
+export function parsePositiveIntLimit(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.floor(n);
+}
+
 export function getProductTotalStock(row: Pick<ProductRow, 'stock' | 'metadata'>): number {
   const variants = row.metadata?.options_config?.variants;
   if (Array.isArray(variants) && variants.length > 0) {
     const withStock = variants.filter((v) => typeof v.stock === 'number' && Number.isFinite(v.stock));
     if (withStock.length > 0) {
       return withStock.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock as number)), 0);
+    }
+  }
+  const groups = row.metadata?.options_config?.groups;
+  if (Array.isArray(groups) && groups.length > 0) {
+    for (const g of groups) {
+      if (
+        Array.isArray(g.values) &&
+        g.values.length > 0 &&
+        g.values.every((v) => typeof v.stock === 'number' && Number.isFinite(v.stock))
+      ) {
+        return g.values.reduce((sum, v) => sum + Math.max(0, Math.floor(v.stock as number)), 0);
+      }
     }
   }
   return typeof row.stock === 'number' && Number.isFinite(row.stock) ? Math.max(0, Math.floor(row.stock)) : 0;
@@ -243,6 +266,8 @@ export function normalizeProduct(row: ProductRow): Product {
     imagePosition: meta.image_position || '50% 50%',
     imageZoom,
     stock: getProductTotalStock(row),
+    maxCartQty: parsePositiveIntLimit(meta.max_cart_qty),
+    maxBuyQty: parsePositiveIntLimit(meta.max_buy_qty),
     optionsConfig: meta.options_config && meta.options_config.groups?.length ? meta.options_config : null,
   };
 }

@@ -62,12 +62,21 @@ interface ProductRow {
   image_url: string;
   stock: number;
   metadata: {
+    max_cart_qty?: number | null;
+    max_buy_qty?: number | null;
     options_config?: {
       title?: string;
       groups?: OptionGroup[];
       variants?: VariantCombination[];
     };
   } | null;
+}
+
+function parsePositiveIntLimit(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.floor(n);
 }
 
 function parsePesoPrice(raw?: string | number | null): number | null {
@@ -192,7 +201,9 @@ function findMatchingVariantCombination(
   return variants.find((combo) => {
     const entries = Object.entries(combo.options || {});
     if (!entries.length) return false;
-    return entries.every(([k, v]) => selectedOptions[k] === v);
+    return entries.every(
+      ([k, v]) => (selectedOptions[k] ?? selectedOptions[k.trim()] ?? '').trim() === String(v ?? '').trim()
+    );
   });
 }
 
@@ -572,8 +583,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     for (const reqItem of items) {
       const product = productMap.get(Number(reqItem.productId));
       const qty = Math.floor(Number(reqItem.quantity));
-      if (!product || !Number.isFinite(qty) || qty < 1 || qty > 10) {
+      if (!product || !Number.isFinite(qty) || qty < 1) {
         return res.status(400).json({ error: 'Invalid item or quantity in checkout.' });
+      }
+      const orderQtyLimit = isBuyNow
+        ? parsePositiveIntLimit(product.metadata?.max_buy_qty)
+        : parsePositiveIntLimit(product.metadata?.max_cart_qty);
+      if (orderQtyLimit !== null && qty > orderQtyLimit) {
+        const modeLabel = isBuyNow ? 'Buy Now' : 'cart';
+        return res.status(400).json({
+          error: `Maximum ${modeLabel} quantity for ${product.name} is ${orderQtyLimit}.`,
+        });
       }
       const dealOverridePrice = resolveHeroDealBasePrice(product, reqItem, heroSlides);
       const canonical = resolveCanonicalItem(product, reqItem.options || {}, dealOverridePrice);

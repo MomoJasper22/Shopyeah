@@ -71,6 +71,50 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
   document.body.classList.add('has-cms-page-bg');
 }
 
+function applySectionBackground(
+  containerSelector: string,
+  layerId: string,
+  imageUrlRaw: string | undefined,
+  posRaw: string | undefined,
+  zoomRaw: string | undefined
+): void {
+  if (typeof document === 'undefined') return;
+  const host = document.querySelector<HTMLElement>(containerSelector);
+  if (!host) return;
+  const existingLayer = document.getElementById(layerId);
+  const imageUrl = (imageUrlRaw || '').trim();
+  const cleanPos = (posRaw || '50% 50%').trim();
+  const pos = /^\d+%\s+\d+%$/.test(cleanPos) ? cleanPos : '50% 50%';
+  const numZoom = Number(zoomRaw);
+  const zoom = Number.isFinite(numZoom) ? Math.min(2.5, Math.max(1, numZoom)) : 1;
+
+  if (!imageUrl) {
+    existingLayer?.remove();
+    host.classList.remove('has-cms-section-bg');
+    return;
+  }
+
+  let layer = existingLayer;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = layerId;
+    layer.className = 'cms-section-bg-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<img class="cms-section-bg-img" alt="" />';
+    host.insertBefore(layer, host.firstChild);
+  }
+  const img = layer.querySelector<HTMLImageElement>('.cms-section-bg-img');
+  if (img) {
+    if (img.getAttribute('src') !== imageUrl) {
+      img.src = imageUrl;
+    }
+    img.style.objectPosition = pos;
+    img.style.transformOrigin = pos;
+    img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+  }
+  host.classList.add('has-cms-section-bg');
+}
+
 export function getLatestLandingContent(): LandingContentMap {
   return cachedContent || {};
 }
@@ -253,6 +297,20 @@ export function applyLandingContent(content: LandingContentMap): void {
     }
   }
   applyPageBackgroundContent(cachedContent || content);
+  applySectionBackground(
+    '.hero-banner',
+    'cms-hero-bg-layer',
+    (cachedContent || content).hero_bg_image,
+    (cachedContent || content).hero_bg_pos,
+    (cachedContent || content).hero_bg_zoom
+  );
+  applySectionBackground(
+    '.auth-aside',
+    'cms-auth-aside-bg-layer',
+    (cachedContent || content).auth_aside_bg_image,
+    (cachedContent || content).auth_aside_bg_pos,
+    (cachedContent || content).auth_aside_bg_zoom
+  );
   document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: cachedContent || content }));
 }
 

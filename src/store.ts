@@ -52,7 +52,22 @@ const STANDARD_SHIPPING_FEE = 120;
 const VALID_PROMO_CODE = 'SHOPYEAH100';
 const PROMO_DISCOUNT_AMOUNT = 100;
 const COD_MAX_AMOUNT = 5000;
-const FALLBACK_QTY_SAFETY_CAP = 9999;
+
+function getEffectiveCartMax(product: Product, variantStock: number): number {
+  const safeStock = Math.max(0, Math.floor(variantStock));
+  return product.maxCartQty !== null ? Math.min(safeStock, product.maxCartQty) : safeStock;
+}
+
+function getEffectiveBuyMax(product: Product, variantStock: number): number {
+  const safeStock = Math.max(0, Math.floor(variantStock));
+  return product.maxBuyQty !== null ? Math.min(safeStock, product.maxBuyQty) : safeStock;
+}
+
+function getModalInputMax(product: Product, variantStock: number): number {
+  const safeStock = Math.max(0, Math.floor(variantStock));
+  if (safeStock <= 0) return 0;
+  return Math.max(getEffectiveCartMax(product, safeStock), getEffectiveBuyMax(product, safeStock));
+}
 
 interface HeroDealOverride {
   price: number;
@@ -178,21 +193,44 @@ function addToCart(
   triggerBtn: HTMLButtonElement | null = null,
   variant: ComputedVariant | null = null
 ): void {
-  const v = variant || computeVariant(product, defaultSelections(getProductConfig(product)));
+  const v = variant || computeVariant(product, defaultSelections(getProductConfig(product), product));
   if (v.stock <= 0) {
     showToast(`"${v.title}"${v.label ? ` (${v.label})` : ''} is currently out of stock.`, 'error');
     return;
   }
 
-  const maxAllowed = v.stock;
+  const maxAllowed = getEffectiveCartMax(product, v.stock);
+  if (maxAllowed <= 0) {
+    showToast(`"${v.title}" is currently unavailable for cart.`, 'error');
+    return;
+  }
+
   const cart = getCart();
   const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
+  const existingQty = existingIndex > -1 ? cart[existingIndex].quantity : 0;
+
+  if (existingQty >= maxAllowed) {
+    if (product.maxCartQty !== null && product.maxCartQty <= v.stock) {
+      showToast(`Maximum Add to Cart limit is ${product.maxCartQty} for "${v.title}".`, 'info');
+    } else {
+      showToast(`Only ${v.stock} in stock for this variant.`, 'info');
+    }
+    return;
+  }
+
+  if (existingIndex === -1 && quantity > maxAllowed) {
+    if (product.maxCartQty !== null && product.maxCartQty < v.stock) {
+      showToast(`Maximum Add to Cart quantity is ${product.maxCartQty}. Please lower quantity to add to cart.`, 'info');
+      return;
+    }
+    showToast(`Only ${v.stock} in stock for this variant.`, 'info');
+    return;
+  }
 
   if (existingIndex > -1) {
-    const nextQty = Math.min(maxAllowed, cart[existingIndex].quantity + quantity);
-    if (nextQty === cart[existingIndex].quantity && cart[existingIndex].quantity >= v.stock) {
-      showToast(`Only ${v.stock} in stock for this variant.`, 'info');
-      return;
+    const nextQty = Math.min(maxAllowed, existingQty + quantity);
+    if (nextQty < existingQty + quantity && product.maxCartQty !== null && maxAllowed === product.maxCartQty) {
+      showToast(`Added up to Add to Cart limit (${product.maxCartQty}).`, 'info');
     }
     cart[existingIndex].quantity = nextQty;
   } else {
@@ -228,7 +266,16 @@ async function buyNow(
     showToast(`"${variant.title}"${variant.label ? ` (${variant.label})` : ''} is currently out of stock.`, 'error');
     return;
   }
-  const safeQty = Math.min(variant.stock, Math.max(1, quantity));
+  const maxBuyAllowed = getEffectiveBuyMax(product, variant.stock);
+  if (quantity > maxBuyAllowed) {
+    if (product.maxBuyQty !== null && product.maxBuyQty <= variant.stock) {
+      showToast(`Maximum Buy Now quantity is ${product.maxBuyQty}. Please lower quantity to buy now.`, 'info');
+    } else {
+      showToast(`Only ${variant.stock} in stock for this variant.`, 'info');
+    }
+    return;
+  }
+  const safeQty = Math.min(maxBuyAllowed, Math.max(1, quantity));
   const item = buildCartItem(product, variant, safeQty);
   setBuyNowItem(item);
   const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
@@ -365,6 +412,15 @@ function getVariantCombinationStock(product: Product, combo: ProductVariantCombi
   return Math.max(0, Math.floor(product.stock));
 }
 
+function getComboOptionValue(
+  combo: ProductVariantCombination,
+  groupName: string
+): string {
+  if (!combo.options) return '';
+  const direct = combo.options[groupName] ?? combo.options[groupName.trim()];
+  return String(direct ?? '').trim();
+}
+
 function getOptionValueTotalStock(
   product: Product,
   config: ProductOptionsConfig | null,
@@ -374,9 +430,10 @@ function getOptionValueTotalStock(
   if (typeof val.stock === 'number' && Number.isFinite(val.stock) && val.stock <= 0) {
     return 0;
   }
+  const targetLabel = val.label.trim();
   const variants = config?.variants;
   if (Array.isArray(variants) && variants.length > 0) {
-    const matching = variants.filter((c) => c.options && c.options[groupName] === val.label);
+    const matching = variants.filter((c) => getComboOptionValue(c, groupName) === targetLabel);
     if (matching.length > 0) {
       return matching.reduce((sum, c) => sum + getVariantCombinationStock(product, c), 0);
     }
@@ -402,16 +459,17 @@ function isOptionValueAvailableForSelections(
     return false;
   }
 
+  const targetLabel = val.label.trim();
   const variants = config?.variants;
   if (Array.isArray(variants) && variants.length > 0) {
     // Primary group (index 0) stays clickable as long as ANY combination using it has stock > 0.
     // Dependent groups (index > 0) require a stocked combination compatible with earlier selected groups.
     const matching = variants.filter((c) => {
-      if (!c.options || c.options[group.name] !== val.label) return false;
+      if (getComboOptionValue(c, group.name) !== targetLabel) return false;
       for (let i = 0; i < groupIndex; i++) {
         const prevGroup = groups[i];
-        const prevSel = selections[prevGroup.name];
-        if (prevSel && c.options[prevGroup.name] !== prevSel) return false;
+        const prevSel = (selections[prevGroup.name] ?? '').trim();
+        if (prevSel && getComboOptionValue(c, prevGroup.name) !== prevSel) return false;
       }
       return true;
     });
@@ -585,7 +643,12 @@ function findMatchingVariantCombination(
   return (
     variants.find((v) => {
       const entries = Object.entries(v.options || {});
-      return entries.length > 0 && entries.every(([k, val]) => selections[k] === val);
+      return (
+        entries.length > 0 &&
+        entries.every(
+          ([k, val]) => (selections[k] ?? selections[k.trim()] ?? '').trim() === String(val ?? '').trim()
+        )
+      );
     }) || null
   );
 }
@@ -723,13 +786,16 @@ function ensureDetailModal(): HTMLElement {
         detailState.selections,
         detailState.heroDealOverride || null
       );
-      const maxAllowed = v.stock > 0 ? v.stock : 0;
+      const maxAllowed = getModalInputMax(detailState.product, v.stock);
       let val = parseInt(input.value, 10);
       if (isNaN(val) || val < 1) {
         val = maxAllowed > 0 ? 1 : 0;
       } else if (maxAllowed > 0 && val > maxAllowed) {
         val = maxAllowed;
-        showToast(`Only ${maxAllowed} in stock`, 'info');
+        showToast(
+          maxAllowed < v.stock ? `Maximum allowed quantity is ${maxAllowed}` : `Only ${maxAllowed} in stock`,
+          'info'
+        );
       } else if (maxAllowed === 0) {
         val = 0;
       }
@@ -747,13 +813,16 @@ function ensureDetailModal(): HTMLElement {
         detailState.selections,
         detailState.heroDealOverride || null
       );
-      const maxAllowed = v.stock > 0 ? v.stock : 0;
+      const maxAllowed = getModalInputMax(detailState.product, v.stock);
       let val = parseInt(input.value, 10);
       if (!isNaN(val) && val >= 1) {
         if (maxAllowed > 0 && val > maxAllowed) {
           val = maxAllowed;
           input.value = String(maxAllowed);
-          showToast(`Only ${maxAllowed} in stock`, 'info');
+          showToast(
+            maxAllowed < v.stock ? `Maximum allowed quantity is ${maxAllowed}` : `Only ${maxAllowed} in stock`,
+            'info'
+          );
         }
         detailState.qty = val;
         const totalEl = document.getElementById('pd-total');
@@ -784,9 +853,10 @@ function ensureDetailModal(): HTMLElement {
         detailState.selections,
         detailState.heroDealOverride || null
       );
-      if (v.stock <= 0) return;
+      const maxAllowed = getModalInputMax(detailState.product, v.stock);
+      if (maxAllowed <= 0) return;
       const step = qtyBtn.getAttribute('data-pd-qty') === 'inc' ? 1 : -1;
-      detailState.qty = Math.min(v.stock, Math.max(1, detailState.qty + step));
+      detailState.qty = Math.min(maxAllowed, Math.max(1, detailState.qty + step));
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
       if (qtyInput) qtyInput.value = String(detailState.qty);
       updateDetailDynamic();
@@ -797,11 +867,12 @@ function ensureDetailModal(): HTMLElement {
     if (addBtn) {
       const { product, selections, heroDealOverride } = detailState;
       const v = computeVariant(product, selections, heroDealOverride || null);
+      const maxAllowed = getModalInputMax(product, v.stock);
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
-      if (qtyInput && v.stock > 0) {
+      if (qtyInput && maxAllowed > 0) {
         const val = parseInt(qtyInput.value, 10);
         if (!isNaN(val) && val >= 1) {
-          detailState.qty = Math.min(v.stock, Math.max(1, val));
+          detailState.qty = Math.min(maxAllowed, Math.max(1, val));
         }
       }
       addToCart(product, detailState.qty, addBtn, v);
@@ -811,15 +882,26 @@ function ensureDetailModal(): HTMLElement {
     if (target.closest('#pd-buy')) {
       const { product, selections, heroDealOverride } = detailState;
       const v = computeVariant(product, selections, heroDealOverride || null);
+      const maxAllowed = getModalInputMax(product, v.stock);
       const qtyInput = document.getElementById('pd-qty-input') as HTMLInputElement | null;
-      if (qtyInput && v.stock > 0) {
+      if (qtyInput && maxAllowed > 0) {
         const val = parseInt(qtyInput.value, 10);
         if (!isNaN(val) && val >= 1) {
-          detailState.qty = Math.min(v.stock, Math.max(1, val));
+          detailState.qty = Math.min(maxAllowed, Math.max(1, val));
         }
       }
       void buyNow(product, detailState.qty, v);
     }
+  });
+
+  document.addEventListener('shopyeah:products-updated', () => {
+    if (!detailState) return;
+    const latest = allProducts.find((p) => p.id === detailState!.product.id);
+    if (!latest) return;
+    detailState.product = latest;
+    detailState.config = getProductConfig(latest);
+    normalizeDependentSelections(latest, detailState.config, detailState.selections);
+    updateDetailDynamic();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -928,10 +1010,11 @@ function buildDetailHTML(state: DetailState): string {
             <div class="pd-qty-label-wrap">
               <span class="pd-group-name" id="pd-qty-label">Quantity</span>
               <span class="pd-stock-badge" id="pd-stock-badge"></span>
+              <span class="pd-limits-note" id="pd-limits-note" hidden></span>
             </div>
             <div class="pd-qty" role="group" aria-labelledby="pd-qty-label">
               <button type="button" class="pd-qty-btn" data-pd-qty="dec" id="pd-qty-dec" aria-label="Decrease quantity">−</button>
-              <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" max="${Math.max(1, product.stock || 1)}" value="${state.qty || 1}" aria-label="Quantity">
+              <input type="number" class="pd-qty-input" id="pd-qty-input" min="1" ${product.stock > 0 ? `max="${Math.max(1, getModalInputMax(product, product.stock))}"` : ''} value="${state.qty || 1}" aria-label="Quantity">
               <button type="button" class="pd-qty-btn" data-pd-qty="inc" id="pd-qty-inc" aria-label="Increase quantity">+</button>
             </div>
           </div>
@@ -962,7 +1045,7 @@ function updateDetailDynamic(): void {
   if (!detailState) return;
   const { product, config, selections, heroDealOverride } = detailState;
   const v = computeVariant(product, selections, heroDealOverride || null);
-  const maxAllowed = v.stock > 0 ? v.stock : 0;
+  const maxAllowed = getModalInputMax(product, v.stock);
   if (maxAllowed === 0) {
     detailState.qty = 0;
   } else {
@@ -1029,6 +1112,19 @@ function updateDetailDynamic(): void {
     stockBadge.textContent = v.stock > 0 ? `${v.stock} in stock` : 'Out of Stock';
     stockBadge.classList.toggle('is-out', v.stock <= 0);
   }
+  const limitsNote = byId('pd-limits-note');
+  if (limitsNote) {
+    const parts: string[] = [];
+    if (product.maxCartQty !== null) parts.push(`Cart max ${product.maxCartQty}`);
+    if (product.maxBuyQty !== null) parts.push(`Buy Now max ${product.maxBuyQty}`);
+    if (parts.length > 0 && v.stock > 0) {
+      limitsNote.textContent = `(${parts.join(' · ')})`;
+      limitsNote.hidden = false;
+    } else {
+      limitsNote.textContent = '';
+      limitsNote.hidden = true;
+    }
+  }
 
   const priceEl = byId('pd-price');
   if (priceEl) priceEl.textContent = formatPeso(v.price);
@@ -1065,12 +1161,14 @@ function updateDetailDynamic(): void {
   const addBtn = byId<HTMLButtonElement>('pd-add');
   const buyBtn = byId<HTMLButtonElement>('pd-buy');
   if (addBtn) {
-    addBtn.disabled = v.stock <= 0;
+    const cartCap = getEffectiveCartMax(product, v.stock);
+    addBtn.disabled = v.stock <= 0 || cartCap <= 0;
     const labelSpan = addBtn.querySelector('span');
     if (labelSpan) labelSpan.textContent = v.stock <= 0 ? 'Out of Stock' : 'Add to Cart';
   }
   if (buyBtn) {
-    buyBtn.disabled = v.stock <= 0;
+    const buyCap = getEffectiveBuyMax(product, v.stock);
+    buyBtn.disabled = v.stock <= 0 || buyCap <= 0;
   }
 
   document.querySelectorAll<HTMLElement>('#product-detail-modal [data-selected-for]').forEach((el) => {
@@ -1742,17 +1840,31 @@ async function initCartPage(): Promise<void> {
   }
 
   cachedCartProfile = await getCurrentProfile();
+  await fetchProducts(true);
   await renderCartView();
   window.addEventListener('cart-updated', () => {
     void renderCartView();
   });
+  document.addEventListener('shopyeah:products-updated', () => {
+    void renderCartView();
+  });
 }
 
-function getCartItemAvailableStock(item: CartItem): number | null {
+function getCartItemLimits(item: CartItem): {
+  liveStock: number | null;
+  maxAllowed: number | null;
+  adminLimit: number | null;
+} {
   const product = allProducts.find((p) => p.id === item.id);
-  if (!product) return null;
+  if (!product) {
+    return { liveStock: null, maxAllowed: null, adminLimit: null };
+  }
   const v = computeVariant(product, item.options || {});
-  return v.stock;
+  const adminLimit = buyNowMode ? product.maxBuyQty : product.maxCartQty;
+  const maxAllowed = buyNowMode
+    ? getEffectiveBuyMax(product, v.stock)
+    : getEffectiveCartMax(product, v.stock);
+  return { liveStock: v.stock, maxAllowed, adminLimit };
 }
 
 async function renderCartView(): Promise<void> {
@@ -1760,23 +1872,23 @@ async function renderCartView(): Promise<void> {
   if (!cartRoot) return;
 
   if (allProducts.length === 0) {
-    await fetchProducts();
+    await fetchProducts(true);
   }
 
   let cart = getCartItems();
-  // Clamp any cart quantity that exceeds current live database stock (when stocked > 0)
+  // Clamp any cart quantity that exceeds live stock or admin limit
   let cartAdjusted = false;
   cart = cart.map((item) => {
-    const liveStock = getCartItemAvailableStock(item);
-    if (liveStock !== null && liveStock > 0 && item.quantity > liveStock) {
+    const { liveStock, maxAllowed } = getCartItemLimits(item);
+    if (liveStock !== null && maxAllowed !== null && maxAllowed > 0 && item.quantity > maxAllowed) {
       cartAdjusted = true;
-      return { ...item, quantity: liveStock };
+      return { ...item, quantity: maxAllowed };
     }
     return item;
   });
   if (cartAdjusted) {
     setCartItems(cart);
-    showToast('Adjusted cart quantities to match available stock.', 'info');
+    showToast('Adjusted item quantities to match current stock and order limits.', 'info');
   }
 
   const itemCount = cart.reduce((total, item) => total + (item.quantity || 1), 0);
@@ -1785,8 +1897,8 @@ async function renderCartView(): Promise<void> {
   const ordersProfileLink = getProfilePageUrl('tab=orders');
 
   const hasUnavailableCartItem = cart.some((item) => {
-    const stock = getCartItemAvailableStock(item);
-    return stock !== null && (stock <= 0 || item.quantity > stock);
+    const { liveStock, maxAllowed } = getCartItemLimits(item);
+    return liveStock !== null && maxAllowed !== null && (liveStock <= 0 || item.quantity > maxAllowed);
   });
 
   if (cart.length === 0) {
@@ -1851,17 +1963,21 @@ async function renderCartView(): Promise<void> {
           <div class="cart-items-list">
             ${cart
               .map((item) => {
-                const liveStock = getCartItemAvailableStock(item);
-                const maxQty = liveStock !== null ? Math.max(1, liveStock) : FALLBACK_QTY_SAFETY_CAP;
+                const { liveStock, maxAllowed, adminLimit } = getCartItemLimits(item);
+                const maxAttr = maxAllowed !== null ? `max="${Math.max(1, maxAllowed)}"` : '';
                 const isOos = liveStock !== null && liveStock <= 0;
                 const decDisabled = item.quantity <= 1 || isOos ? 'disabled' : '';
-                const incDisabled = isOos || (liveStock !== null && item.quantity >= liveStock) ? 'disabled' : '';
+                const incDisabled = isOos || (maxAllowed !== null && item.quantity >= maxAllowed) ? 'disabled' : '';
                 const stockBadge =
                   liveStock === null
                     ? ''
                     : liveStock <= 0
                       ? '<span class="cart-item-stock is-out">Out of Stock</span>'
                       : `<span class="cart-item-stock">${liveStock} in stock</span>`;
+                const limitNote =
+                  adminLimit !== null
+                    ? `<span class="cart-item-limit">${buyNowMode ? 'Max Buy Now' : 'Max Cart'}: ${adminLimit}</span>`
+                    : '';
                 return `
               <div class="cart-item-row${isOos ? ' is-out-of-stock' : ''}" data-key="${escapeHtml(itemKey(item))}">
                 ${renderMediaOrPlaceholder(item.image, item.name, 'cart-item-thumb', 'loading="lazy"')}
@@ -1870,12 +1986,12 @@ async function renderCartView(): Promise<void> {
                   <span class="cart-item-category">${escapeHtml(item.category)}</span>
                   <h3 class="cart-item-title">${escapeHtml(item.name)}</h3>
                   ${item.variantLabel ? `<span class="cart-item-variant">${escapeHtml(item.variantLabel)}</span>` : ''}
-                  <span class="cart-item-unit-price">${formatPeso(item.price)} each ${stockBadge}</span>
+                  <span class="cart-item-unit-price">${formatPeso(item.price)} each ${stockBadge} ${limitNote}</span>
                 </div>
 
                 <div class="qty-controller">
                   <button type="button" class="qty-btn btn-qty-dec" data-key="${escapeHtml(itemKey(item))}" ${decDisabled} aria-label="Decrease quantity for ${escapeHtml(item.name)}">−</button>
-                  <input type="number" min="1" max="${maxQty}" class="qty-input" value="${item.quantity}" data-key="${escapeHtml(itemKey(item))}" ${isOos ? 'disabled' : ''} aria-label="Quantity for ${escapeHtml(item.name)}">
+                  <input type="number" min="1" ${maxAttr} class="qty-input" value="${item.quantity}" data-key="${escapeHtml(itemKey(item))}" ${isOos ? 'disabled' : ''} aria-label="Quantity for ${escapeHtml(item.name)}">
                   <button type="button" class="qty-btn btn-qty-inc" data-key="${escapeHtml(itemKey(item))}" ${incDisabled} aria-label="Increase quantity for ${escapeHtml(item.name)}">+</button>
                 </div>
 
@@ -2068,14 +2184,17 @@ function attachCartEventListeners(grandTotal: number): void {
       const key = btn.getAttribute('data-key') || '';
       const item = getCartItems().find((i) => itemKey(i) === key);
       if (item) {
-        const liveStock = getCartItemAvailableStock(item);
-        const maxQty = liveStock !== null ? liveStock : FALLBACK_QTY_SAFETY_CAP;
-        if (maxQty <= 0) {
+        const { liveStock, maxAllowed, adminLimit } = getCartItemLimits(item);
+        if (liveStock !== null && liveStock <= 0) {
           showToast(`"${item.name}" is out of stock.`, 'error');
           return;
         }
-        if (item.quantity >= maxQty) {
-          showToast(`Only ${maxQty} in stock for this item`, 'info');
+        if (maxAllowed !== null && item.quantity >= maxAllowed) {
+          const msg =
+            adminLimit !== null && liveStock !== null && adminLimit <= liveStock
+              ? `Maximum ${buyNowMode ? 'Buy Now' : 'cart'} limit is ${adminLimit} for this item`
+              : `Only ${liveStock} in stock for this item`;
+          showToast(msg, 'info');
           return;
         }
         updateCartQuantity(key, item.quantity + 1);
@@ -2087,13 +2206,18 @@ function attachCartEventListeners(grandTotal: number): void {
     input.addEventListener('change', () => {
       const key = input.getAttribute('data-key') || '';
       const item = getCartItems().find((i) => itemKey(i) === key);
-      const liveStock = item ? getCartItemAvailableStock(item) : null;
-      const maxQty = liveStock !== null ? Math.max(1, liveStock) : FALLBACK_QTY_SAFETY_CAP;
+      const { liveStock, maxAllowed, adminLimit } = item
+        ? getCartItemLimits(item)
+        : { liveStock: null, maxAllowed: null, adminLimit: null };
       let val = parseInt(input.value, 10);
       if (isNaN(val) || val < 1) val = 1;
-      else if (val > maxQty) {
-        val = maxQty;
-        showToast(liveStock !== null ? `Only ${liveStock} in stock for this item` : `Invalid quantity`, 'info');
+      else if (maxAllowed !== null && val > maxAllowed) {
+        val = Math.max(1, maxAllowed);
+        const msg =
+          adminLimit !== null && liveStock !== null && adminLimit <= liveStock
+            ? `Maximum ${buyNowMode ? 'Buy Now' : 'cart'} limit is ${adminLimit} for this item`
+            : `Only ${liveStock} in stock for this item`;
+        showToast(msg, 'info');
       }
       input.value = String(val);
       updateCartQuantity(key, val);

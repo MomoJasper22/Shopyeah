@@ -8,6 +8,7 @@ import {
   formatPaymentCode,
   formatPeso,
   getProductTotalStock,
+  parsePositiveIntLimit,
   escapeHtml,
   showToast,
   type ProductRow,
@@ -183,6 +184,12 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
     { key: `bg_pos_${pg.key}`, section: pg.section, label: `${pg.label} Background Position`, content_type: 'text', value: '50% 50%' },
     { key: `bg_zoom_${pg.key}`, section: pg.section, label: `${pg.label} Background Zoom`, content_type: 'text', value: '1' },
   ]),
+  { key: 'hero_bg_image', section: 'hero', label: 'Hero Banner Background Photo', content_type: 'image', value: '' },
+  { key: 'hero_bg_pos', section: 'hero', label: 'Hero Banner Background Position', content_type: 'text', value: '50% 50%' },
+  { key: 'hero_bg_zoom', section: 'hero', label: 'Hero Banner Background Zoom', content_type: 'text', value: '1' },
+  { key: 'auth_aside_bg_image', section: 'auth_copy', label: 'Sign/Sign out Banner Background Photo', content_type: 'image', value: '' },
+  { key: 'auth_aside_bg_pos', section: 'auth_copy', label: 'Sign/Sign out Banner Background Position', content_type: 'text', value: '50% 50%' },
+  { key: 'auth_aside_bg_zoom', section: 'auth_copy', label: 'Sign/Sign out Banner Background Zoom', content_type: 'text', value: '1' },
 ];
 
 function renderAdminIdentity(profile: Profile): void {
@@ -447,7 +454,19 @@ function renderProductsList(query = ''): void {
             </td>
             <td>${escapeHtml(p.category)}</td>
             <td><strong>${formatPeso(p.price)}</strong></td>
-            <td>${getProductTotalStock(p)}</td>
+            <td>
+              <div>${getProductTotalStock(p)}</div>
+              ${
+                p.metadata?.max_cart_qty || p.metadata?.max_buy_qty
+                  ? `<div style="font-size:0.72rem;color:var(--color-text-muted);">${[
+                      p.metadata?.max_cart_qty ? `Cart max ${p.metadata.max_cart_qty}` : '',
+                      p.metadata?.max_buy_qty ? `Buy max ${p.metadata.max_buy_qty}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}</div>`
+                  : ''
+              }
+            </td>
             <td>
               <div class="admin-row-actions">
                 <button type="button" class="btn btn-secondary btn-sm" data-edit-product="${p.id}">Edit</button>
@@ -1225,6 +1244,10 @@ function openProductModal(product: ProductRow | null): void {
   setVal('prod-id', product ? String(product.id) : '');
   setVal('prod-name', product?.name || '');
   setVal('prod-category', product?.category || 'Smartphones');
+  const maxCart = parsePositiveIntLimit(product?.metadata?.max_cart_qty);
+  const maxBuy = parsePositiveIntLimit(product?.metadata?.max_buy_qty);
+  setVal('prod-max-cart-qty', maxCart !== null ? String(maxCart) : '');
+  setVal('prod-max-buy-qty', maxBuy !== null ? String(maxBuy) : '');
 
   const pos = parsePosition(product?.metadata?.image_position);
   const rawZoom = Number(product?.metadata?.image_zoom);
@@ -1528,6 +1551,11 @@ function initAdminProductsPage(): void {
     const optionsConfig = buildUnifiedOptionsConfig();
 
     const existing = idStr ? adminProducts.find((p) => p.id === parseInt(idStr, 10)) : null;
+    const rawMaxCart = (document.getElementById('prod-max-cart-qty') as HTMLInputElement | null)?.value;
+    const rawMaxBuy = (document.getElementById('prod-max-buy-qty') as HTMLInputElement | null)?.value;
+    const maxCartQty = parsePositiveIntLimit(rawMaxCart);
+    const maxBuyQty = parsePositiveIntLimit(rawMaxBuy);
+
     const metadata: Record<string, unknown> = {
       ...(existing?.metadata || {}),
       originalPrice: typeof originalPriceVal === 'number' && Number.isFinite(originalPriceVal) ? originalPriceVal : price,
@@ -1537,6 +1565,10 @@ function initAdminProductsPage(): void {
       rating: existing?.metadata?.rating ?? 4.8,
       reviews: existing?.metadata?.reviews ?? 0,
     };
+    if (maxCartQty !== null) metadata.max_cart_qty = maxCartQty;
+    else delete metadata.max_cart_qty;
+    if (maxBuyQty !== null) metadata.max_buy_qty = maxBuyQty;
+    else delete metadata.max_buy_qty;
     if (optionsConfig) metadata.options_config = optionsConfig;
     else delete metadata.options_config;
 
@@ -1848,47 +1880,67 @@ async function initCmsEditorPage(): Promise<void> {
       .join('');
   };
 
+  const renderBgEditorMarkup = (
+    targetId: string,
+    imageKey: string,
+    posKey: string,
+    zoomKey: string,
+    rows: LandingContentRow[],
+    fieldLabel?: string
+  ): string => {
+    const bgUrl = (rows.find((r) => r.key === imageKey)?.value || '').trim();
+    const rawPos = (rows.find((r) => r.key === posKey)?.value || '50% 50%').trim();
+    const bgPos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
+    const rawZoom = Number(rows.find((r) => r.key === zoomKey)?.value);
+    const bgZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+    const hasImg = Boolean(bgUrl);
+    return `
+      <div class="form-group" style="margin-bottom:0;">
+        ${fieldLabel ? `<label class="form-label">${escapeHtml(fieldLabel)}</label>` : ''}
+        <input type="hidden" id="cms-${escapeHtml(imageKey)}" value="${escapeHtml(bgUrl)}" data-cms-input="${escapeHtml(imageKey)}" data-cms-type="image" />
+        <input type="hidden" id="cms-${escapeHtml(posKey)}" value="${escapeHtml(bgPos)}" data-cms-input="${escapeHtml(posKey)}" data-cms-type="text" />
+        <input type="hidden" id="cms-${escapeHtml(zoomKey)}" value="${bgZoom.toFixed(2)}" data-cms-input="${escapeHtml(zoomKey)}" data-cms-type="text" />
+        <div class="cms-bg-editor" data-bg-editor="${escapeHtml(targetId)}" data-bg-img-key="${escapeHtml(imageKey)}" data-bg-pos-key="${escapeHtml(posKey)}" data-bg-zoom-key="${escapeHtml(zoomKey)}">
+          <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${escapeHtml(targetId)}" data-bg-preview="${escapeHtml(targetId)}">
+            ${
+              hasImg
+                ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(targetId)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});" draggable="false" />`
+                : `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`
+            }
+          </div>
+          <div class="cms-bg-toolbar">
+            <div class="admin-media-btn-row">
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                Upload Photo
+                <input type="file" accept="image/*" hidden data-bg-upload="${escapeHtml(targetId)}" />
+              </label>
+              <button type="button" class="btn btn-sm btn-danger-outline" data-bg-clear="${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>Remove</button>
+            </div>
+            <div class="cms-bg-zoom-controls" id="cms-bg-controls-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>
+              <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="-0.15" data-bg-target="${escapeHtml(targetId)}" title="Zoom out" aria-label="Zoom out background">−</button>
+              <span class="admin-zoom-readout" id="cms-bg-zoom-readout-${escapeHtml(targetId)}">${Math.round(bgZoom * 100)}%</span>
+              <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="0.15" data-bg-target="${escapeHtml(targetId)}" title="Zoom in" aria-label="Zoom in background">+</button>
+              <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${escapeHtml(targetId)}" title="Center position and reset zoom">Reset</button>
+            </div>
+          </div>
+          <p class="admin-photo-drag-hint" id="cms-bg-hint-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>Drag the picture to adjust its position · Use − / + to zoom out or zoom in</p>
+        </div>
+      </div>`;
+  };
+
+  const SECTION_BG_KEYS: Record<string, { targetId: string; label: string; imageKey: string; posKey: string; zoomKey: string }> = {
+    hero: { targetId: 'hero_bg', label: 'Hero Banner Background Picture', imageKey: 'hero_bg_image', posKey: 'hero_bg_pos', zoomKey: 'hero_bg_zoom' },
+    auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom' },
+  };
+
   container.innerHTML = Array.from(grouped.entries())
     .map(([section, rows]) => {
       const page = SECTION_PAGE_MAP[section] || 'home';
       if (section.endsWith('_bg')) {
-        const bgUrl = (rows.find((r) => r.key === `bg_image_${page}`)?.value || '').trim();
-        const rawPos = (rows.find((r) => r.key === `bg_pos_${page}`)?.value || '50% 50%').trim();
-        const bgPos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
-        const rawZoom = Number(rows.find((r) => r.key === `bg_zoom_${page}`)?.value);
-        const bgZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
-        const hasImg = Boolean(bgUrl);
         return `
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
             <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || 'Page Background Picture')}</h3>
-            <input type="hidden" id="cms-bg_image_${page}" value="${escapeHtml(bgUrl)}" data-cms-input="bg_image_${page}" data-cms-type="image" />
-            <input type="hidden" id="cms-bg_pos_${page}" value="${escapeHtml(bgPos)}" data-cms-input="bg_pos_${page}" data-cms-type="text" />
-            <input type="hidden" id="cms-bg_zoom_${page}" value="${bgZoom.toFixed(2)}" data-cms-input="bg_zoom_${page}" data-cms-type="text" />
-            <div class="cms-bg-editor" data-bg-editor="${page}">
-              <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${page}" data-bg-preview="${page}">
-                ${
-                  hasImg
-                    ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(page)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});" draggable="false" />`
-                    : `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize this page.</span>`
-                }
-              </div>
-              <div class="cms-bg-toolbar">
-                <div class="admin-media-btn-row">
-                  <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                    Upload Photo
-                    <input type="file" accept="image/*" hidden data-bg-upload="${page}" />
-                  </label>
-                  <button type="button" class="btn btn-sm btn-danger-outline" data-bg-clear="${page}" ${hasImg ? '' : 'hidden'}>Remove</button>
-                </div>
-                <div class="cms-bg-zoom-controls" id="cms-bg-controls-${page}" ${hasImg ? '' : 'hidden'}>
-                  <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="-0.15" data-bg-target="${page}" title="Zoom out" aria-label="Zoom out background">−</button>
-                  <span class="admin-zoom-readout" id="cms-bg-zoom-readout-${page}">${Math.round(bgZoom * 100)}%</span>
-                  <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="0.15" data-bg-target="${page}" title="Zoom in" aria-label="Zoom in background">+</button>
-                  <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${page}" title="Center position and reset zoom">Reset</button>
-                </div>
-              </div>
-              <p class="admin-photo-drag-hint" id="cms-bg-hint-${page}" ${hasImg ? '' : 'hidden'}>Drag the picture to adjust its position · Use − / + to zoom out or zoom in</p>
-            </div>
+            ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, rows)}
           </section>`;
       }
       if (section === 'hero_card') {
@@ -1912,7 +1964,10 @@ async function initCmsEditorPage(): Promise<void> {
           </section>`;
       }
 
+      const sectionBg = SECTION_BG_KEYS[section];
+      const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey]) : null;
       const fieldsHtml = rows
+        .filter((row) => !bgKeysSet || !bgKeysSet.has(row.key))
         .map((row) => {
           if (row.content_type === 'textarea') {
             return `
@@ -1970,6 +2025,7 @@ async function initCmsEditorPage(): Promise<void> {
         <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
           <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
           ${fieldsHtml}
+          ${sectionBg ? renderBgEditorMarkup(sectionBg.targetId, sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, rows, sectionBg.label) : ''}
         </section>`;
     })
     .join('');
@@ -2175,7 +2231,7 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
-  // Per-page background image editor (Upload, Remove, Zoom In/Out, Drag Reposition)
+  // Unified background image editor (Pages, Hero Banner & Sign/Sign out Banner)
   const parsePosPair = (raw: string): [number, number] => {
     const m = (raw || '').trim().match(/^(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/);
     if (!m) return [50, 50];
@@ -2185,15 +2241,25 @@ async function initCmsEditorPage(): Promise<void> {
     ];
   };
 
-  const syncBgEditorUI = (page: CmsPageKey) => {
-    const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
-    const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
-    const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
-    const box = document.getElementById(`cms-bg-preview-${page}`);
-    const controls = document.getElementById(`cms-bg-controls-${page}`);
-    const hint = document.getElementById(`cms-bg-hint-${page}`);
-    const clearBtn = container.querySelector<HTMLButtonElement>(`[data-bg-clear="${page}"]`);
-    const readout = document.getElementById(`cms-bg-zoom-readout-${page}`);
+  const getBgInputs = (targetId: string) => {
+    const editor = container.querySelector<HTMLElement>(`[data-bg-editor="${targetId}"]`);
+    const imgKey = editor?.dataset.bgImgKey || `bg_image_${targetId}`;
+    const posKey = editor?.dataset.bgPosKey || `bg_pos_${targetId}`;
+    const zoomKey = editor?.dataset.bgZoomKey || `bg_zoom_${targetId}`;
+    return {
+      imgInput: document.getElementById(`cms-${imgKey}`) as HTMLInputElement | null,
+      posInput: document.getElementById(`cms-${posKey}`) as HTMLInputElement | null,
+      zoomInput: document.getElementById(`cms-${zoomKey}`) as HTMLInputElement | null,
+    };
+  };
+
+  const syncBgEditorUI = (targetId: string) => {
+    const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
+    const box = document.getElementById(`cms-bg-preview-${targetId}`);
+    const controls = document.getElementById(`cms-bg-controls-${targetId}`);
+    const hint = document.getElementById(`cms-bg-hint-${targetId}`);
+    const clearBtn = container.querySelector<HTMLButtonElement>(`[data-bg-clear="${targetId}"]`);
+    const readout = document.getElementById(`cms-bg-zoom-readout-${targetId}`);
 
     const url = (imgInput?.value || '').trim();
     const pos = (posInput?.value || '50% 50%').trim();
@@ -2206,7 +2272,7 @@ async function initCmsEditorPage(): Promise<void> {
       if (hasImg) {
         let img = box.querySelector<HTMLImageElement>('img');
         if (!img) {
-          box.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(page)} background" draggable="false" />`;
+          box.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(targetId)} background" draggable="false" />`;
           img = box.querySelector<HTMLImageElement>('img');
         } else if (img.getAttribute('src') !== url) {
           img.src = url;
@@ -2217,7 +2283,7 @@ async function initCmsEditorPage(): Promise<void> {
           img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
         }
       } else {
-        box.innerHTML = `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize this page.</span>`;
+        box.innerHTML = `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`;
       }
     }
     if (controls) controls.hidden = !hasImg;
@@ -2230,19 +2296,17 @@ async function initCmsEditorPage(): Promise<void> {
 
   container.querySelectorAll<HTMLInputElement>('[data-bg-upload]').forEach((fileInput) => {
     fileInput.addEventListener('change', async () => {
-      const page = fileInput.getAttribute('data-bg-upload') as CmsPageKey | null;
+      const targetId = fileInput.getAttribute('data-bg-upload');
       const file = fileInput.files?.[0];
-      if (!file || !page) return;
+      if (!file || !targetId) return;
       try {
         showToast('Uploading background picture…', 'info');
         const url = await uploadSiteAsset(file, 'cms-bg');
-        const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
-        const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
-        const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+        const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
         if (imgInput) imgInput.value = url;
         if (posInput && !posInput.value) posInput.value = '50% 50%';
         if (zoomInput && !zoomInput.value) zoomInput.value = '1.00';
-        syncBgEditorUI(page);
+        syncBgEditorUI(targetId);
         showToast('Background picture uploaded! Click Publish to save.', 'success');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
@@ -2254,47 +2318,44 @@ async function initCmsEditorPage(): Promise<void> {
 
   container.querySelectorAll<HTMLButtonElement>('[data-bg-clear]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const page = btn.getAttribute('data-bg-clear') as CmsPageKey | null;
-      if (!page) return;
-      const imgInput = document.getElementById(`cms-bg_image_${page}`) as HTMLInputElement | null;
-      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
-      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      const targetId = btn.getAttribute('data-bg-clear');
+      if (!targetId) return;
+      const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
       if (imgInput) imgInput.value = '';
       if (posInput) posInput.value = '50% 50%';
       if (zoomInput) zoomInput.value = '1.00';
-      syncBgEditorUI(page);
+      syncBgEditorUI(targetId);
       showToast('Background picture removed. Click Publish to save.', 'info');
     });
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-bg-zoom-step]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const page = btn.getAttribute('data-bg-target') as CmsPageKey | null;
+      const targetId = btn.getAttribute('data-bg-target');
       const step = Number(btn.getAttribute('data-bg-zoom-step') || '0');
-      if (!page || !step) return;
-      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      if (!targetId || !step) return;
+      const { zoomInput } = getBgInputs(targetId);
       const cur = Number(zoomInput?.value) || 1;
       const next = Math.min(2.5, Math.max(1, Number((cur + step).toFixed(2))));
       if (zoomInput) zoomInput.value = next.toFixed(2);
-      syncBgEditorUI(page);
+      syncBgEditorUI(targetId);
     });
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-bg-reset]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const page = btn.getAttribute('data-bg-reset') as CmsPageKey | null;
-      if (!page) return;
-      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
-      const zoomInput = document.getElementById(`cms-bg_zoom_${page}`) as HTMLInputElement | null;
+      const targetId = btn.getAttribute('data-bg-reset');
+      if (!targetId) return;
+      const { posInput, zoomInput } = getBgInputs(targetId);
       if (posInput) posInput.value = '50% 50%';
       if (zoomInput) zoomInput.value = '1.00';
-      syncBgEditorUI(page);
+      syncBgEditorUI(targetId);
     });
   });
 
   if (!container.dataset.bgDragBound) {
     container.dataset.bgDragBound = 'true';
-    let bgDraggingPage: CmsPageKey | null = null;
+    let bgDraggingTarget: string | null = null;
     let bgStartX = 0;
     let bgStartY = 0;
     let bgOriginX = 50;
@@ -2303,11 +2364,11 @@ async function initCmsEditorPage(): Promise<void> {
     container.addEventListener('pointerdown', (e) => {
       const box = (e.target as HTMLElement).closest<HTMLElement>('[data-bg-preview]');
       if (!box || !box.classList.contains('has-image')) return;
-      const page = box.getAttribute('data-bg-preview') as CmsPageKey | null;
-      if (!page) return;
-      const posInput = document.getElementById(`cms-bg_pos_${page}`) as HTMLInputElement | null;
+      const targetId = box.getAttribute('data-bg-preview');
+      if (!targetId) return;
+      const { posInput } = getBgInputs(targetId);
       const [ox, oy] = parsePosPair(posInput?.value || '50% 50%');
-      bgDraggingPage = page;
+      bgDraggingTarget = targetId;
       bgStartX = e.clientX;
       bgStartY = e.clientY;
       bgOriginX = ox;
@@ -2321,8 +2382,8 @@ async function initCmsEditorPage(): Promise<void> {
     });
 
     container.addEventListener('pointermove', (e) => {
-      if (!bgDraggingPage) return;
-      const box = document.getElementById(`cms-bg-preview-${bgDraggingPage}`);
+      if (!bgDraggingTarget) return;
+      const box = document.getElementById(`cms-bg-preview-${bgDraggingTarget}`);
       if (!box) return;
       const rect = box.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -2330,14 +2391,14 @@ async function initCmsEditorPage(): Promise<void> {
       const dyPct = ((e.clientY - bgStartY) / rect.height) * 100;
       const nextX = Math.min(100, Math.max(0, Math.round(bgOriginX - dxPct)));
       const nextY = Math.min(100, Math.max(0, Math.round(bgOriginY - dyPct)));
-      const posInput = document.getElementById(`cms-bg_pos_${bgDraggingPage}`) as HTMLInputElement | null;
+      const { posInput } = getBgInputs(bgDraggingTarget);
       if (posInput) posInput.value = `${nextX}% ${nextY}%`;
-      syncBgEditorUI(bgDraggingPage);
+      syncBgEditorUI(bgDraggingTarget);
     });
 
     const stopBgDrag = (e: PointerEvent) => {
-      if (!bgDraggingPage) return;
-      const box = document.getElementById(`cms-bg-preview-${bgDraggingPage}`);
+      if (!bgDraggingTarget) return;
+      const box = document.getElementById(`cms-bg-preview-${bgDraggingTarget}`);
       box?.classList.remove('is-dragging');
       try {
         if (box?.hasPointerCapture(e.pointerId)) {
@@ -2346,7 +2407,7 @@ async function initCmsEditorPage(): Promise<void> {
       } catch {
         /* ignore */
       }
-      bgDraggingPage = null;
+      bgDraggingTarget = null;
     };
 
     container.addEventListener('pointerup', stopBgDrag);
