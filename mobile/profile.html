@@ -40,8 +40,18 @@
             <!-- Sidebar: User Snapshot & Tab Navigation -->
             <aside class="profile-sidebar">
                 <div class="profile-user-summary">
-                    <div class="profile-avatar" id="profile-avatar">
-                        <span id="profile-initials">SY</span>
+                    <div class="profile-avatar-wrap">
+                        <div class="profile-avatar" id="profile-avatar">
+                            <span id="profile-initials">SY</span>
+                        </div>
+                        <div class="profile-avatar-actions">
+                            <label class="btn btn-outline btn-xs" style="cursor:pointer;">
+                                Upload
+                                <input type="file" id="profile-avatar-file" accept="image/*" hidden />
+                            </label>
+                            <button type="button" class="btn btn-outline btn-xs" id="profile-avatar-edit" hidden>Edit</button>
+                            <button type="button" class="btn btn-outline btn-xs" id="profile-avatar-clear" hidden>Remove</button>
+                        </div>
                     </div>
                     <div class="profile-user-info">
                         <h2 class="profile-user-name" id="sidebar-user-name">Loading...</h2>
