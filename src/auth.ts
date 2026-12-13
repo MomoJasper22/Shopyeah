@@ -919,9 +919,16 @@ export function openForgotPasswordFlow(
         </button>
 
         <div class="fp-header">
-          <span class="fp-eyebrow">Account Recovery</span>
-          <h2 id="fp-modal-title" class="fp-title">Reset your password</h2>
-          <p id="fp-subtitle" class="fp-subtitle">We'll email you an 8-digit verification code before you set a new password.</p>
+          <div class="fp-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <div>
+            <h2 id="fp-modal-title" class="fp-title">Reset your password</h2>
+            <p id="fp-subtitle" class="fp-subtitle">We'll email you an 8-digit verification code before you set a new password.</p>
+          </div>
         </div>
 
         <div class="fp-steps" aria-label="Password reset steps">
@@ -930,7 +937,7 @@ export function openForgotPasswordFlow(
           <span class="fp-step-pill" data-fp-step-pill="3">3. New Password</span>
         </div>
 
-        <div id="fp-error" class="auth-form-error" hidden></div>
+        <div id="fp-error" class="auth-form-error" role="alert" hidden></div>
 
         <form id="fp-step-1-form" class="fp-form" novalidate>
           <div class="form-group">
@@ -938,7 +945,7 @@ export function openForgotPasswordFlow(
             <input type="email" id="fp-email" class="form-input" autocomplete="email" placeholder="you@example.com" required />
           </div>
           <div class="fp-actions">
-            <button type="submit" class="btn btn-primary" id="fp-send-btn">Send 8-Digit Code</button>
+            <button type="submit" class="btn btn-lg btn-block" id="fp-send-btn">Send 8-Digit Code</button>
           </div>
         </form>
 
@@ -958,10 +965,10 @@ export function openForgotPasswordFlow(
               required
             />
           </div>
-          <div class="fp-actions fp-actions-split">
-            <button type="submit" class="btn btn-primary" id="fp-verify-btn">Verify Code</button>
+          <div class="fp-actions">
+            <button type="submit" class="btn btn-lg btn-block" id="fp-verify-btn">Verify Code</button>
             <div class="fp-secondary-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="fp-resend-btn">Resend Code</button>
+              <button type="button" class="btn btn-outline btn-sm" id="fp-resend-btn">Resend Code</button>
               <button type="button" class="link-btn" id="fp-change-email-btn">Change email</button>
             </div>
           </div>
@@ -999,7 +1006,7 @@ export function openForgotPasswordFlow(
             </div>
           </div>
           <div class="fp-actions">
-            <button type="submit" class="btn btn-primary" id="fp-update-btn">Update Password</button>
+            <button type="submit" class="btn btn-lg btn-block" id="fp-update-btn">Update Password</button>
           </div>
         </form>
       </div>
