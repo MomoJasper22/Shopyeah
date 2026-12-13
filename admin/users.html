@@ -82,6 +82,7 @@
                             <option value="admin">Admins</option>
                         </select>
                         <input type="search" id="admin-user-search" class="form-input" placeholder="Search name, email, code or phone..." style="width:290px;padding:0.55rem 0.85rem;">
+                        <button type="button" class="btn btn-primary btn-sm" id="admin-add-user-btn">+ Add User</button>
                     </div>
                 </div>
                 <div class="admin-table-wrap admin-table-scroll">
@@ -112,6 +113,49 @@
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
             <div id="admin-user-detail-body"></div>
+        </div>
+    </div>
+
+    <!-- Add User Modal -->
+    <div class="modal-overlay" id="admin-add-user-modal" role="dialog" aria-modal="true" aria-labelledby="admin-add-user-title">
+        <div class="modal-content admin-user-modal-card">
+            <button type="button" class="modal-close-btn" id="admin-add-user-close" aria-label="Close add user modal">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <h2 class="modal-title" id="admin-add-user-title" style="text-align:left;margin-bottom:0.35rem;">Add New User</h2>
+            <p style="font-size:0.85rem;color:var(--color-text-muted);margin:0 0 1rem;">Create an active customer or admin account.</p>
+            <div id="admin-add-user-error" class="auth-form-error" hidden></div>
+            <form id="admin-add-user-form" novalidate>
+                <div class="form-group">
+                    <label class="form-label" for="new-user-name">Full Name</label>
+                    <input type="text" id="new-user-name" class="form-input" placeholder="e.g. Juan Dela Cruz" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-user-email">Email Address</label>
+                    <input type="email" id="new-user-email" class="form-input" placeholder="user@example.com" required>
+                </div>
+                <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                    <div>
+                        <label class="form-label" for="new-user-role">Account Role</label>
+                        <select id="new-user-role" class="form-select">
+                            <option value="customer">Customer</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="new-user-phone">Mobile Number (Optional)</label>
+                        <input type="tel" id="new-user-phone" class="form-input" placeholder="09171234567">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-user-password">Password</label>
+                    <input type="password" id="new-user-password" class="form-input" minlength="8" placeholder="At least 8 characters" required>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-top:1.15rem;">
+                    <button type="button" class="btn btn-secondary" id="admin-add-user-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="admin-create-user-submit">Create User</button>
+                </div>
+            </form>
         </div>
     </div>
 

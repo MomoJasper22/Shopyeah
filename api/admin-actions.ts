@@ -200,7 +200,96 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       orderId?: string;
       orderStatus?: 'processing' | 'shipped' | 'delivered' | 'cancelled';
       paymentStatus?: 'pending' | 'paid' | 'failed' | 'unpaid';
+      userId?: string;
+      fullName?: string;
+      email?: string;
+      password?: string;
+      phone?: string;
+      role?: 'admin' | 'customer';
     };
+
+    if (body.action === 'create-user') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const fullName = String(body.fullName || '').trim();
+      const phone = String(body.phone || '').trim();
+      const role: 'admin' | 'customer' = body.role === 'admin' ? 'admin' : 'customer';
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Valid email address is required.' });
+      }
+      if (password.length < 8) {
+        return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      }
+      if (fullName.length < 2) {
+        return res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+      }
+
+      const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          phone: phone || null,
+          role,
+        },
+      });
+
+      if (createErr || !created.user) {
+        return res.status(400).json({ error: createErr?.message || 'Could not create user.' });
+      }
+
+      const { data: profileRow, error: profErr } = await supabaseAdmin
+        .from('profiles')
+        .upsert(
+          {
+            id: created.user.id,
+            email,
+            full_name: fullName,
+            phone: phone || null,
+            role,
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .single();
+
+      if (profErr) {
+        return res.status(500).json({ error: profErr.message });
+      }
+
+      return res.status(201).json({
+        user: {
+          ...profileRow,
+          last_sign_in_at: null,
+          email_confirmed_at: created.user.email_confirmed_at || null,
+          orders_count: 0,
+          total_spent: 0,
+          last_order_at: null,
+          recent_orders: [],
+        },
+      });
+    }
+
+    if (body.action === 'deactivate-user') {
+      const targetUserId = String(body.userId || '').trim();
+      if (!targetUserId) {
+        return res.status(400).json({ error: 'userId is required.' });
+      }
+      if (targetUserId === auth.adminUserId) {
+        return res.status(400).json({ error: 'You cannot deactivate your own admin account.' });
+      }
+
+      const { error: banErr } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+        ban_duration: '876000h',
+      });
+      if (banErr) {
+        return res.status(400).json({ error: banErr.message });
+      }
+
+      return res.status(200).json({ ok: true, userId: targetUserId });
+    }
 
     if (body.action === 'update-order-status') {
       if (!body.orderId) {

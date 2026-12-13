@@ -3013,7 +3013,7 @@ async function initAdminApp(): Promise<void> {
   initAdminProductsPage();
   initAdminOrdersPage();
   initAdminLedgerPage();
-  initAdminUsersPage();
+  initAdminUsersPage(profile.id);
   await initCmsEditorPage();
   initAdminProfilePage(profile);
 }
@@ -3109,7 +3109,57 @@ function openUserDetailModal(user: AdminUserSummary): void {
       <h3 style="font-size:0.86rem;font-weight:700;color:var(--color-primary-dark);margin-bottom:0.5rem;">Recent Orders</h3>
       ${recentOrdersHtml}
     </div>
+
+    <div style="margin-top:1.15rem;padding-top:0.9rem;border-top:1px solid var(--color-border);display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+      ${
+        user.id === currentAdminUserId
+          ? `<span style="font-size:0.8rem;color:var(--color-text-muted);">Signed in as this admin account</span>`
+          : `<button type="button" class="btn btn-sm" id="admin-deactivate-user-btn" style="background:#dc2626;color:#fff;border-color:#dc2626;">Deactivate Account</button>`
+      }
+      <button type="button" class="btn btn-secondary btn-sm" id="admin-user-detail-done">Close</button>
+    </div>
   `;
+
+  document.getElementById('admin-user-detail-done')?.addEventListener('click', () => {
+    modal.classList.remove('is-active');
+  });
+
+  const deactivateBtn = document.getElementById('admin-deactivate-user-btn') as HTMLButtonElement | null;
+  deactivateBtn?.addEventListener('click', async () => {
+    if (!window.confirm(`Deactivate "${display}" (${user.email})? They will no longer be able to sign in.`)) {
+      return;
+    }
+    const token = await getAccessToken();
+    if (!token) {
+      showToast('Session expired. Please sign in again.', 'error');
+      return;
+    }
+    deactivateBtn.disabled = true;
+    deactivateBtn.textContent = 'Deactivating…';
+    try {
+      const res = await fetch('/api/admin-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'deactivate-user', userId: user.id }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || 'Could not deactivate account.');
+      }
+      adminUsers = adminUsers.filter((u) => u.id !== user.id);
+      setCached(CACHE_KEYS.ADMIN_USERS, adminUsers, 'session');
+      modal.classList.remove('is-active');
+      renderUsersList(activeUserQuery);
+      showToast(`Account "${display}" deactivated.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to deactivate account.', 'error');
+      deactivateBtn.disabled = false;
+      deactivateBtn.textContent = 'Deactivate Account';
+    }
+  });
 
   modal.classList.add('is-active');
 }
@@ -3261,7 +3311,10 @@ async function loadAdminUsers(forceRefresh = false): Promise<void> {
   }
 }
 
-function initAdminUsersPage(): void {
+let currentAdminUserId = '';
+
+function initAdminUsersPage(adminUserId = ''): void {
+  currentAdminUserId = adminUserId;
   const hasUsersView = Boolean(
     document.getElementById('admin-users-tbody') || document.getElementById('admin-users-cards')
   );
@@ -3271,6 +3324,111 @@ function initAdminUsersPage(): void {
   document.getElementById('admin-user-modal-close')?.addEventListener('click', () => modal?.classList.remove('is-active'));
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.remove('is-active');
+  });
+
+  const addModal = document.getElementById('admin-add-user-modal');
+  const addForm = document.getElementById('admin-add-user-form') as HTMLFormElement | null;
+  const addErr = document.getElementById('admin-add-user-error');
+  const addSubmit = document.getElementById('admin-create-user-submit') as HTMLButtonElement | null;
+  const closeAddModal = () => {
+    addModal?.classList.remove('is-active');
+    if (addErr) {
+      addErr.hidden = true;
+      addErr.textContent = '';
+    }
+  };
+
+  document.getElementById('admin-add-user-btn')?.addEventListener('click', () => {
+    addForm?.reset();
+    if (addErr) {
+      addErr.hidden = true;
+      addErr.textContent = '';
+    }
+    addModal?.classList.add('is-active');
+    window.setTimeout(() => (document.getElementById('new-user-name') as HTMLInputElement | null)?.focus(), 50);
+  });
+  document.getElementById('admin-add-user-close')?.addEventListener('click', closeAddModal);
+  document.getElementById('admin-add-user-cancel')?.addEventListener('click', closeAddModal);
+  addModal?.addEventListener('click', (e) => {
+    if (e.target === addModal) closeAddModal();
+  });
+
+  addForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (addErr) {
+      addErr.hidden = true;
+      addErr.textContent = '';
+    }
+
+    const fullName = (document.getElementById('new-user-name') as HTMLInputElement | null)?.value.trim() || '';
+    const email = (document.getElementById('new-user-email') as HTMLInputElement | null)?.value.trim() || '';
+    const roleVal = (document.getElementById('new-user-role') as HTMLSelectElement | null)?.value === 'admin' ? 'admin' : 'customer';
+    const phone = (document.getElementById('new-user-phone') as HTMLInputElement | null)?.value.trim() || '';
+    const password = (document.getElementById('new-user-password') as HTMLInputElement | null)?.value || '';
+
+    const showFormError = (msg: string) => {
+      if (addErr) {
+        addErr.textContent = msg;
+        addErr.hidden = false;
+      }
+    };
+
+    if (fullName.length < 2) {
+      showFormError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showFormError('Enter a valid email address.');
+      return;
+    }
+    if (password.length < 8) {
+      showFormError('Password must be at least 8 characters.');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      showFormError('Session expired. Please sign in again.');
+      return;
+    }
+
+    if (addSubmit) {
+      addSubmit.disabled = true;
+      addSubmit.textContent = 'Creating…';
+    }
+    try {
+      const res = await fetch('/api/admin-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'create-user',
+          fullName,
+          email,
+          phone,
+          role: roleVal,
+          password,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { user?: AdminUserSummary; error?: string };
+      if (!res.ok || !json.user) {
+        throw new Error(json.error || 'Could not create user.');
+      }
+      adminUsers = [json.user, ...adminUsers];
+      setCached(CACHE_KEYS.ADMIN_USERS, adminUsers, 'session');
+      closeAddModal();
+      renderUsersList(activeUserQuery);
+      showToast(`Created ${roleVal} account for "${fullName}".`, 'success');
+    } catch (err) {
+      showFormError(err instanceof Error ? err.message : 'Could not create user.');
+    } finally {
+      if (addSubmit) {
+        addSubmit.disabled = false;
+        addSubmit.textContent = 'Create User';
+      }
+    }
   });
 
   document.getElementById('admin-user-search')?.addEventListener('input', (e) => {

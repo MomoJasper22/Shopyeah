@@ -907,13 +907,12 @@ export function openForgotPasswordFlow(
     modal = document.createElement('div');
     modal.id = 'forgot-password-modal';
     modal.className = 'modal-overlay';
-    modal.hidden = true;
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'fp-modal-title');
     modal.innerHTML = `
       <div class="modal-content fp-modal-card">
-        <button type="button" class="modal-close" id="fp-close-btn" aria-label="Close password reset">
+        <button type="button" class="modal-close-btn" id="fp-close-btn" aria-label="Close password reset">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
@@ -1098,7 +1097,7 @@ export function openForgotPasswordFlow(
 
   const closeModal = () => {
     stopCooldown();
-    modal!.hidden = true;
+    modal!.classList.remove('is-active');
     document.body.style.overflow = '';
     document.removeEventListener('keydown', onKeyDown);
   };
@@ -1262,7 +1261,7 @@ export function openForgotPasswordFlow(
   confirmPwdInput.type = 'password';
   stopCooldown();
   goToStep(1);
-  modal.hidden = false;
+  modal.classList.add('is-active');
   document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', onKeyDown);
   window.setTimeout(() => {
