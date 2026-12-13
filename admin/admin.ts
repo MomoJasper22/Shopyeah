@@ -29,6 +29,7 @@ import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobile
 import { parseHeroFeaturedItems, parseHeroCarouselInterval, parseCmsFieldStyle, applyElementTextStyle } from '../src/cms';
 import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
 import { openAvatarCropModal } from '../src/avatar-editor';
+import { stripLightBackground } from '../src/image-bg';
 
 let currentAdminProfile: Profile | null = null;
 let adminProducts: ProductRow[] = [];
@@ -929,7 +930,7 @@ function syncProductMediaPreview(): void {
   if (hasImage) {
     const posStr = isMainItem ? `${photoState.x}% ${photoState.y}%` : '50% 50%';
     const scaleStr = isMainItem ? photoState.zoom : 1;
-    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:cover;object-position:${posStr};transform:scale(${scaleStr});pointer-events:none;" />`;
+    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" alt="Product preview" draggable="false" style="width:100%;height:100%;object-fit:contain;object-position:${posStr};transform:scale(${scaleStr});pointer-events:none;" />`;
   } else {
     box.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
   }
@@ -1269,6 +1270,10 @@ function renderUnifiedProductEditor(): void {
                 <button type="button" class="btn btn-outline btn-sm" id="prod-photo-adjust-toggle">Crop / Zoom</button>
                 <button type="button" class="btn btn-sm btn-danger-outline" id="prod-image-clear">Remove</button>
               </div>
+              <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--color-text-muted);cursor:pointer;margin-top:0.25rem;">
+                <input type="checkbox" id="prod-remove-bg-toggle" checked>
+                <span>Auto-remove white background</span>
+              </label>
               <div class="admin-photo-edit-bar" id="prod-photo-edit-bar" hidden>
                 <p class="admin-photo-drag-hint" id="prod-photo-drag-hint">Drag photo to reposition.</p>
                 <div class="admin-media-btn-row">
@@ -1635,8 +1640,10 @@ function initAdminProductsPage(): void {
       const file = target.files?.[0];
       if (!file) return;
       try {
-        showToast('Uploading image to site-assets…', 'info');
-        const url = await uploadSiteAsset(file, 'products');
+        const autoRemoveBg = (document.getElementById('prod-remove-bg-toggle') as HTMLInputElement | null)?.checked !== false;
+        showToast(autoRemoveBg ? 'Preparing transparent photo…' : 'Uploading image to site-assets…', 'info');
+        const processedFile = autoRemoveBg ? await stripLightBackground(file) : file;
+        const url = await uploadSiteAsset(processedFile, 'products');
         const active = getActiveItemTarget();
         active.image_url = url;
         if (unifiedState.variants.length === 0 || unifiedState.activeVariantIdx === 0) {

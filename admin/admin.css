@@ -350,8 +350,10 @@ body.admin-loading .admin-shell {
   width: 48px;
   height: 48px;
   border-radius: var(--radius-sm);
-  object-fit: cover;
-  background: var(--color-bg);
+  object-fit: contain;
+  padding: 3px;
+  background: #f5f7fb;
+  mix-blend-mode: multiply;
   border: 1px solid var(--color-border);
 }
 
@@ -946,9 +948,14 @@ body.admin-loading .admin-shell {
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--color-border);
-  background: #e2e8f0;
+  background: #f5f7fb;
+  isolation: isolate;
   flex-shrink: 0;
   position: relative;
+}
+
+.admin-media-preview-box img {
+  mix-blend-mode: multiply;
 }
 
 .admin-media-preview-box.is-editing {
@@ -1421,9 +1428,11 @@ body.admin-fixed-page .admin-profile-stack {
   width: 38px;
   height: 38px;
   object-fit: contain;
+  padding: 2px;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
-  background: #ffffff;
+  background: #f5f7fb;
+  mix-blend-mode: multiply;
 }
 
 .admin-vm-matrix {
