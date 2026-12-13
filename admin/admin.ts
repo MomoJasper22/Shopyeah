@@ -26,7 +26,7 @@ import {
   type AdminUserSummary,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
-import { parseHeroFeaturedItems, parseHeroCarouselInterval } from '../src/cms';
+import { parseHeroFeaturedItems, parseHeroCarouselInterval, parseCmsFieldStyle, applyElementTextStyle } from '../src/cms';
 import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
 import { openAvatarCropModal } from '../src/avatar-editor';
 
@@ -47,7 +47,7 @@ let activeProductSort = 'id-asc';
 let activeUserQuery = '';
 let activeUserRoleFilter = 'all';
 
-type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth' | 'typography';
+type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
 
 const CMS_BG_PAGE_META: Array<{ key: CmsPageKey; section: string; label: string }> = [
   { key: 'home', section: 'home_bg', label: 'Home' },
@@ -71,7 +71,6 @@ const CMS_SECTION_LABELS: Record<string, string> = {
   about_bg: 'Page Background Picture',
   contact_bg: 'Page Background Picture',
   auth_bg: 'Page Background Picture',
-  typography: 'Storefront Typography & Colors',
   announcement: 'Announcement Bar',
   hero: 'Hero Banner Copy & Buttons',
   hero_card: 'Hero Featured Product Card',
@@ -112,7 +111,6 @@ const SECTION_PAGE_MAP: Record<string, CmsPageKey> = {
   contact_form: 'contact',
   auth_bg: 'auth',
   auth_copy: 'auth',
-  typography: 'typography',
 };
 
 const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
@@ -208,11 +206,6 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
   { key: 'auth_aside_bg_pos', section: 'auth_copy', label: 'Sign/Sign out Banner Background Position', content_type: 'text', value: '50% 50%' },
   { key: 'auth_aside_bg_zoom', section: 'auth_copy', label: 'Sign/Sign out Banner Background Zoom', content_type: 'text', value: '1' },
   { key: 'auth_aside_bg_opacity', section: 'auth_copy', label: 'Sign/Sign out Banner Background Opacity', content_type: 'text', value: '1' },
-  { key: 'theme_font_family', section: 'typography', label: 'Storefront Font Style', content_type: 'text', value: 'default' },
-  { key: 'theme_font_size', section: 'typography', label: 'Base Font Size (px)', content_type: 'text', value: '16' },
-  { key: 'theme_font_color', section: 'typography', label: 'Body Text Color', content_type: 'text', value: '#1e293b' },
-  { key: 'theme_heading_color', section: 'typography', label: 'Heading Color', content_type: 'text', value: '#1e293b' },
-  { key: 'theme_muted_color', section: 'typography', label: 'Subtitle & Muted Text Color', content_type: 'text', value: '#64748b' },
 ];
 
 function renderAdminIdentity(profile: Profile): void {
@@ -1918,6 +1911,14 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
     });
   }
 
+  if (key.endsWith('_style')) {
+    const targetKey = key.replace(/_style$/, '');
+    doc.querySelectorAll<HTMLElement>(`[data-cms-key="${targetKey}"]`).forEach((el) => {
+      applyElementTextStyle(el, value);
+    });
+    return;
+  }
+
   doc.querySelectorAll<HTMLElement>(`[data-cms-key="${key}"]`).forEach((el) => {
     if (key === 'promo_text') {
       const seg = `<span class="announcement-item"><svg class="announcement-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h8l-1 8 11-12h-8l1-8z" /></svg>${escapeHtml(value).replace(/SHOPYEAH100/g, '<strong>SHOPYEAH100</strong>')}</span>`;
@@ -1995,7 +1996,12 @@ async function initCmsEditorPage(): Promise<void> {
     }
   }
   for (const row of dbRows) {
-    if (!seenKeys.has(row.key) && row.key !== 'hero_banner_url' && row.key !== 'hero_banner_position') {
+    if (
+      !seenKeys.has(row.key) &&
+      row.key !== 'hero_banner_url' &&
+      row.key !== 'hero_banner_position' &&
+      !row.key.startsWith('theme_')
+    ) {
       orderedRows.push(row);
     }
   }
@@ -2135,6 +2141,35 @@ async function initCmsEditorPage(): Promise<void> {
     auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom', opacityKey: 'auth_aside_bg_opacity' },
   };
 
+  const renderTextStyleToolbar = (key: string, rawStyle: string): string => {
+    const parsed = parseCmsFieldStyle(rawStyle);
+    const fontVal = parsed.font || 'default';
+    const sizeVal = parsed.size ? String(parsed.size) : '';
+    const colorVal = parsed.color || '';
+    const fontOptions = [
+      { id: 'default', label: 'Font: Default' },
+      { id: 'inter', label: 'Inter' },
+      { id: 'poppins', label: 'Poppins' },
+      { id: 'montserrat', label: 'Montserrat' },
+      { id: 'playfair', label: 'Playfair Display' },
+      { id: 'lora', label: 'Lora' },
+      { id: 'jetbrains', label: 'JetBrains Mono' },
+    ];
+    return `
+      <input type="hidden" id="cms-${escapeHtml(key)}_style" value="${escapeHtml(rawStyle)}" data-cms-input="${escapeHtml(key)}_style" data-cms-type="json" />
+      <div class="cms-field-style-bar" data-style-bar="${escapeHtml(key)}">
+        <select class="form-select cms-style-select" data-style-font="${escapeHtml(key)}" aria-label="Font style for ${escapeHtml(key)}">
+          ${fontOptions.map((o) => `<option value="${o.id}" ${o.id === fontVal ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+        </select>
+        <label class="cms-style-size-wrap" title="Font size in pixels">
+          <input type="number" class="form-input cms-style-size-input" min="10" max="96" step="1" placeholder="Auto" value="${escapeHtml(sizeVal)}" data-style-size="${escapeHtml(key)}" aria-label="Font size (px) for ${escapeHtml(key)}" />
+          <span>px</span>
+        </label>
+        <input type="color" class="cms-style-color-picker" value="${escapeHtml(colorVal || '#1e293b')}" data-style-color="${escapeHtml(key)}" data-color-active="${colorVal ? '1' : '0'}" title="Font color" aria-label="Font color for ${escapeHtml(key)}" />
+        <button type="button" class="btn btn-outline btn-xs" data-style-reset="${escapeHtml(key)}" title="Reset font style, size, and color">Reset</button>
+      </div>`;
+  };
+
   container.innerHTML = Array.from(grouped.entries())
     .map(([section, rows]) => {
       const page = SECTION_PAGE_MAP[section] || 'home';
@@ -2143,70 +2178,6 @@ async function initCmsEditorPage(): Promise<void> {
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
             <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || 'Page Background Picture')}</h3>
             ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, `bg_opacity_${page}`, rows)}
-          </section>`;
-      }
-      if (section === 'typography') {
-        const fontVal = (rows.find((r) => r.key === 'theme_font_family')?.value || 'default').trim();
-        const rawSize = Number(rows.find((r) => r.key === 'theme_font_size')?.value);
-        const fontSize = Number.isFinite(rawSize) ? Math.min(22, Math.max(13, Math.round(rawSize))) : 16;
-        const bodyCol = (rows.find((r) => r.key === 'theme_font_color')?.value || '#1e293b').trim();
-        const headCol = (rows.find((r) => r.key === 'theme_heading_color')?.value || '#1e293b').trim();
-        const mutedCol = (rows.find((r) => r.key === 'theme_muted_color')?.value || '#64748b').trim();
-        const fontOptions = [
-          { id: 'default', label: 'System Sans (Default)' },
-          { id: 'inter', label: 'Inter — Clean Modern Sans' },
-          { id: 'poppins', label: 'Poppins — Geometric Sans' },
-          { id: 'montserrat', label: 'Montserrat — Bold Display Sans' },
-          { id: 'playfair', label: 'Playfair Display — Editorial Serif' },
-          { id: 'lora', label: 'Lora — Classic Serif' },
-          { id: 'jetbrains', label: 'JetBrains Mono — Tech Monospace' },
-        ];
-        return `
-          <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
-              <h3 class="cms-section-heading" style="margin-bottom:0;">${escapeHtml(CMS_SECTION_LABELS[section] || 'Storefront Typography & Colors')}</h3>
-              <button type="button" class="btn btn-outline btn-xs" id="cms-typo-reset-btn">Reset Defaults</button>
-            </div>
-            <div class="cms-typo-grid">
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-theme_font_family">Font Style</label>
-                <select id="cms-theme_font_family" class="form-select" data-cms-input="theme_font_family" data-cms-type="text">
-                  ${fontOptions.map((opt) => `<option value="${opt.id}" ${opt.id === fontVal ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-theme_font_size">Base Font Size (<span id="cms-font-size-readout">${fontSize}px</span>)</label>
-                <div class="cms-bg-opacity-row" style="margin-top:0;">
-                  <input type="range" id="cms-theme_font_size" class="cms-opacity-range" min="13" max="22" step="1" value="${fontSize}" data-cms-input="theme_font_size" data-cms-type="text" />
-                </div>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-theme_heading_color">Heading Color</label>
-                <div class="cms-color-control">
-                  <input type="color" id="cms-theme_heading_color" class="cms-color-picker" value="${escapeHtml(headCol)}" data-cms-input="theme_heading_color" data-cms-type="text" />
-                  <span class="cms-color-hex" id="cms-hex-theme_heading_color">${escapeHtml(headCol)}</span>
-                </div>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-theme_font_color">Body Text Color</label>
-                <div class="cms-color-control">
-                  <input type="color" id="cms-theme_font_color" class="cms-color-picker" value="${escapeHtml(bodyCol)}" data-cms-input="theme_font_color" data-cms-type="text" />
-                  <span class="cms-color-hex" id="cms-hex-theme_font_color">${escapeHtml(bodyCol)}</span>
-                </div>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="cms-theme_muted_color">Subtitle &amp; Muted Color</label>
-                <div class="cms-color-control">
-                  <input type="color" id="cms-theme_muted_color" class="cms-color-picker" value="${escapeHtml(mutedCol)}" data-cms-input="theme_muted_color" data-cms-type="text" />
-                  <span class="cms-color-hex" id="cms-hex-theme_muted_color">${escapeHtml(mutedCol)}</span>
-                </div>
-              </div>
-            </div>
-            <div class="cms-typo-preview" id="cms-typo-preview">
-              <h4 class="cms-typo-preview-heading" id="cms-typo-preview-heading" style="color:${escapeHtml(headCol)};">SHOPYEAH Storefront Heading</h4>
-              <p class="cms-typo-preview-body" id="cms-typo-preview-body" style="color:${escapeHtml(bodyCol)};font-size:${fontSize}px;">Preview how your product titles, descriptions, and storefront copy appear to shoppers.</p>
-              <p class="cms-typo-preview-muted" id="cms-typo-preview-muted" style="color:${escapeHtml(mutedCol)};">Subtitle &amp; caption text color preview</p>
-            </div>
           </section>`;
       }
       if (section === 'hero_card') {
@@ -2233,13 +2204,19 @@ async function initCmsEditorPage(): Promise<void> {
       const sectionBg = SECTION_BG_KEYS[section];
       const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey]) : null;
       const fieldsHtml = rows
-        .filter((row) => !bgKeysSet || !bgKeysSet.has(row.key))
+        .filter(
+          (row) =>
+            (!bgKeysSet || !bgKeysSet.has(row.key)) &&
+            !row.key.endsWith('_style') &&
+            !row.key.endsWith('_opacity')
+        )
         .map((row) => {
           if (row.content_type === 'textarea') {
             return `
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
                 <textarea id="cms-${escapeHtml(row.key)}" class="form-textarea" rows="3" data-cms-input="${escapeHtml(row.key)}" data-cms-type="textarea">${escapeHtml(row.value)}</textarea>
+                ${renderTextStyleToolbar(row.key, initialMap[`${row.key}_style`] || '')}
               </div>`;
           }
           if (row.content_type === 'image') {
@@ -2291,6 +2268,7 @@ async function initCmsEditorPage(): Promise<void> {
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="cms-${escapeHtml(row.key)}">${escapeHtml(row.label || row.key)}</label>
               <input type="text" id="cms-${escapeHtml(row.key)}" class="form-input" value="${escapeHtml(row.value)}" data-cms-input="${escapeHtml(row.key)}" data-cms-type="text" />
+              ${renderTextStyleToolbar(row.key, initialMap[`${row.key}_style`] || '')}
             </div>`;
         })
         .join('');
@@ -2462,7 +2440,6 @@ async function initCmsEditorPage(): Promise<void> {
     about: 'About Us',
     contact: 'Contact Us',
     auth: 'Sign/Sign out',
-    typography: 'Typography & Colors',
   };
 
   const switchStorefrontPage = (page: CmsPageKey) => {
@@ -2499,8 +2476,7 @@ async function initCmsEditorPage(): Promise<void> {
         pageAttr === 'products' ||
         pageAttr === 'about' ||
         pageAttr === 'contact' ||
-        pageAttr === 'auth' ||
-        pageAttr === 'typography'
+        pageAttr === 'auth'
       ) {
         switchStorefrontPage(pageAttr);
       }
@@ -2666,66 +2642,68 @@ async function initCmsEditorPage(): Promise<void> {
     });
   });
 
-  const syncTypoPreview = () => {
-    const fontEl = document.getElementById('cms-theme_font_family') as HTMLSelectElement | null;
-    const sizeEl = document.getElementById('cms-theme_font_size') as HTMLInputElement | null;
-    const headEl = document.getElementById('cms-theme_heading_color') as HTMLInputElement | null;
-    const bodyEl = document.getElementById('cms-theme_font_color') as HTMLInputElement | null;
-    const mutedEl = document.getElementById('cms-theme_muted_color') as HTMLInputElement | null;
+  const syncFieldStyle = (key: string) => {
+    const hiddenEl = document.getElementById(`cms-${key}_style`) as HTMLInputElement | null;
+    const fontEl = container.querySelector<HTMLSelectElement>(`[data-style-font="${key}"]`);
+    const sizeEl = container.querySelector<HTMLInputElement>(`[data-style-size="${key}"]`);
+    const colorEl = container.querySelector<HTMLInputElement>(`[data-style-color="${key}"]`);
+    if (!hiddenEl) return;
 
-    const sizePx = Number(sizeEl?.value) || 16;
-    const sizeReadout = document.getElementById('cms-font-size-readout');
-    if (sizeReadout) sizeReadout.textContent = `${sizePx}px`;
-
-    (['theme_heading_color', 'theme_font_color', 'theme_muted_color'] as const).forEach((k) => {
-      const inp = document.getElementById(`cms-${k}`) as HTMLInputElement | null;
-      const hex = document.getElementById(`cms-hex-${k}`);
-      if (inp && hex) hex.textContent = inp.value.toLowerCase();
-    });
-
-    const previewBox = document.getElementById('cms-typo-preview');
-    const previewHead = document.getElementById('cms-typo-preview-heading');
-    const previewBody = document.getElementById('cms-typo-preview-body');
-    const previewMuted = document.getElementById('cms-typo-preview-muted');
-    if (previewBox && fontEl) {
-      const stackMap: Record<string, string> = {
-        default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-        inter: '"Inter", "Segoe UI", Roboto, sans-serif',
-        poppins: '"Poppins", "Segoe UI", Roboto, sans-serif',
-        montserrat: '"Montserrat", "Segoe UI", Roboto, sans-serif',
-        playfair: '"Playfair Display", Georgia, serif',
-        lora: '"Lora", Georgia, serif',
-        jetbrains: '"JetBrains Mono", ui-monospace, monospace',
-      };
-      previewBox.style.fontFamily = stackMap[fontEl.value] || stackMap.default;
+    const payload: Record<string, string | number> = {};
+    if (fontEl && fontEl.value && fontEl.value !== 'default') {
+      payload.font = fontEl.value;
     }
-    if (previewHead && headEl) previewHead.style.color = headEl.value;
-    if (previewBody && bodyEl) {
-      previewBody.style.color = bodyEl.value;
-      previewBody.style.fontSize = `${sizePx}px`;
+    const sz = Number(sizeEl?.value);
+    if (sizeEl?.value && Number.isFinite(sz) && sz >= 10 && sz <= 96) {
+      payload.size = Math.round(sz);
     }
-    if (previewMuted && mutedEl) previewMuted.style.color = mutedEl.value;
+    if (colorEl && colorEl.dataset.colorActive === '1' && /^#[0-9a-fA-F]{6}$/.test(colorEl.value)) {
+      payload.color = colorEl.value.toLowerCase();
+    }
+
+    const nextJson = Object.keys(payload).length ? JSON.stringify(payload) : '';
+    hiddenEl.value = nextJson;
+    pushLivePreviewPatch(`${key}_style`, nextJson, 'json');
     pushFullPreviewToFrame();
   };
 
-  ['cms-theme_font_family', 'cms-theme_font_size', 'cms-theme_heading_color', 'cms-theme_font_color', 'cms-theme_muted_color'].forEach((id) => {
-    const el = document.getElementById(id);
-    el?.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', syncTypoPreview);
+  container.querySelectorAll<HTMLSelectElement>('[data-style-font]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const key = sel.getAttribute('data-style-font');
+      if (key) syncFieldStyle(key);
+    });
   });
 
-  document.getElementById('cms-typo-reset-btn')?.addEventListener('click', () => {
-    const fontEl = document.getElementById('cms-theme_font_family') as HTMLSelectElement | null;
-    const sizeEl = document.getElementById('cms-theme_font_size') as HTMLInputElement | null;
-    const headEl = document.getElementById('cms-theme_heading_color') as HTMLInputElement | null;
-    const bodyEl = document.getElementById('cms-theme_font_color') as HTMLInputElement | null;
-    const mutedEl = document.getElementById('cms-theme_muted_color') as HTMLInputElement | null;
-    if (fontEl) fontEl.value = 'default';
-    if (sizeEl) sizeEl.value = '16';
-    if (headEl) headEl.value = '#1e293b';
-    if (bodyEl) bodyEl.value = '#1e293b';
-    if (mutedEl) mutedEl.value = '#64748b';
-    syncTypoPreview();
-    showToast('Typography & colors reset to defaults. Click Publish to save.', 'info');
+  container.querySelectorAll<HTMLInputElement>('[data-style-size]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const key = inp.getAttribute('data-style-size');
+      if (key) syncFieldStyle(key);
+    });
+  });
+
+  container.querySelectorAll<HTMLInputElement>('[data-style-color]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      inp.dataset.colorActive = '1';
+      const key = inp.getAttribute('data-style-color');
+      if (key) syncFieldStyle(key);
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-style-reset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-style-reset');
+      if (!key) return;
+      const fontEl = container.querySelector<HTMLSelectElement>(`[data-style-font="${key}"]`);
+      const sizeEl = container.querySelector<HTMLInputElement>(`[data-style-size="${key}"]`);
+      const colorEl = container.querySelector<HTMLInputElement>(`[data-style-color="${key}"]`);
+      if (fontEl) fontEl.value = 'default';
+      if (sizeEl) sizeEl.value = '';
+      if (colorEl) {
+        colorEl.value = '#1e293b';
+        colorEl.dataset.colorActive = '0';
+      }
+      syncFieldStyle(key);
+    });
   });
 
   if (!container.dataset.bgDragBound) {
@@ -2931,6 +2909,18 @@ async function initCmsEditorPage(): Promise<void> {
           section: parentRow?.section || 'general',
           label: `${parentRow?.label || parentKey} Opacity`,
           content_type: 'text',
+          value: input.value,
+        });
+      } else if (key.endsWith('_style')) {
+        if (!input.value.trim()) return;
+        const parentKey = key.replace(/_style$/, '');
+        const parentRow = cmsRows.find((r) => r.key === parentKey);
+        seenUpdateKeys.add(key);
+        updates.push({
+          key,
+          section: parentRow?.section || 'general',
+          label: `${parentRow?.label || parentKey} Style`,
+          content_type: 'json',
           value: input.value,
         });
       }

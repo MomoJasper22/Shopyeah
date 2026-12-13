@@ -152,55 +152,57 @@ const CMS_FONT_MAP: Record<string, { stack: string; google?: string }> = {
   },
 };
 
-export function applyTypographyContent(content: LandingContentMap): void {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  if (window.location.pathname.toLowerCase().includes('/admin/')) return;
+export interface CmsFieldStyle {
+  font?: string;
+  size?: number;
+  color?: string;
+}
 
-  const fontKey = (content.theme_font_family || 'default').trim();
-  const fontCfg = CMS_FONT_MAP[fontKey] || CMS_FONT_MAP.default;
-
-  const existingLink = document.getElementById('cms-google-font') as HTMLLinkElement | null;
-  if (fontCfg.google) {
-    const href = `https://fonts.googleapis.com/css2?family=${fontCfg.google}&display=swap`;
-    if (existingLink) {
-      if (existingLink.href !== href) existingLink.href = href;
-    } else {
-      const link = document.createElement('link');
-      link.id = 'cms-google-font';
-      link.rel = 'stylesheet';
-      link.href = href;
-      document.head.appendChild(link);
+export function parseCmsFieldStyle(raw?: string): CmsFieldStyle {
+  if (!raw || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: CmsFieldStyle = {};
+    if (typeof parsed.font === 'string' && parsed.font.trim() && parsed.font !== 'default') {
+      out.font = parsed.font.trim();
     }
+    const sz = Number(parsed.size);
+    if (Number.isFinite(sz) && sz >= 10 && sz <= 96) {
+      out.size = Math.round(sz);
+    }
+    if (typeof parsed.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.color.trim())) {
+      out.color = parsed.color.trim();
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function ensureCmsGoogleFont(fontKey: string): void {
+  if (typeof document === 'undefined') return;
+  const cfg = CMS_FONT_MAP[fontKey];
+  if (!cfg?.google) return;
+  const id = `cms-google-font-${fontKey}`;
+  if (document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${cfg.google}&display=swap`;
+  document.head.appendChild(link);
+}
+
+export function applyElementTextStyle(el: HTMLElement, rawStyle?: string): void {
+  const style = parseCmsFieldStyle(rawStyle);
+  if (style.font && CMS_FONT_MAP[style.font]) {
+    ensureCmsGoogleFont(style.font);
+    el.style.fontFamily = CMS_FONT_MAP[style.font].stack;
   } else {
-    existingLink?.remove();
+    el.style.fontFamily = '';
   }
-
-  document.body.style.fontFamily = fontCfg.stack;
-
-  const rawSize = Number(content.theme_font_size);
-  const fontSizePx = Number.isFinite(rawSize) ? Math.min(22, Math.max(13, Math.round(rawSize))) : 16;
-  document.documentElement.style.fontSize = `${fontSizePx}px`;
-
-  const isHex = (v?: string) => Boolean(v && /^#[0-9a-fA-F]{6}$/.test(v.trim()));
-  const bodyColor = isHex(content.theme_font_color) ? content.theme_font_color!.trim() : '#1e293b';
-  const headingColor = isHex(content.theme_heading_color) ? content.theme_heading_color!.trim() : '#1e293b';
-  const mutedColor = isHex(content.theme_muted_color) ? content.theme_muted_color!.trim() : '#64748b';
-
-  document.documentElement.style.setProperty('--color-text', bodyColor);
-  document.documentElement.style.setProperty('--color-text-muted', mutedColor);
-
-  let styleEl = document.getElementById('cms-typography-override') as HTMLStyleElement | null;
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'cms-typography-override';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.textContent = `
-    body { font-family: ${fontCfg.stack}; color: ${bodyColor}; }
-    h1, h2, h3, .section-title, .page-title, .hero-title, .product-title, .auth-title, .about-hero-title {
-      color: ${headingColor};
-    }
-  `;
+  el.style.fontSize = style.size ? `${style.size}px` : '';
+  el.style.color = style.color || '';
 }
 
 export function getLatestLandingContent(): LandingContentMap {
@@ -327,9 +329,13 @@ export function applyLandingContent(content: LandingContentMap): void {
     applyAnnouncementSpeed(content.promo_speed);
   }
 
+  const fullMap = cachedContent || content;
   document.querySelectorAll<HTMLElement>('[data-cms-key]').forEach((el) => {
     const key = el.getAttribute('data-cms-key');
-    if (!key || !(key in content) || !content[key]) return;
+    if (!key) return;
+    applyElementTextStyle(el, fullMap[`${key}_style`]);
+
+    if (!(key in content) || !content[key]) return;
     const value = content[key];
 
     if (key === 'promo_text') {
@@ -388,7 +394,6 @@ export function applyLandingContent(content: LandingContentMap): void {
       heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
-  applyTypographyContent(cachedContent || content);
   applyPageBackgroundContent(cachedContent || content);
   applySectionBackground(
     '.hero-banner',
