@@ -3003,6 +3003,11 @@ function initContactPage(): void {
       showToast('Please fill out all required fields', 'error');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast('Please enter a valid email address', 'error');
+      emailInput?.focus();
+      return;
+    }
 
     const prevLabel = submitBtn?.textContent || 'Send Message';
     if (submitBtn) {
@@ -3025,9 +3030,15 @@ function initContactPage(): void {
               <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem;">
                 Thank you, <strong>${escapeHtml(name)}</strong>. Our customer care representative will respond to <strong>${escapeHtml(email)}</strong> within 24 business hours.
               </p>
-              <a href="${isMobilePath() ? '/mobile/product.html' : '/product.html'}" class="btn btn-secondary">Explore Our Catalog</a>
+              <div style="display:flex;justify-content:center;gap:0.75rem;flex-wrap:wrap;">
+                <a href="${isMobilePath() ? '/mobile/product.html' : '/product.html'}" class="btn btn-secondary">Explore Our Catalog</a>
+                <button type="button" class="btn btn-outline" id="contact-send-another">Send Another Message</button>
+              </div>
             </div>
           `;
+        document.getElementById('contact-send-another')?.addEventListener('click', () => {
+          window.location.reload();
+        });
       }
       showToast('Your message has been sent successfully!', 'success');
     } catch (err) {

@@ -4041,6 +4041,7 @@ async function loadAdminSupportMessages(forceRefresh = false): Promise<void> {
     }
   }
 
+  let apiError = '';
   const token = await getAccessToken();
   if (token) {
     const res = await fetch('/api/admin-actions?view=support', {
@@ -4053,6 +4054,10 @@ async function loadAdminSupportMessages(forceRefresh = false): Promise<void> {
       renderSupportList();
       return;
     }
+    if (res && !res.ok) {
+      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+      apiError = errJson.error || `HTTP ${res.status}`;
+    }
   }
 
   const { data, error } = await supabase
@@ -4063,7 +4068,19 @@ async function loadAdminSupportMessages(forceRefresh = false): Promise<void> {
     adminSupportMessages = data as ContactMessageRow[];
     setCached(CACHE_KEYS.ADMIN_SUPPORT, adminSupportMessages, 'session');
     renderSupportList();
+    return;
   }
+
+  const msg = error?.message || apiError || 'Could not load support messages.';
+  const tbody = document.getElementById('admin-support-tbody');
+  const mobileList = document.getElementById('admin-support-cards');
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--color-sale-text);padding:2rem;">${escapeHtml(msg)}</td></tr>`;
+  }
+  if (mobileList) {
+    mobileList.innerHTML = `<p style="text-align:center;color:var(--color-sale-text);padding:1.5rem;">${escapeHtml(msg)}</p>`;
+  }
+  showToast(msg, 'error');
 }
 
 function initAdminSupportPage(): void {
@@ -4077,6 +4094,11 @@ function initAdminSupportPage(): void {
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.remove('is-active');
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('is-active')) {
+      modal.classList.remove('is-active');
+    }
+  });
 
   document.getElementById('admin-support-search')?.addEventListener('input', (e) => {
     renderSupportList((e.target as HTMLInputElement).value);
@@ -4085,6 +4107,22 @@ function initAdminSupportPage(): void {
   document.getElementById('admin-support-status-filter')?.addEventListener('change', (e) => {
     activeSupportStatusFilter = (e.target as HTMLSelectElement).value;
     renderSupportList(activeSupportQuery);
+  });
+
+  document.getElementById('admin-support-refresh-btn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('admin-support-refresh-btn') as HTMLButtonElement | null;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Refreshing…';
+    }
+    try {
+      await loadAdminSupportMessages(true);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Refresh';
+      }
+    }
   });
 
   void loadAdminSupportMessages();
