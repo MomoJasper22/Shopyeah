@@ -1394,9 +1394,7 @@ ALTER TABLE public.orders
   ADD CONSTRAINT orders_payment_method_check
   CHECK (payment_method IN ('cod', 'online', 'gcash', 'maya', 'card'));
 
--- Delete all product photos so admins upload actual photos
-UPDATE public.products
-SET image_url = '';
+-- Note: Do not clear public.products.image_url on re-runs so admin-uploaded product photos are preserved.
 
 DELETE FROM public.landing_page_content
 WHERE key IN ('hero_banner_url', 'hero_banner_position');

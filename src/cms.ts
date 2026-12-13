@@ -42,6 +42,8 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
   const pos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
   const rawZoom = Number(content[`bg_zoom_${pageKey}`]);
   const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+  const rawOpacity = Number(content[`bg_opacity_${pageKey}`]);
+  const opacity = Number.isFinite(rawOpacity) ? Math.min(1, Math.max(0.05, rawOpacity)) : 1;
 
   if (!imageUrl) {
     existingLayer?.remove();
@@ -67,6 +69,7 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
     img.style.objectPosition = pos;
     img.style.transformOrigin = pos;
     img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+    img.style.opacity = String(opacity);
   }
   document.body.classList.add('has-cms-page-bg');
 }
@@ -76,7 +79,8 @@ function applySectionBackground(
   layerId: string,
   imageUrlRaw: string | undefined,
   posRaw: string | undefined,
-  zoomRaw: string | undefined
+  zoomRaw: string | undefined,
+  opacityRaw: string | undefined
 ): void {
   if (typeof document === 'undefined') return;
   const host = document.querySelector<HTMLElement>(containerSelector);
@@ -87,6 +91,8 @@ function applySectionBackground(
   const pos = /^\d+%\s+\d+%$/.test(cleanPos) ? cleanPos : '50% 50%';
   const numZoom = Number(zoomRaw);
   const zoom = Number.isFinite(numZoom) ? Math.min(2.5, Math.max(1, numZoom)) : 1;
+  const numOpacity = Number(opacityRaw);
+  const opacity = Number.isFinite(numOpacity) ? Math.min(1, Math.max(0.05, numOpacity)) : 1;
 
   if (!imageUrl) {
     existingLayer?.remove();
@@ -111,8 +117,90 @@ function applySectionBackground(
     img.style.objectPosition = pos;
     img.style.transformOrigin = pos;
     img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+    img.style.opacity = String(opacity);
   }
   host.classList.add('has-cms-section-bg');
+}
+
+const CMS_FONT_MAP: Record<string, { stack: string; google?: string }> = {
+  default: {
+    stack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  },
+  inter: {
+    stack: '"Inter", "Segoe UI", Roboto, sans-serif',
+    google: 'Inter:wght@400;500;600;700;800',
+  },
+  poppins: {
+    stack: '"Poppins", "Segoe UI", Roboto, sans-serif',
+    google: 'Poppins:wght@400;500;600;700;800',
+  },
+  montserrat: {
+    stack: '"Montserrat", "Segoe UI", Roboto, sans-serif',
+    google: 'Montserrat:wght@400;500;600;700;800',
+  },
+  playfair: {
+    stack: '"Playfair Display", Georgia, serif',
+    google: 'Playfair+Display:wght@500;600;700;800',
+  },
+  lora: {
+    stack: '"Lora", Georgia, serif',
+    google: 'Lora:wght@400;500;600;700',
+  },
+  jetbrains: {
+    stack: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+    google: 'JetBrains+Mono:wght@400;500;600;700',
+  },
+};
+
+export function applyTypographyContent(content: LandingContentMap): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  if (window.location.pathname.toLowerCase().includes('/admin/')) return;
+
+  const fontKey = (content.theme_font_family || 'default').trim();
+  const fontCfg = CMS_FONT_MAP[fontKey] || CMS_FONT_MAP.default;
+
+  const existingLink = document.getElementById('cms-google-font') as HTMLLinkElement | null;
+  if (fontCfg.google) {
+    const href = `https://fonts.googleapis.com/css2?family=${fontCfg.google}&display=swap`;
+    if (existingLink) {
+      if (existingLink.href !== href) existingLink.href = href;
+    } else {
+      const link = document.createElement('link');
+      link.id = 'cms-google-font';
+      link.rel = 'stylesheet';
+      link.href = href;
+      document.head.appendChild(link);
+    }
+  } else {
+    existingLink?.remove();
+  }
+
+  document.body.style.fontFamily = fontCfg.stack;
+
+  const rawSize = Number(content.theme_font_size);
+  const fontSizePx = Number.isFinite(rawSize) ? Math.min(22, Math.max(13, Math.round(rawSize))) : 16;
+  document.documentElement.style.fontSize = `${fontSizePx}px`;
+
+  const isHex = (v?: string) => Boolean(v && /^#[0-9a-fA-F]{6}$/.test(v.trim()));
+  const bodyColor = isHex(content.theme_font_color) ? content.theme_font_color!.trim() : '#1e293b';
+  const headingColor = isHex(content.theme_heading_color) ? content.theme_heading_color!.trim() : '#1e293b';
+  const mutedColor = isHex(content.theme_muted_color) ? content.theme_muted_color!.trim() : '#64748b';
+
+  document.documentElement.style.setProperty('--color-text', bodyColor);
+  document.documentElement.style.setProperty('--color-text-muted', mutedColor);
+
+  let styleEl = document.getElementById('cms-typography-override') as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'cms-typography-override';
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `
+    body { font-family: ${fontCfg.stack}; color: ${bodyColor}; }
+    h1, h2, h3, .section-title, .page-title, .hero-title, .product-title, .auth-title, .about-hero-title {
+      color: ${headingColor};
+    }
+  `;
 }
 
 export function getLatestLandingContent(): LandingContentMap {
@@ -265,14 +353,18 @@ export function applyLandingContent(content: LandingContentMap): void {
     const key = img.getAttribute('data-cms-img');
     if (!key || key === 'hero_banner_url') return;
     const val = (content[key] || '').trim();
+    const rawOp = Number((cachedContent || content)[`${key}_opacity`]);
+    const op = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.05, rawOp)) : 1;
     const wrap = img.closest('.hero-card-media');
     const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
     if (val) {
       img.src = val;
+      img.style.opacity = String(op);
       img.hidden = false;
       if (placeholder) placeholder.hidden = true;
     } else {
       img.removeAttribute('src');
+      img.style.opacity = '';
       img.hidden = true;
       if (placeholder) placeholder.hidden = false;
     }
@@ -296,20 +388,23 @@ export function applyLandingContent(content: LandingContentMap): void {
       heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
+  applyTypographyContent(cachedContent || content);
   applyPageBackgroundContent(cachedContent || content);
   applySectionBackground(
     '.hero-banner',
     'cms-hero-bg-layer',
     (cachedContent || content).hero_bg_image,
     (cachedContent || content).hero_bg_pos,
-    (cachedContent || content).hero_bg_zoom
+    (cachedContent || content).hero_bg_zoom,
+    (cachedContent || content).hero_bg_opacity
   );
   applySectionBackground(
     '.auth-aside',
     'cms-auth-aside-bg-layer',
     (cachedContent || content).auth_aside_bg_image,
     (cachedContent || content).auth_aside_bg_pos,
-    (cachedContent || content).auth_aside_bg_zoom
+    (cachedContent || content).auth_aside_bg_zoom,
+    (cachedContent || content).auth_aside_bg_opacity
   );
   document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: cachedContent || content }));
 }

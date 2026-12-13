@@ -47,7 +47,7 @@ let activeProductSort = 'id-asc';
 let activeUserQuery = '';
 let activeUserRoleFilter = 'all';
 
-type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
+type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth' | 'typography';
 
 const CMS_BG_PAGE_META: Array<{ key: CmsPageKey; section: string; label: string }> = [
   { key: 'home', section: 'home_bg', label: 'Home' },
@@ -71,6 +71,7 @@ const CMS_SECTION_LABELS: Record<string, string> = {
   about_bg: 'Page Background Picture',
   contact_bg: 'Page Background Picture',
   auth_bg: 'Page Background Picture',
+  typography: 'Storefront Typography & Colors',
   announcement: 'Announcement Bar',
   hero: 'Hero Banner Copy & Buttons',
   hero_card: 'Hero Featured Product Card',
@@ -111,6 +112,7 @@ const SECTION_PAGE_MAP: Record<string, CmsPageKey> = {
   contact_form: 'contact',
   auth_bg: 'auth',
   auth_copy: 'auth',
+  typography: 'typography',
 };
 
 const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
@@ -196,13 +198,21 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
     { key: `bg_image_${pg.key}`, section: pg.section, label: `${pg.label} Background Photo`, content_type: 'image', value: '' },
     { key: `bg_pos_${pg.key}`, section: pg.section, label: `${pg.label} Background Position`, content_type: 'text', value: '50% 50%' },
     { key: `bg_zoom_${pg.key}`, section: pg.section, label: `${pg.label} Background Zoom`, content_type: 'text', value: '1' },
+    { key: `bg_opacity_${pg.key}`, section: pg.section, label: `${pg.label} Background Opacity`, content_type: 'text', value: '1' },
   ]),
   { key: 'hero_bg_image', section: 'hero', label: 'Hero Banner Background Photo', content_type: 'image', value: '' },
   { key: 'hero_bg_pos', section: 'hero', label: 'Hero Banner Background Position', content_type: 'text', value: '50% 50%' },
   { key: 'hero_bg_zoom', section: 'hero', label: 'Hero Banner Background Zoom', content_type: 'text', value: '1' },
+  { key: 'hero_bg_opacity', section: 'hero', label: 'Hero Banner Background Opacity', content_type: 'text', value: '1' },
   { key: 'auth_aside_bg_image', section: 'auth_copy', label: 'Sign/Sign out Banner Background Photo', content_type: 'image', value: '' },
   { key: 'auth_aside_bg_pos', section: 'auth_copy', label: 'Sign/Sign out Banner Background Position', content_type: 'text', value: '50% 50%' },
   { key: 'auth_aside_bg_zoom', section: 'auth_copy', label: 'Sign/Sign out Banner Background Zoom', content_type: 'text', value: '1' },
+  { key: 'auth_aside_bg_opacity', section: 'auth_copy', label: 'Sign/Sign out Banner Background Opacity', content_type: 'text', value: '1' },
+  { key: 'theme_font_family', section: 'typography', label: 'Storefront Font Style', content_type: 'text', value: 'default' },
+  { key: 'theme_font_size', section: 'typography', label: 'Base Font Size (px)', content_type: 'text', value: '16' },
+  { key: 'theme_font_color', section: 'typography', label: 'Body Text Color', content_type: 'text', value: '#1e293b' },
+  { key: 'theme_heading_color', section: 'typography', label: 'Heading Color', content_type: 'text', value: '#1e293b' },
+  { key: 'theme_muted_color', section: 'typography', label: 'Subtitle & Muted Text Color', content_type: 'text', value: '#64748b' },
 ];
 
 function renderAdminIdentity(profile: Profile): void {
@@ -2068,6 +2078,7 @@ async function initCmsEditorPage(): Promise<void> {
     imageKey: string,
     posKey: string,
     zoomKey: string,
+    opacityKey: string,
     rows: LandingContentRow[],
     fieldLabel?: string
   ): string => {
@@ -2076,6 +2087,8 @@ async function initCmsEditorPage(): Promise<void> {
     const bgPos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
     const rawZoom = Number(rows.find((r) => r.key === zoomKey)?.value);
     const bgZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+    const rawOp = Number(rows.find((r) => r.key === opacityKey)?.value);
+    const bgOpacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.05, rawOp)) : 1;
     const hasImg = Boolean(bgUrl);
     return `
       <div class="form-group" style="margin-bottom:0;">
@@ -2083,11 +2096,12 @@ async function initCmsEditorPage(): Promise<void> {
         <input type="hidden" id="cms-${escapeHtml(imageKey)}" value="${escapeHtml(bgUrl)}" data-cms-input="${escapeHtml(imageKey)}" data-cms-type="image" />
         <input type="hidden" id="cms-${escapeHtml(posKey)}" value="${escapeHtml(bgPos)}" data-cms-input="${escapeHtml(posKey)}" data-cms-type="text" />
         <input type="hidden" id="cms-${escapeHtml(zoomKey)}" value="${bgZoom.toFixed(2)}" data-cms-input="${escapeHtml(zoomKey)}" data-cms-type="text" />
-        <div class="cms-bg-editor" data-bg-editor="${escapeHtml(targetId)}" data-bg-img-key="${escapeHtml(imageKey)}" data-bg-pos-key="${escapeHtml(posKey)}" data-bg-zoom-key="${escapeHtml(zoomKey)}">
+        <input type="hidden" id="cms-${escapeHtml(opacityKey)}" value="${bgOpacity.toFixed(2)}" data-cms-input="${escapeHtml(opacityKey)}" data-cms-type="text" />
+        <div class="cms-bg-editor" data-bg-editor="${escapeHtml(targetId)}" data-bg-img-key="${escapeHtml(imageKey)}" data-bg-pos-key="${escapeHtml(posKey)}" data-bg-zoom-key="${escapeHtml(zoomKey)}" data-bg-opacity-key="${escapeHtml(opacityKey)}">
           <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${escapeHtml(targetId)}" data-bg-preview="${escapeHtml(targetId)}">
             ${
               hasImg
-                ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(targetId)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});" draggable="false" />`
+                ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(targetId)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});opacity:${bgOpacity};" draggable="false" />`
                 : `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`
             }
           </div>
@@ -2103,17 +2117,22 @@ async function initCmsEditorPage(): Promise<void> {
               <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="-0.15" data-bg-target="${escapeHtml(targetId)}" title="Zoom out" aria-label="Zoom out background">−</button>
               <span class="admin-zoom-readout" id="cms-bg-zoom-readout-${escapeHtml(targetId)}">${Math.round(bgZoom * 100)}%</span>
               <button type="button" class="btn btn-sm btn-outline" data-bg-zoom-step="0.15" data-bg-target="${escapeHtml(targetId)}" title="Zoom in" aria-label="Zoom in background">+</button>
-              <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${escapeHtml(targetId)}" title="Center position and reset zoom">Reset</button>
+              <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${escapeHtml(targetId)}" title="Center position, reset zoom and opacity">Reset</button>
             </div>
           </div>
-          <p class="admin-photo-drag-hint" id="cms-bg-hint-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>Drag the picture to adjust its position · Use − / + to zoom out or zoom in</p>
+          <div class="cms-bg-opacity-row" id="cms-bg-opacity-row-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>
+            <label class="cms-opacity-label" for="cms-bg-opacity-range-${escapeHtml(targetId)}">Image Opacity</label>
+            <input type="range" class="cms-opacity-range" id="cms-bg-opacity-range-${escapeHtml(targetId)}" data-bg-opacity-range="${escapeHtml(targetId)}" min="0.05" max="1" step="0.05" value="${bgOpacity.toFixed(2)}" />
+            <span class="admin-zoom-readout" id="cms-bg-opacity-readout-${escapeHtml(targetId)}">${Math.round(bgOpacity * 100)}%</span>
+          </div>
+          <p class="admin-photo-drag-hint" id="cms-bg-hint-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>Drag the picture to adjust its position · Use − / + to zoom · Adjust opacity above</p>
         </div>
       </div>`;
   };
 
-  const SECTION_BG_KEYS: Record<string, { targetId: string; label: string; imageKey: string; posKey: string; zoomKey: string }> = {
-    hero: { targetId: 'hero_bg', label: 'Hero Banner Background Picture', imageKey: 'hero_bg_image', posKey: 'hero_bg_pos', zoomKey: 'hero_bg_zoom' },
-    auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom' },
+  const SECTION_BG_KEYS: Record<string, { targetId: string; label: string; imageKey: string; posKey: string; zoomKey: string; opacityKey: string }> = {
+    hero: { targetId: 'hero_bg', label: 'Hero Banner Background Picture', imageKey: 'hero_bg_image', posKey: 'hero_bg_pos', zoomKey: 'hero_bg_zoom', opacityKey: 'hero_bg_opacity' },
+    auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom', opacityKey: 'auth_aside_bg_opacity' },
   };
 
   container.innerHTML = Array.from(grouped.entries())
@@ -2123,7 +2142,71 @@ async function initCmsEditorPage(): Promise<void> {
         return `
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
             <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || 'Page Background Picture')}</h3>
-            ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, rows)}
+            ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, `bg_opacity_${page}`, rows)}
+          </section>`;
+      }
+      if (section === 'typography') {
+        const fontVal = (rows.find((r) => r.key === 'theme_font_family')?.value || 'default').trim();
+        const rawSize = Number(rows.find((r) => r.key === 'theme_font_size')?.value);
+        const fontSize = Number.isFinite(rawSize) ? Math.min(22, Math.max(13, Math.round(rawSize))) : 16;
+        const bodyCol = (rows.find((r) => r.key === 'theme_font_color')?.value || '#1e293b').trim();
+        const headCol = (rows.find((r) => r.key === 'theme_heading_color')?.value || '#1e293b').trim();
+        const mutedCol = (rows.find((r) => r.key === 'theme_muted_color')?.value || '#64748b').trim();
+        const fontOptions = [
+          { id: 'default', label: 'System Sans (Default)' },
+          { id: 'inter', label: 'Inter — Clean Modern Sans' },
+          { id: 'poppins', label: 'Poppins — Geometric Sans' },
+          { id: 'montserrat', label: 'Montserrat — Bold Display Sans' },
+          { id: 'playfair', label: 'Playfair Display — Editorial Serif' },
+          { id: 'lora', label: 'Lora — Classic Serif' },
+          { id: 'jetbrains', label: 'JetBrains Mono — Tech Monospace' },
+        ];
+        return `
+          <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
+              <h3 class="cms-section-heading" style="margin-bottom:0;">${escapeHtml(CMS_SECTION_LABELS[section] || 'Storefront Typography & Colors')}</h3>
+              <button type="button" class="btn btn-outline btn-xs" id="cms-typo-reset-btn">Reset Defaults</button>
+            </div>
+            <div class="cms-typo-grid">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-theme_font_family">Font Style</label>
+                <select id="cms-theme_font_family" class="form-select" data-cms-input="theme_font_family" data-cms-type="text">
+                  ${fontOptions.map((opt) => `<option value="${opt.id}" ${opt.id === fontVal ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-theme_font_size">Base Font Size (<span id="cms-font-size-readout">${fontSize}px</span>)</label>
+                <div class="cms-bg-opacity-row" style="margin-top:0;">
+                  <input type="range" id="cms-theme_font_size" class="cms-opacity-range" min="13" max="22" step="1" value="${fontSize}" data-cms-input="theme_font_size" data-cms-type="text" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-theme_heading_color">Heading Color</label>
+                <div class="cms-color-control">
+                  <input type="color" id="cms-theme_heading_color" class="cms-color-picker" value="${escapeHtml(headCol)}" data-cms-input="theme_heading_color" data-cms-type="text" />
+                  <span class="cms-color-hex" id="cms-hex-theme_heading_color">${escapeHtml(headCol)}</span>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-theme_font_color">Body Text Color</label>
+                <div class="cms-color-control">
+                  <input type="color" id="cms-theme_font_color" class="cms-color-picker" value="${escapeHtml(bodyCol)}" data-cms-input="theme_font_color" data-cms-type="text" />
+                  <span class="cms-color-hex" id="cms-hex-theme_font_color">${escapeHtml(bodyCol)}</span>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="cms-theme_muted_color">Subtitle &amp; Muted Color</label>
+                <div class="cms-color-control">
+                  <input type="color" id="cms-theme_muted_color" class="cms-color-picker" value="${escapeHtml(mutedCol)}" data-cms-input="theme_muted_color" data-cms-type="text" />
+                  <span class="cms-color-hex" id="cms-hex-theme_muted_color">${escapeHtml(mutedCol)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="cms-typo-preview" id="cms-typo-preview">
+              <h4 class="cms-typo-preview-heading" id="cms-typo-preview-heading" style="color:${escapeHtml(headCol)};">SHOPYEAH Storefront Heading</h4>
+              <p class="cms-typo-preview-body" id="cms-typo-preview-body" style="color:${escapeHtml(bodyCol)};font-size:${fontSize}px;">Preview how your product titles, descriptions, and storefront copy appear to shoppers.</p>
+              <p class="cms-typo-preview-muted" id="cms-typo-preview-muted" style="color:${escapeHtml(mutedCol)};">Subtitle &amp; caption text color preview</p>
+            </div>
           </section>`;
       }
       if (section === 'hero_card') {
@@ -2148,7 +2231,7 @@ async function initCmsEditorPage(): Promise<void> {
       }
 
       const sectionBg = SECTION_BG_KEYS[section];
-      const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey]) : null;
+      const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey]) : null;
       const fieldsHtml = rows
         .filter((row) => !bgKeysSet || !bgKeysSet.has(row.key))
         .map((row) => {
@@ -2161,6 +2244,9 @@ async function initCmsEditorPage(): Promise<void> {
           }
           if (row.content_type === 'image') {
             const cleanVal = (row.value || '').trim();
+            const opacityKey = `${row.key}_opacity`;
+            const rawImgOp = Number(initialMap[opacityKey]);
+            const imgOp = Number.isFinite(rawImgOp) ? Math.min(1, Math.max(0.05, rawImgOp)) : 1;
             return `
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label">${escapeHtml(row.label || row.key)}</label>
@@ -2169,7 +2255,7 @@ async function initCmsEditorPage(): Promise<void> {
                   <div class="cms-upload-thumb" id="cms-thumb-${escapeHtml(row.key)}">
                     ${
                       cleanVal
-                        ? `<img src="${escapeHtml(cleanVal)}" alt="${escapeHtml(row.label || row.key)}" style="width:100%;height:100%;object-fit:cover;" />`
+                        ? `<img src="${escapeHtml(cleanVal)}" alt="${escapeHtml(row.label || row.key)}" style="width:100%;height:100%;object-fit:cover;opacity:${imgOp};" />`
                         : `<div class="media-placeholder" aria-hidden="true"></div>`
                     }
                   </div>
@@ -2180,6 +2266,11 @@ async function initCmsEditorPage(): Promise<void> {
                     </label>
                     <button type="button" class="btn btn-sm btn-danger-outline" data-cms-clear="${escapeHtml(row.key)}">Remove</button>
                   </div>
+                </div>
+                <div class="cms-img-opacity-row">
+                  <label class="cms-opacity-label" for="cms-${escapeHtml(opacityKey)}">Image Opacity</label>
+                  <input type="range" id="cms-${escapeHtml(opacityKey)}" class="cms-opacity-range" min="0.05" max="1" step="0.05" value="${imgOp.toFixed(2)}" data-img-opacity-for="${escapeHtml(row.key)}" data-cms-input="${escapeHtml(opacityKey)}" data-cms-type="text" />
+                  <span class="admin-zoom-readout" id="cms-opacity-readout-${escapeHtml(row.key)}">${Math.round(imgOp * 100)}%</span>
                 </div>
               </div>`;
           }
@@ -2208,7 +2299,7 @@ async function initCmsEditorPage(): Promise<void> {
         <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
           <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
           ${fieldsHtml}
-          ${sectionBg ? renderBgEditorMarkup(sectionBg.targetId, sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, rows, sectionBg.label) : ''}
+          ${sectionBg ? renderBgEditorMarkup(sectionBg.targetId, sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey, rows, sectionBg.label) : ''}
         </section>`;
     })
     .join('');
@@ -2371,6 +2462,7 @@ async function initCmsEditorPage(): Promise<void> {
     about: 'About Us',
     contact: 'Contact Us',
     auth: 'Sign/Sign out',
+    typography: 'Typography & Colors',
   };
 
   const switchStorefrontPage = (page: CmsPageKey) => {
@@ -2407,7 +2499,8 @@ async function initCmsEditorPage(): Promise<void> {
         pageAttr === 'products' ||
         pageAttr === 'about' ||
         pageAttr === 'contact' ||
-        pageAttr === 'auth'
+        pageAttr === 'auth' ||
+        pageAttr === 'typography'
       ) {
         switchStorefrontPage(pageAttr);
       }
@@ -2429,17 +2522,22 @@ async function initCmsEditorPage(): Promise<void> {
     const imgKey = editor?.dataset.bgImgKey || `bg_image_${targetId}`;
     const posKey = editor?.dataset.bgPosKey || `bg_pos_${targetId}`;
     const zoomKey = editor?.dataset.bgZoomKey || `bg_zoom_${targetId}`;
+    const opacityKey = editor?.dataset.bgOpacityKey || `bg_opacity_${targetId}`;
     return {
       imgInput: document.getElementById(`cms-${imgKey}`) as HTMLInputElement | null,
       posInput: document.getElementById(`cms-${posKey}`) as HTMLInputElement | null,
       zoomInput: document.getElementById(`cms-${zoomKey}`) as HTMLInputElement | null,
+      opacityInput: document.getElementById(`cms-${opacityKey}`) as HTMLInputElement | null,
     };
   };
 
   const syncBgEditorUI = (targetId: string) => {
-    const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
+    const { imgInput, posInput, zoomInput, opacityInput } = getBgInputs(targetId);
     const box = document.getElementById(`cms-bg-preview-${targetId}`);
     const controls = document.getElementById(`cms-bg-controls-${targetId}`);
+    const opacityRow = document.getElementById(`cms-bg-opacity-row-${targetId}`);
+    const opacityRange = document.getElementById(`cms-bg-opacity-range-${targetId}`) as HTMLInputElement | null;
+    const opacityReadout = document.getElementById(`cms-bg-opacity-readout-${targetId}`);
     const hint = document.getElementById(`cms-bg-hint-${targetId}`);
     const clearBtn = container.querySelector<HTMLButtonElement>(`[data-bg-clear="${targetId}"]`);
     const readout = document.getElementById(`cms-bg-zoom-readout-${targetId}`);
@@ -2448,6 +2546,8 @@ async function initCmsEditorPage(): Promise<void> {
     const pos = (posInput?.value || '50% 50%').trim();
     const rawZoom = Number(zoomInput?.value);
     const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
+    const rawOp = Number(opacityInput?.value);
+    const opacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.05, rawOp)) : 1;
     const hasImg = Boolean(url);
 
     if (box) {
@@ -2464,12 +2564,16 @@ async function initCmsEditorPage(): Promise<void> {
           img.style.objectPosition = pos;
           img.style.transformOrigin = pos;
           img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
+          img.style.opacity = String(opacity);
         }
       } else {
         box.innerHTML = `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`;
       }
     }
     if (controls) controls.hidden = !hasImg;
+    if (opacityRow) opacityRow.hidden = !hasImg;
+    if (opacityRange) opacityRange.value = opacity.toFixed(2);
+    if (opacityReadout) opacityReadout.textContent = `${Math.round(opacity * 100)}%`;
     if (hint) hint.hidden = !hasImg;
     if (clearBtn) clearBtn.hidden = !hasImg;
     if (readout) readout.textContent = `${Math.round(zoom * 100)}%`;
@@ -2485,10 +2589,11 @@ async function initCmsEditorPage(): Promise<void> {
       try {
         showToast('Uploading background picture…', 'info');
         const url = await uploadSiteAsset(file, 'cms-bg');
-        const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
+        const { imgInput, posInput, zoomInput, opacityInput } = getBgInputs(targetId);
         if (imgInput) imgInput.value = url;
         if (posInput && !posInput.value) posInput.value = '50% 50%';
         if (zoomInput && !zoomInput.value) zoomInput.value = '1.00';
+        if (opacityInput && !opacityInput.value) opacityInput.value = '1.00';
         syncBgEditorUI(targetId);
         showToast('Background picture uploaded! Click Publish to save.', 'success');
       } catch (err) {
@@ -2503,10 +2608,11 @@ async function initCmsEditorPage(): Promise<void> {
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-bg-clear');
       if (!targetId) return;
-      const { imgInput, posInput, zoomInput } = getBgInputs(targetId);
+      const { imgInput, posInput, zoomInput, opacityInput } = getBgInputs(targetId);
       if (imgInput) imgInput.value = '';
       if (posInput) posInput.value = '50% 50%';
       if (zoomInput) zoomInput.value = '1.00';
+      if (opacityInput) opacityInput.value = '1.00';
       syncBgEditorUI(targetId);
       showToast('Background picture removed. Click Publish to save.', 'info');
     });
@@ -2529,11 +2635,97 @@ async function initCmsEditorPage(): Promise<void> {
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-bg-reset');
       if (!targetId) return;
-      const { posInput, zoomInput } = getBgInputs(targetId);
+      const { posInput, zoomInput, opacityInput } = getBgInputs(targetId);
       if (posInput) posInput.value = '50% 50%';
       if (zoomInput) zoomInput.value = '1.00';
+      if (opacityInput) opacityInput.value = '1.00';
       syncBgEditorUI(targetId);
     });
+  });
+
+  container.querySelectorAll<HTMLInputElement>('[data-bg-opacity-range]').forEach((range) => {
+    range.addEventListener('input', () => {
+      const targetId = range.getAttribute('data-bg-opacity-range');
+      if (!targetId) return;
+      const { opacityInput } = getBgInputs(targetId);
+      const val = Math.min(1, Math.max(0.05, Number(range.value) || 1));
+      if (opacityInput) opacityInput.value = val.toFixed(2);
+      syncBgEditorUI(targetId);
+    });
+  });
+
+  container.querySelectorAll<HTMLInputElement>('[data-img-opacity-for]').forEach((range) => {
+    range.addEventListener('input', () => {
+      const imgKey = range.getAttribute('data-img-opacity-for') || '';
+      const val = Math.min(1, Math.max(0.05, Number(range.value) || 1));
+      const readout = document.getElementById(`cms-opacity-readout-${imgKey}`);
+      if (readout) readout.textContent = `${Math.round(val * 100)}%`;
+      const thumbImg = document.querySelector<HTMLImageElement>(`#cms-thumb-${imgKey} img`);
+      if (thumbImg) thumbImg.style.opacity = String(val);
+      pushFullPreviewToFrame();
+    });
+  });
+
+  const syncTypoPreview = () => {
+    const fontEl = document.getElementById('cms-theme_font_family') as HTMLSelectElement | null;
+    const sizeEl = document.getElementById('cms-theme_font_size') as HTMLInputElement | null;
+    const headEl = document.getElementById('cms-theme_heading_color') as HTMLInputElement | null;
+    const bodyEl = document.getElementById('cms-theme_font_color') as HTMLInputElement | null;
+    const mutedEl = document.getElementById('cms-theme_muted_color') as HTMLInputElement | null;
+
+    const sizePx = Number(sizeEl?.value) || 16;
+    const sizeReadout = document.getElementById('cms-font-size-readout');
+    if (sizeReadout) sizeReadout.textContent = `${sizePx}px`;
+
+    (['theme_heading_color', 'theme_font_color', 'theme_muted_color'] as const).forEach((k) => {
+      const inp = document.getElementById(`cms-${k}`) as HTMLInputElement | null;
+      const hex = document.getElementById(`cms-hex-${k}`);
+      if (inp && hex) hex.textContent = inp.value.toLowerCase();
+    });
+
+    const previewBox = document.getElementById('cms-typo-preview');
+    const previewHead = document.getElementById('cms-typo-preview-heading');
+    const previewBody = document.getElementById('cms-typo-preview-body');
+    const previewMuted = document.getElementById('cms-typo-preview-muted');
+    if (previewBox && fontEl) {
+      const stackMap: Record<string, string> = {
+        default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+        inter: '"Inter", "Segoe UI", Roboto, sans-serif',
+        poppins: '"Poppins", "Segoe UI", Roboto, sans-serif',
+        montserrat: '"Montserrat", "Segoe UI", Roboto, sans-serif',
+        playfair: '"Playfair Display", Georgia, serif',
+        lora: '"Lora", Georgia, serif',
+        jetbrains: '"JetBrains Mono", ui-monospace, monospace',
+      };
+      previewBox.style.fontFamily = stackMap[fontEl.value] || stackMap.default;
+    }
+    if (previewHead && headEl) previewHead.style.color = headEl.value;
+    if (previewBody && bodyEl) {
+      previewBody.style.color = bodyEl.value;
+      previewBody.style.fontSize = `${sizePx}px`;
+    }
+    if (previewMuted && mutedEl) previewMuted.style.color = mutedEl.value;
+    pushFullPreviewToFrame();
+  };
+
+  ['cms-theme_font_family', 'cms-theme_font_size', 'cms-theme_heading_color', 'cms-theme_font_color', 'cms-theme_muted_color'].forEach((id) => {
+    const el = document.getElementById(id);
+    el?.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', syncTypoPreview);
+  });
+
+  document.getElementById('cms-typo-reset-btn')?.addEventListener('click', () => {
+    const fontEl = document.getElementById('cms-theme_font_family') as HTMLSelectElement | null;
+    const sizeEl = document.getElementById('cms-theme_font_size') as HTMLInputElement | null;
+    const headEl = document.getElementById('cms-theme_heading_color') as HTMLInputElement | null;
+    const bodyEl = document.getElementById('cms-theme_font_color') as HTMLInputElement | null;
+    const mutedEl = document.getElementById('cms-theme_muted_color') as HTMLInputElement | null;
+    if (fontEl) fontEl.value = 'default';
+    if (sizeEl) sizeEl.value = '16';
+    if (headEl) headEl.value = '#1e293b';
+    if (bodyEl) bodyEl.value = '#1e293b';
+    if (mutedEl) mutedEl.value = '#64748b';
+    syncTypoPreview();
+    showToast('Typography & colors reset to defaults. Click Publish to save.', 'info');
   });
 
   if (!container.dataset.bgDragBound) {
@@ -2719,14 +2911,26 @@ async function initCmsEditorPage(): Promise<void> {
 
     container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-cms-input]').forEach((input) => {
       const key = input.getAttribute('data-cms-input') || '';
+      if (!key || seenUpdateKeys.has(key)) return;
       const existing = cmsRows.find((r) => r.key === key);
-      if (existing && !seenUpdateKeys.has(key)) {
+      if (existing) {
         seenUpdateKeys.add(key);
         updates.push({
           key,
           section: existing.section,
           label: existing.label,
           content_type: existing.content_type,
+          value: input.value,
+        });
+      } else if (key.endsWith('_opacity')) {
+        const parentKey = key.replace(/_opacity$/, '');
+        const parentRow = cmsRows.find((r) => r.key === parentKey);
+        seenUpdateKeys.add(key);
+        updates.push({
+          key,
+          section: parentRow?.section || 'general',
+          label: `${parentRow?.label || parentKey} Opacity`,
+          content_type: 'text',
           value: input.value,
         });
       }
