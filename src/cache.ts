@@ -17,6 +17,7 @@ export const CACHE_KEYS = {
   ORDERS_PREFIX: 'shopyeah_cache_orders_v1_',
   ADMIN_DASHBOARD: 'shopyeah_cache_admin_dash_v1',
   ADMIN_USERS: 'shopyeah_cache_admin_users_v1',
+  ADMIN_SUPPORT: 'shopyeah_cache_admin_support_v1',
 } as const;
 
 function getStore(kind: CacheStorageKind): Storage | null {

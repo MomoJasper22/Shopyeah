@@ -22,6 +22,7 @@ const HTML_ENTRY_FILES = [
   'admin/orders.html',
   'admin/ledger.html',
   'admin/users.html',
+  'admin/support.html',
   'admin/edit-page.html',
   'admin/profile.html',
   'admin/mobile/index.html',
@@ -29,6 +30,7 @@ const HTML_ENTRY_FILES = [
   'admin/mobile/orders.html',
   'admin/mobile/ledger.html',
   'admin/mobile/users.html',
+  'admin/mobile/support.html',
   'admin/mobile/edit-page.html',
   'admin/mobile/profile.html',
 ];

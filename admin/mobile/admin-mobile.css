@@ -158,6 +158,15 @@ body.admin-loading .admin-mobile-wrap {
   grid-template-columns: repeat(6, 1fr);
 }
 
+.admin-mobile-bottom-nav-7 {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.admin-mobile-bottom-nav-7 .admin-mobile-nav-link {
+  font-size: 11px;
+  padding: 0.45rem 0.1rem;
+}
+
 .admin-mobile-nav-link {
   display: flex;
   flex-direction: column;

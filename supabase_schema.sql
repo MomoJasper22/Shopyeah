@@ -120,6 +120,23 @@ CREATE TABLE IF NOT EXISTS public.order_items (
 CREATE INDEX IF NOT EXISTS order_items_order_id_idx ON public.order_items (order_id);
 CREATE INDEX IF NOT EXISTS order_items_product_id_idx ON public.order_items (product_id);
 
+-- 2.6 Contact Support Messages
+CREATE TABLE IF NOT EXISTS public.contact_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  customer_name text NOT NULL,
+  customer_email text NOT NULL,
+  order_number text NOT NULL DEFAULT '',
+  message text NOT NULL,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+  admin_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS contact_messages_created_at_idx ON public.contact_messages (created_at DESC);
+CREATE INDEX IF NOT EXISTS contact_messages_status_idx ON public.contact_messages (status);
+
 -- ----------------------------------------------------------------------------
 -- 3. Security Helpers & Triggers
 -- ----------------------------------------------------------------------------
@@ -152,6 +169,7 @@ GRANT ALL ON public.products TO service_role;
 GRANT ALL ON public.landing_page_content TO service_role;
 GRANT ALL ON public.orders TO service_role;
 GRANT ALL ON public.order_items TO service_role;
+GRANT ALL ON public.contact_messages TO service_role;
 
 GRANT SELECT, UPDATE ON public.profiles TO authenticated;
 GRANT SELECT ON public.products TO anon, authenticated;
@@ -160,6 +178,8 @@ GRANT SELECT ON public.landing_page_content TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.landing_page_content TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.orders TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.order_items TO authenticated;
+GRANT INSERT ON public.contact_messages TO anon, authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.contact_messages TO authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
 
@@ -285,6 +305,11 @@ CREATE TRIGGER orders_set_updated_at
   BEFORE UPDATE ON public.orders
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+DROP TRIGGER IF EXISTS contact_messages_set_updated_at ON public.contact_messages;
+CREATE TRIGGER contact_messages_set_updated_at
+  BEFORE UPDATE ON public.contact_messages
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 -- ----------------------------------------------------------------------------
 -- 4. Row-Level Security (RLS)
 -- ----------------------------------------------------------------------------
@@ -294,6 +319,7 @@ ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.landing_page_content ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 
 -- Profiles policies
 DROP POLICY IF EXISTS profiles_select_own_or_admin ON public.profiles;
@@ -404,6 +430,28 @@ CREATE POLICY order_items_admin_update ON public.order_items
 
 DROP POLICY IF EXISTS order_items_admin_delete ON public.order_items;
 CREATE POLICY order_items_admin_delete ON public.order_items
+  FOR DELETE TO authenticated
+  USING ((SELECT private.is_admin()));
+
+-- Contact messages policies
+DROP POLICY IF EXISTS contact_messages_public_insert ON public.contact_messages;
+CREATE POLICY contact_messages_public_insert ON public.contact_messages
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS contact_messages_admin_select ON public.contact_messages;
+CREATE POLICY contact_messages_admin_select ON public.contact_messages
+  FOR SELECT TO authenticated
+  USING ((SELECT private.is_admin()));
+
+DROP POLICY IF EXISTS contact_messages_admin_update ON public.contact_messages;
+CREATE POLICY contact_messages_admin_update ON public.contact_messages
+  FOR UPDATE TO authenticated
+  USING ((SELECT private.is_admin()))
+  WITH CHECK ((SELECT private.is_admin()));
+
+DROP POLICY IF EXISTS contact_messages_admin_delete ON public.contact_messages;
+CREATE POLICY contact_messages_admin_delete ON public.contact_messages
   FOR DELETE TO authenticated
   USING ((SELECT private.is_admin()));
 

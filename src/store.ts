@@ -6,6 +6,7 @@ import {
   getCurrentProfile,
   setCachedProfile,
   saveUserAvatar,
+  submitContactMessage,
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
@@ -43,6 +44,7 @@ import {
   parseHeroFeaturedItems,
   parseHeroCarouselInterval,
   parsePesoPrice,
+  buildInlineTextStyleAttr,
 } from './cms';
 import { openAvatarCropModal } from './avatar-editor';
 
@@ -1370,15 +1372,19 @@ async function initHomePage(): Promise<void> {
       product?.imageZoom || 1
     );
 
+    const badgeStyleAttr = buildInlineTextStyleAttr(item.badge_style);
+    const titleStyleAttr = buildInlineTextStyleAttr(item.title_style);
+    const priceStyleAttr = buildInlineTextStyleAttr(item.price_style);
+
     return `
       <div class="hero-slide${outOfStock ? ' is-out-of-stock' : ''}" ${isClone ? 'aria-hidden="true"' : ''}>
         <div class="hero-card-media">${mediaHtml}</div>
         <div class="hero-card-meta">
           <div>
-            ${badge ? `<span class="hero-card-badge${outOfStock ? ' is-out-of-stock' : ''}">${escapeHtml(badge)}</span>` : ''}
-            <div class="hero-card-title">${escapeHtml(title)}</div>
+            ${badge ? `<span class="hero-card-badge${outOfStock ? ' is-out-of-stock' : ''}"${badgeStyleAttr}>${escapeHtml(badge)}</span>` : ''}
+            <div class="hero-card-title"${titleStyleAttr}>${escapeHtml(title)}</div>
           </div>
-          <div class="hero-card-price">${escapeHtml(displayPrice)}</div>
+          <div class="hero-card-price"${priceStyleAttr}>${escapeHtml(displayPrice)}</div>
         </div>
       </div>
     `;
@@ -2974,36 +2980,63 @@ function initContactPage(): void {
   const contactForm = document.getElementById('contact-form') as HTMLFormElement | null;
   if (!contactForm) return;
 
-  contactForm.addEventListener('submit', (e) => {
+  const nameInput = document.getElementById('contact-name') as HTMLInputElement | null;
+  const emailInput = document.getElementById('contact-email') as HTMLInputElement | null;
+  const orderInput = document.getElementById('contact-order') as HTMLInputElement | null;
+  const messageInput = document.getElementById('contact-message') as HTMLTextAreaElement | null;
+  const submitBtn = document.getElementById('btn-contact-submit') as HTMLButtonElement | null;
+
+  void getCurrentProfile(false).then((prof) => {
+    if (!prof) return;
+    if (nameInput && !nameInput.value && prof.full_name) nameInput.value = prof.full_name;
+    if (emailInput && !emailInput.value && prof.email) emailInput.value = prof.email;
+  });
+
+  contactForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = (document.getElementById('contact-name') as HTMLInputElement).value.trim();
-    const email = (document.getElementById('contact-email') as HTMLInputElement).value.trim();
-    const message = (document.getElementById('contact-message') as HTMLTextAreaElement).value.trim();
+    const name = nameInput?.value.trim() || '';
+    const email = emailInput?.value.trim() || '';
+    const orderNumber = orderInput?.value.trim() || '';
+    const message = messageInput?.value.trim() || '';
 
     if (!name || !email || !message) {
       showToast('Please fill out all required fields', 'error');
       return;
     }
 
-    const formPanel = document.querySelector('.contact-form-panel');
-    if (formPanel) {
-      formPanel.innerHTML = `
-          <div style="text-align: center; padding: 2rem 1rem;">
-            <div class="modal-icon-success">
-              <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            </div>
-            <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--color-primary-dark); margin-bottom: 0.5rem;">
-              Message Received!
-            </h2>
-            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem;">
-              Thank you, <strong>${escapeHtml(name)}</strong>. Our customer care representative will respond to <strong>${escapeHtml(email)}</strong> within 24 business hours.
-            </p>
-            <a href="${isMobilePath() ? '/mobile/product.html' : '/product.html'}" class="btn btn-secondary">Explore Our Catalog</a>
-          </div>
-        `;
+    const prevLabel = submitBtn?.textContent || 'Send Message';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending…';
     }
 
-    showToast('Your message has been sent successfully!', 'success');
+    try {
+      await submitContactMessage({ name, email, orderNumber, message });
+      const formPanel = document.querySelector('.contact-form-panel');
+      if (formPanel) {
+        formPanel.innerHTML = `
+            <div style="text-align: center; padding: 2rem 1rem;">
+              <div class="modal-icon-success">
+                <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </div>
+              <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--color-primary-dark); margin-bottom: 0.5rem;">
+                Message Received!
+              </h2>
+              <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin-bottom: 1.5rem;">
+                Thank you, <strong>${escapeHtml(name)}</strong>. Our customer care representative will respond to <strong>${escapeHtml(email)}</strong> within 24 business hours.
+              </p>
+              <a href="${isMobilePath() ? '/mobile/product.html' : '/product.html'}" class="btn btn-secondary">Explore Our Catalog</a>
+            </div>
+          `;
+      }
+      showToast('Your message has been sent successfully!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to send your message right now.', 'error');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+      }
+    }
   });
 }
 

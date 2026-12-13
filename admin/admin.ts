@@ -24,6 +24,8 @@ import {
   type ProductVariantCombination,
   type Profile,
   type AdminUserSummary,
+  type ContactMessageRow,
+  type ContactMessageStatus,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
 import { parseHeroFeaturedItems, parseHeroCarouselInterval, parseCmsFieldStyle, applyElementTextStyle } from '../src/cms';
@@ -47,6 +49,9 @@ let activeProductStockFilter = 'all';
 let activeProductSort = 'id-asc';
 let activeUserQuery = '';
 let activeUserRoleFilter = 'all';
+let adminSupportMessages: ContactMessageRow[] = [];
+let activeSupportQuery = '';
+let activeSupportStatusFilter = 'all';
 
 type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
 
@@ -2031,6 +2036,39 @@ async function initCmsEditorPage(): Promise<void> {
 
   let activePage: CmsPageKey = 'home';
 
+  const buildSlideStyleBar = (
+    idx: number,
+    styleField: 'badge_style' | 'title_style' | 'price_style',
+    rawStyle: string | undefined,
+    label: string
+  ): string => {
+    const parsed = parseCmsFieldStyle(rawStyle || '');
+    const fontVal = parsed.font || 'default';
+    const sizeVal = parsed.size ? String(parsed.size) : '';
+    const colorVal = parsed.color || '';
+    const fontOptions = [
+      { id: 'default', label: 'Font: Default' },
+      { id: 'inter', label: 'Inter' },
+      { id: 'poppins', label: 'Poppins' },
+      { id: 'montserrat', label: 'Montserrat' },
+      { id: 'playfair', label: 'Playfair Display' },
+      { id: 'lora', label: 'Lora' },
+      { id: 'jetbrains', label: 'JetBrains Mono' },
+    ];
+    return `
+      <div class="cms-field-style-bar" data-hero-style-bar="${idx}:${styleField}">
+        <select class="form-select cms-style-select" data-hero-style-font="${idx}:${styleField}" aria-label="Font style for ${escapeHtml(label)}">
+          ${fontOptions.map((o) => `<option value="${o.id}" ${o.id === fontVal ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+        </select>
+        <label class="cms-style-size-wrap" title="Font size in pixels">
+          <input type="number" class="form-input cms-style-size-input" min="10" max="96" step="1" placeholder="Auto" value="${escapeHtml(sizeVal)}" data-hero-style-size="${idx}:${styleField}" aria-label="Font size (px) for ${escapeHtml(label)}" />
+          <span>px</span>
+        </label>
+        <input type="color" class="cms-style-color-picker" value="${escapeHtml(colorVal || '#1e293b')}" data-hero-style-color="${idx}:${styleField}" data-color-active="${colorVal ? '1' : '0'}" title="Font color" aria-label="Font color for ${escapeHtml(label)}" />
+        <button type="button" class="btn btn-outline btn-xs" data-hero-style-reset="${idx}:${styleField}" title="Reset font style, size, and color">Reset</button>
+      </div>`;
+  };
+
   const renderHeroSlidesHTML = (): string => {
     return heroSlides
       .map((slide, idx) => {
@@ -2071,14 +2109,17 @@ async function initCmsEditorPage(): Promise<void> {
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="cms-hero-badge-${idx}">Featured Card Label</label>
               <input type="text" id="cms-hero-badge-${idx}" class="form-input" value="${escapeHtml(slide.badge_label)}" data-hero-slide-field="badge_label" data-hero-slide-idx="${idx}" placeholder="e.g. PH Best Seller" />
+              ${buildSlideStyleBar(idx, 'badge_style', slide.badge_style, `Featured Card Label #${idx + 1}`)}
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="cms-hero-title-${idx}">Featured Card Title</label>
               <input type="text" id="cms-hero-title-${idx}" class="form-input" value="${escapeHtml(slide.title)}" data-hero-slide-field="title" data-hero-slide-idx="${idx}" />
+              ${buildSlideStyleBar(idx, 'title_style', slide.title_style, `Featured Card Title #${idx + 1}`)}
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="cms-hero-price-${idx}">Featured Card Deal Price</label>
               <input type="text" id="cms-hero-price-${idx}" class="form-input" value="${escapeHtml(slide.price)}" data-hero-slide-field="price" data-hero-slide-idx="${idx}" placeholder="e.g. ₱69,990" />
+              ${buildSlideStyleBar(idx, 'price_style', slide.price_style, `Featured Card Deal Price #${idx + 1}`)}
               <span class="form-hint" style="margin-top:0.2rem;display:block;font-size:0.73rem;color:var(--color-text-muted);">Manual price overrides the product price when customers click View Deal.</span>
             </div>
           </div>`;
@@ -2336,8 +2377,45 @@ async function initCmsEditorPage(): Promise<void> {
     pushFullPreviewToFrame();
   };
 
+  const syncHeroSlideStyle = (tokenStr: string) => {
+    const [idxRaw, fieldRaw] = tokenStr.split(':');
+    const idx = parseInt(idxRaw || '-1', 10);
+    const styleField = fieldRaw as 'badge_style' | 'title_style' | 'price_style';
+    if (idx < 0 || !heroSlides[idx] || !['badge_style', 'title_style', 'price_style'].includes(styleField)) return;
+
+    const bar = slidesListEl?.querySelector<HTMLElement>(`[data-hero-style-bar="${tokenStr}"]`);
+    if (!bar) return;
+    const fontEl = bar.querySelector<HTMLSelectElement>('[data-hero-style-font]');
+    const sizeEl = bar.querySelector<HTMLInputElement>('[data-hero-style-size]');
+    const colorEl = bar.querySelector<HTMLInputElement>('[data-hero-style-color]');
+
+    const payload: Record<string, string | number> = {};
+    if (fontEl && fontEl.value && fontEl.value !== 'default') {
+      payload.font = fontEl.value;
+    }
+    const sz = Number(sizeEl?.value);
+    if (sizeEl?.value && Number.isFinite(sz) && sz >= 10 && sz <= 96) {
+      payload.size = Math.round(sz);
+    }
+    if (colorEl && colorEl.dataset.colorActive === '1' && /^#[0-9a-fA-F]{6}$/.test(colorEl.value)) {
+      payload.color = colorEl.value.toLowerCase();
+    }
+
+    if (Object.keys(payload).length) {
+      heroSlides[idx][styleField] = JSON.stringify(payload);
+    } else {
+      delete heroSlides[idx][styleField];
+    }
+    pushFullPreviewToFrame();
+  };
+
   slidesListEl?.addEventListener('change', (e) => {
     const target = e.target as HTMLElement;
+    const styleToken = target.getAttribute('data-hero-style-font');
+    if (styleToken) {
+      syncHeroSlideStyle(styleToken);
+      return;
+    }
     if (!target.matches('select[data-hero-slide-field="product_id"]')) return;
     const select = target as HTMLSelectElement;
     const idx = parseInt(select.getAttribute('data-hero-slide-idx') || '-1', 10);
@@ -2363,6 +2441,17 @@ async function initCmsEditorPage(): Promise<void> {
 
   slidesListEl?.addEventListener('input', (e) => {
     const target = e.target as HTMLInputElement;
+    const sizeToken = target.getAttribute('data-hero-style-size');
+    if (sizeToken) {
+      syncHeroSlideStyle(sizeToken);
+      return;
+    }
+    const colorToken = target.getAttribute('data-hero-style-color');
+    if (colorToken) {
+      target.dataset.colorActive = '1';
+      syncHeroSlideStyle(colorToken);
+      return;
+    }
     const field = target.getAttribute('data-hero-slide-field') as keyof HeroFeaturedItem | null;
     const idx = parseInt(target.getAttribute('data-hero-slide-idx') || '-1', 10);
     if (!field || field === 'product_id' || idx < 0 || !heroSlides[idx]) return;
@@ -2372,6 +2461,24 @@ async function initCmsEditorPage(): Promise<void> {
 
   slidesListEl?.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
+    const styleResetBtn = target.closest<HTMLButtonElement>('[data-hero-style-reset]');
+    if (styleResetBtn) {
+      const tokenStr = styleResetBtn.getAttribute('data-hero-style-reset') || '';
+      const bar = slidesListEl.querySelector<HTMLElement>(`[data-hero-style-bar="${tokenStr}"]`);
+      if (bar) {
+        const fontEl = bar.querySelector<HTMLSelectElement>('[data-hero-style-font]');
+        const sizeEl = bar.querySelector<HTMLInputElement>('[data-hero-style-size]');
+        const colorEl = bar.querySelector<HTMLInputElement>('[data-hero-style-color]');
+        if (fontEl) fontEl.value = 'default';
+        if (sizeEl) sizeEl.value = '';
+        if (colorEl) {
+          colorEl.value = '#1e293b';
+          colorEl.dataset.colorActive = '0';
+        }
+        syncHeroSlideStyle(tokenStr);
+      }
+      return;
+    }
     const moveBtn = target.closest<HTMLButtonElement>('[data-hero-move]');
     if (moveBtn) {
       const idx = parseInt(moveBtn.getAttribute('data-hero-move') || '-1', 10);
@@ -3258,6 +3365,7 @@ async function initAdminApp(): Promise<void> {
   initAdminOrdersPage();
   initAdminLedgerPage();
   initAdminUsersPage(profile.id);
+  initAdminSupportPage();
   await initCmsEditorPage();
   initAdminProfilePage(profile);
 }
@@ -3685,6 +3793,301 @@ function initAdminUsersPage(adminUserId = ''): void {
   });
 
   void loadAdminUsers();
+}
+
+/* ==========================================================================
+   Contact Support Inbox & Detail Modal (support.html & mobile/support.html)
+   ========================================================================== */
+
+function formatSupportStatusLabel(status: ContactMessageStatus | string): string {
+  if (status === 'in_progress') return 'In Progress';
+  if (status === 'resolved') return 'Resolved';
+  return 'Open';
+}
+
+function formatSupportStatusClass(status: ContactMessageStatus | string): string {
+  if (status === 'resolved') return 'is-ok';
+  if (status === 'in_progress') return 'ledger-status-pending';
+  return 'ledger-status-paid';
+}
+
+function openSupportDetailModal(msg: ContactMessageRow): void {
+  const modal = document.getElementById('admin-support-detail-modal');
+  const body = document.getElementById('admin-support-detail-body');
+  if (!modal || !body) return;
+
+  const mailtoSubject = encodeURIComponent(
+    `Re: SHOPYEAH Support${msg.order_number ? ` (${msg.order_number})` : ''}`
+  );
+  const mailtoHref = `mailto:${encodeURIComponent(msg.customer_email)}?subject=${mailtoSubject}`;
+
+  body.innerHTML = `
+    <div style="margin-bottom:0.85rem;">
+      <h2 class="modal-title" id="admin-support-detail-title" style="text-align:left;margin-bottom:0.25rem;">${escapeHtml(msg.customer_name)}</h2>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <a href="${mailtoHref}" style="font-size:0.85rem;color:var(--color-primary);font-weight:600;">${escapeHtml(msg.customer_email)}</a>
+        ${msg.order_number ? `<span class="admin-mono-id">Order: ${escapeHtml(msg.order_number)}</span>` : ''}
+        <span class="ledger-status-pill ${formatSupportStatusClass(msg.status)}">${escapeHtml(formatSupportStatusLabel(msg.status))}</span>
+      </div>
+    </div>
+
+    <div style="font-size:0.78rem;color:var(--color-text-muted);margin-bottom:0.75rem;">
+      Received: ${escapeHtml(formatDateTimePH(msg.created_at))}
+    </div>
+
+    <div style="padding:0.85rem 1rem;border-radius:var(--radius-sm);background:var(--color-bg);border:1px solid var(--color-border);margin-bottom:1rem;white-space:pre-wrap;font-size:0.9rem;line-height:1.55;color:var(--color-text);">${escapeHtml(msg.message)}</div>
+
+    <form id="admin-support-update-form" novalidate>
+      <div class="form-group">
+        <label class="form-label" for="support-modal-status">Ticket Status</label>
+        <select id="support-modal-status" class="form-select">
+          <option value="open" ${msg.status === 'open' ? 'selected' : ''}>Open</option>
+          <option value="in_progress" ${msg.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+          <option value="resolved" ${msg.status === 'resolved' ? 'selected' : ''}>Resolved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="support-modal-note">Admin Notes (Internal)</label>
+        <textarea id="support-modal-note" class="form-textarea" rows="2" placeholder="Record reply or resolution notes...">${escapeHtml(msg.admin_note || '')}</textarea>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;margin-top:1rem;">
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <a href="${mailtoHref}" class="btn btn-secondary btn-sm">Reply via Email</a>
+          <button type="button" class="btn btn-sm btn-danger-outline" id="support-modal-delete">Delete</button>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" id="support-modal-save">Save Update</button>
+      </div>
+    </form>
+  `;
+
+  document.getElementById('admin-support-update-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const statusSel = document.getElementById('support-modal-status') as HTMLSelectElement | null;
+    const noteEl = document.getElementById('support-modal-note') as HTMLTextAreaElement | null;
+    const saveBtn = document.getElementById('support-modal-save') as HTMLButtonElement | null;
+    const nextStatus = (statusSel?.value || 'open') as ContactMessageStatus;
+    const nextNote = noteEl?.value.trim() || '';
+
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+    }
+    try {
+      const token = await getAccessToken();
+      let updatedMsg: ContactMessageRow | null = null;
+      if (token) {
+        const res = await fetch('/api/admin-actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            action: 'update-support-status',
+            messageId: msg.id,
+            supportStatus: nextStatus,
+            adminNote: nextNote,
+          }),
+        }).catch(() => null);
+        if (res && res.ok) {
+          const json = (await res.json()) as { message?: ContactMessageRow };
+          updatedMsg = json.message || null;
+        }
+      }
+      if (!updatedMsg) {
+        const { data, error } = await supabase
+          .from('contact_messages')
+          .update({ status: nextStatus, admin_note: nextNote })
+          .eq('id', msg.id)
+          .select('*')
+          .single();
+        if (error) throw new Error(error.message);
+        updatedMsg = data as ContactMessageRow;
+      }
+
+      adminSupportMessages = adminSupportMessages.map((m) => (m.id === msg.id ? updatedMsg! : m));
+      setCached(CACHE_KEYS.ADMIN_SUPPORT, adminSupportMessages, 'session');
+      modal.classList.remove('is-active');
+      renderSupportList(activeSupportQuery);
+      showToast('Support inquiry updated!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update inquiry.', 'error');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Update';
+      }
+    }
+  });
+
+  document.getElementById('support-modal-delete')?.addEventListener('click', async () => {
+    if (!window.confirm(`Delete support message from "${msg.customer_name}"?`)) return;
+    try {
+      const token = await getAccessToken();
+      let deletedViaApi = false;
+      if (token) {
+        const res = await fetch('/api/admin-actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: 'delete-support-message', messageId: msg.id }),
+        }).catch(() => null);
+        if (res && res.ok) deletedViaApi = true;
+      }
+      if (!deletedViaApi) {
+        const { error } = await supabase.from('contact_messages').delete().eq('id', msg.id);
+        if (error) throw new Error(error.message);
+      }
+      adminSupportMessages = adminSupportMessages.filter((m) => m.id !== msg.id);
+      setCached(CACHE_KEYS.ADMIN_SUPPORT, adminSupportMessages, 'session');
+      modal.classList.remove('is-active');
+      renderSupportList(activeSupportQuery);
+      showToast('Message deleted.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not delete message.', 'error');
+    }
+  });
+
+  modal.classList.add('is-active');
+}
+
+function renderSupportList(query = activeSupportQuery): void {
+  activeSupportQuery = query;
+  const tbody = document.getElementById('admin-support-tbody');
+  const mobileList = document.getElementById('admin-support-cards');
+  const openEl = document.getElementById('support-open-count');
+  const totalEl = document.getElementById('support-total-count');
+
+  if (totalEl) totalEl.textContent = String(adminSupportMessages.length);
+  if (openEl) openEl.textContent = String(adminSupportMessages.filter((m) => m.status !== 'resolved').length);
+
+  if (!tbody && !mobileList) return;
+
+  const q = query.trim().toLowerCase();
+  const filtered = adminSupportMessages.filter((m) => {
+    if (activeSupportStatusFilter !== 'all' && m.status !== activeSupportStatusFilter) return false;
+    if (!q) return true;
+    return (
+      (m.customer_name || '').toLowerCase().includes(q) ||
+      (m.customer_email || '').toLowerCase().includes(q) ||
+      (m.order_number || '').toLowerCase().includes(q) ||
+      (m.message || '').toLowerCase().includes(q)
+    );
+  });
+
+  if (tbody) {
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--color-text-muted);padding:2rem;">No contact support messages found.</td></tr>`;
+    } else {
+      tbody.innerHTML = filtered
+        .map((m) => {
+          const preview = m.message.length > 72 ? `${m.message.slice(0, 72)}…` : m.message;
+          return `
+            <tr>
+              <td>
+                <strong>${escapeHtml(m.customer_name)}</strong>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(m.customer_email)}</div>
+              </td>
+              <td><span class="admin-mono-id">${escapeHtml(m.order_number || '—')}</span></td>
+              <td style="max-width:300px;font-size:0.85rem;color:var(--color-text);">${escapeHtml(preview)}</td>
+              <td><span class="ledger-status-pill ${formatSupportStatusClass(m.status)}">${escapeHtml(formatSupportStatusLabel(m.status))}</span></td>
+              <td style="font-size:0.82rem;color:var(--color-text-muted);white-space:nowrap;">${escapeHtml(formatDateTimePH(m.created_at))}</td>
+              <td>
+                <button type="button" class="btn btn-secondary btn-sm" data-view-support="${escapeHtml(m.id)}">View</button>
+              </td>
+            </tr>`;
+        })
+        .join('');
+    }
+  }
+
+  if (mobileList) {
+    if (!filtered.length) {
+      mobileList.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);padding:1.5rem;">No contact support messages found.</p>`;
+    } else {
+      mobileList.innerHTML = filtered
+        .map((m) => {
+          const preview = m.message.length > 95 ? `${m.message.slice(0, 95)}…` : m.message;
+          return `
+            <article class="admin-mobile-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;margin-bottom:0.35rem;">
+                <div style="min-width:0;">
+                  <strong style="font-size:0.95rem;">${escapeHtml(m.customer_name)}</strong>
+                  <div style="font-size:0.75rem;color:var(--color-text-muted);overflow-wrap:anywhere;">${escapeHtml(m.customer_email)}</div>
+                </div>
+                <span class="ledger-status-pill ${formatSupportStatusClass(m.status)}">${escapeHtml(formatSupportStatusLabel(m.status))}</span>
+              </div>
+              <p style="font-size:0.82rem;color:var(--color-text);margin:0.35rem 0 0.5rem;">${escapeHtml(preview)}</p>
+              <div style="font-size:0.75rem;color:var(--color-text-muted);margin-bottom:0.55rem;">
+                ${m.order_number ? `Order: ${escapeHtml(m.order_number)} • ` : ''}${escapeHtml(formatDateTimePH(m.created_at))}
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-view-support="${escapeHtml(m.id)}">View &amp; Manage</button>
+            </article>`;
+        })
+        .join('');
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-view-support]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-view-support') || '';
+      const msg = adminSupportMessages.find((m) => m.id === id);
+      if (msg) openSupportDetailModal(msg);
+    });
+  });
+}
+
+async function loadAdminSupportMessages(forceRefresh = false): Promise<void> {
+  if (!forceRefresh) {
+    const cached = getCached<ContactMessageRow[]>(CACHE_KEYS.ADMIN_SUPPORT, 60 * 1000, 'session');
+    if (cached) {
+      adminSupportMessages = cached;
+      renderSupportList();
+    }
+  }
+
+  const token = await getAccessToken();
+  if (token) {
+    const res = await fetch('/api/admin-actions?view=support', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => null);
+    if (res && res.ok) {
+      const json = (await res.json()) as { messages?: ContactMessageRow[] };
+      adminSupportMessages = json.messages || [];
+      setCached(CACHE_KEYS.ADMIN_SUPPORT, adminSupportMessages, 'session');
+      renderSupportList();
+      return;
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('contact_messages')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (!error && data) {
+    adminSupportMessages = data as ContactMessageRow[];
+    setCached(CACHE_KEYS.ADMIN_SUPPORT, adminSupportMessages, 'session');
+    renderSupportList();
+  }
+}
+
+function initAdminSupportPage(): void {
+  const hasSupportView = Boolean(
+    document.getElementById('admin-support-tbody') || document.getElementById('admin-support-cards')
+  );
+  if (!hasSupportView) return;
+
+  const modal = document.getElementById('admin-support-detail-modal');
+  document.getElementById('admin-support-modal-close')?.addEventListener('click', () => modal?.classList.remove('is-active'));
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.remove('is-active');
+  });
+
+  document.getElementById('admin-support-search')?.addEventListener('input', (e) => {
+    renderSupportList((e.target as HTMLInputElement).value);
+  });
+
+  document.getElementById('admin-support-status-filter')?.addEventListener('change', (e) => {
+    activeSupportStatusFilter = (e.target as HTMLSelectElement).value;
+    renderSupportList(activeSupportQuery);
+  });
+
+  void loadAdminSupportMessages();
 }
 
 if (typeof document !== 'undefined') {

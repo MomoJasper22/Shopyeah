@@ -125,6 +125,24 @@ export interface HeroFeaturedItem {
   badge_label: string;
   title: string;
   price: string;
+  badge_style?: string;
+  title_style?: string;
+  price_style?: string;
+}
+
+export type ContactMessageStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface ContactMessageRow {
+  id: string;
+  user_id?: string | null;
+  customer_name: string;
+  customer_email: string;
+  order_number: string;
+  message: string;
+  status: ContactMessageStatus;
+  admin_note: string;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface CartItem {
@@ -535,6 +553,42 @@ export async function saveUserAvatar(file: File | null): Promise<string> {
     .eq('id', uid);
   if (profErr) throw new Error(profErr.message);
   return nextUrl;
+}
+
+export async function submitContactMessage(payload: {
+  name: string;
+  email: string;
+  orderNumber?: string;
+  message: string;
+}): Promise<void> {
+  const token = await getAccessToken();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch('/api/contact', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  }).catch(() => null);
+
+  if (res && res.ok) return;
+  if (res && res.status !== 404) {
+    const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+    if (errJson.error) throw new Error(errJson.error);
+  }
+
+  const { data: userData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const { error } = await supabase.from('contact_messages').insert({
+    user_id: userData.user?.id || null,
+    customer_name: payload.name.trim(),
+    customer_email: payload.email.trim().toLowerCase(),
+    order_number: (payload.orderNumber || '').trim(),
+    message: payload.message.trim(),
+    status: 'open',
+  });
+  if (error) {
+    throw new Error(error.message || 'Unable to send your message right now.');
+  }
 }
 
 export function formatPeso(amount: number): string {

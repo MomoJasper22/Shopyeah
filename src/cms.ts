@@ -205,6 +205,22 @@ export function applyElementTextStyle(el: HTMLElement, rawStyle?: string): void 
   el.style.color = style.color || '';
 }
 
+export function buildInlineTextStyleAttr(rawStyle?: string): string {
+  const style = parseCmsFieldStyle(rawStyle);
+  const decls: string[] = [];
+  if (style.font && CMS_FONT_MAP[style.font]) {
+    ensureCmsGoogleFont(style.font);
+    decls.push(`font-family:${CMS_FONT_MAP[style.font].stack}`);
+  }
+  if (style.size) {
+    decls.push(`font-size:${style.size}px`);
+  }
+  if (style.color) {
+    decls.push(`color:${style.color}`);
+  }
+  return decls.length ? ` style="${escapeHtml(decls.join(';'))}"` : '';
+}
+
 export function getLatestLandingContent(): LandingContentMap {
   return cachedContent || {};
 }
@@ -248,6 +264,9 @@ export function parseHeroFeaturedItems(content: LandingContentMap): HeroFeatured
             badge_label: String(rec.badge_label ?? '').trim(),
             title: String(rec.title ?? '').trim(),
             price: String(rec.price ?? '').trim(),
+            ...(typeof rec.badge_style === 'string' && rec.badge_style.trim() ? { badge_style: rec.badge_style.trim() } : {}),
+            ...(typeof rec.title_style === 'string' && rec.title_style.trim() ? { title_style: rec.title_style.trim() } : {}),
+            ...(typeof rec.price_style === 'string' && rec.price_style.trim() ? { price_style: rec.price_style.trim() } : {}),
           });
         });
         if (normalized.length > 0) return normalized;
@@ -264,6 +283,9 @@ export function parseHeroFeaturedItems(content: LandingContentMap): HeroFeatured
       badge_label: (content.hero_badge_label ?? 'PH Best Seller').trim(),
       title: (content.hero_card_title ?? 'iPhone 15 Pro Max').trim(),
       price: (content.hero_card_price ?? '₱74,990').trim(),
+      ...(content.hero_badge_label_style ? { badge_style: content.hero_badge_label_style } : {}),
+      ...(content.hero_card_title_style ? { title_style: content.hero_card_title_style } : {}),
+      ...(content.hero_card_price_style ? { price_style: content.hero_card_price_style } : {}),
     },
   ];
 }

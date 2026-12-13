@@ -160,6 +160,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ users });
       }
 
+      if (req.query?.view === 'support') {
+        const { data: messages, error: msgErr } = await supabaseAdmin
+          .from('contact_messages')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (msgErr) {
+          return res.status(500).json({ error: msgErr.message });
+        }
+        return res.status(200).json({ messages: messages || [] });
+      }
+
       const [{ count: totalProducts }, { data: ordersData, error: ordersErr }] = await Promise.all([
         supabaseAdmin.from('products').select('id', { count: 'exact', head: true }),
         supabaseAdmin
@@ -206,7 +217,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       password?: string;
       phone?: string;
       role?: 'admin' | 'customer';
+      messageId?: string;
+      supportStatus?: 'open' | 'in_progress' | 'resolved';
+      adminNote?: string;
     };
+
+    if (body.action === 'update-support-status') {
+      const messageId = String(body.messageId || '').trim();
+      if (!messageId) {
+        return res.status(400).json({ error: 'messageId is required.' });
+      }
+      const updates: Record<string, string> = {};
+      if (body.supportStatus && ['open', 'in_progress', 'resolved'].includes(body.supportStatus)) {
+        updates.status = body.supportStatus;
+      }
+      if (typeof body.adminNote === 'string') {
+        updates.admin_note = body.adminNote.trim();
+      }
+      if (!Object.keys(updates).length) {
+        return res.status(400).json({ error: 'No support updates provided.' });
+      }
+
+      const { data: updatedMsg, error: updErr } = await supabaseAdmin
+        .from('contact_messages')
+        .update(updates)
+        .eq('id', messageId)
+        .select('*')
+        .single();
+      if (updErr) {
+        return res.status(500).json({ error: updErr.message });
+      }
+      return res.status(200).json({ message: updatedMsg });
+    }
+
+    if (body.action === 'delete-support-message') {
+      const messageId = String(body.messageId || '').trim();
+      if (!messageId) {
+        return res.status(400).json({ error: 'messageId is required.' });
+      }
+      const { error: delErr } = await supabaseAdmin
+        .from('contact_messages')
+        .delete()
+        .eq('id', messageId);
+      if (delErr) {
+        return res.status(500).json({ error: delErr.message });
+      }
+      return res.status(200).json({ ok: true, messageId });
+    }
 
     if (body.action === 'create-user') {
       const email = String(body.email || '').trim().toLowerCase();
