@@ -197,23 +197,15 @@ const DEFAULT_CMS_FIELDS: DefaultCmsField[] = [
     { key: `bg_pos_${pg.key}`, section: pg.section, label: `${pg.label} Background Position`, content_type: 'text', value: '50% 50%' },
     { key: `bg_zoom_${pg.key}`, section: pg.section, label: `${pg.label} Background Zoom`, content_type: 'text', value: '1' },
     { key: `bg_opacity_${pg.key}`, section: pg.section, label: `${pg.label} Background Opacity`, content_type: 'text', value: '1' },
-    { key: `bg_color_${pg.key}`, section: pg.section, label: `${pg.label} Background Color`, content_type: 'text', value: '' },
   ]),
   { key: 'hero_bg_image', section: 'hero', label: 'Hero Banner Background Photo', content_type: 'image', value: '' },
   { key: 'hero_bg_pos', section: 'hero', label: 'Hero Banner Background Position', content_type: 'text', value: '50% 50%' },
   { key: 'hero_bg_zoom', section: 'hero', label: 'Hero Banner Background Zoom', content_type: 'text', value: '1' },
   { key: 'hero_bg_opacity', section: 'hero', label: 'Hero Banner Background Opacity', content_type: 'text', value: '1' },
-  { key: 'hero_bg_color', section: 'hero', label: 'Hero Banner Background Color', content_type: 'text', value: '' },
-  { key: 'hero_card_bg_image', section: 'hero_card', label: 'Hero Featured Card Background Photo', content_type: 'image', value: '' },
-  { key: 'hero_card_bg_pos', section: 'hero_card', label: 'Hero Featured Card Background Position', content_type: 'text', value: '50% 50%' },
-  { key: 'hero_card_bg_zoom', section: 'hero_card', label: 'Hero Featured Card Background Zoom', content_type: 'text', value: '1' },
-  { key: 'hero_card_bg_opacity', section: 'hero_card', label: 'Hero Featured Card Background Opacity', content_type: 'text', value: '1' },
-  { key: 'hero_card_bg_color', section: 'hero_card', label: 'Hero Featured Card Background Color', content_type: 'text', value: '' },
   { key: 'auth_aside_bg_image', section: 'auth_copy', label: 'Sign/Sign out Banner Background Photo', content_type: 'image', value: '' },
   { key: 'auth_aside_bg_pos', section: 'auth_copy', label: 'Sign/Sign out Banner Background Position', content_type: 'text', value: '50% 50%' },
   { key: 'auth_aside_bg_zoom', section: 'auth_copy', label: 'Sign/Sign out Banner Background Zoom', content_type: 'text', value: '1' },
   { key: 'auth_aside_bg_opacity', section: 'auth_copy', label: 'Sign/Sign out Banner Background Opacity', content_type: 'text', value: '1' },
-  { key: 'auth_aside_bg_color', section: 'auth_copy', label: 'Sign/Sign out Banner Background Color', content_type: 'text', value: '' },
 ];
 
 function renderAdminIdentity(profile: Profile): void {
@@ -2093,7 +2085,6 @@ async function initCmsEditorPage(): Promise<void> {
     posKey: string,
     zoomKey: string,
     opacityKey: string,
-    colorKey: string,
     rows: LandingContentRow[],
     fieldLabel?: string
   ): string => {
@@ -2104,8 +2095,6 @@ async function initCmsEditorPage(): Promise<void> {
     const bgZoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
     const rawOp = Number(rows.find((r) => r.key === opacityKey)?.value);
     const bgOpacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.05, rawOp)) : 1;
-    const rawColor = (rows.find((r) => r.key === colorKey)?.value || '').trim();
-    const bgColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '';
     const hasImg = Boolean(bgUrl);
     return `
       <div class="form-group" style="margin-bottom:0;">
@@ -2114,13 +2103,12 @@ async function initCmsEditorPage(): Promise<void> {
         <input type="hidden" id="cms-${escapeHtml(posKey)}" value="${escapeHtml(bgPos)}" data-cms-input="${escapeHtml(posKey)}" data-cms-type="text" />
         <input type="hidden" id="cms-${escapeHtml(zoomKey)}" value="${bgZoom.toFixed(2)}" data-cms-input="${escapeHtml(zoomKey)}" data-cms-type="text" />
         <input type="hidden" id="cms-${escapeHtml(opacityKey)}" value="${bgOpacity.toFixed(2)}" data-cms-input="${escapeHtml(opacityKey)}" data-cms-type="text" />
-        <input type="hidden" id="cms-${escapeHtml(colorKey)}" value="${escapeHtml(bgColor)}" data-cms-input="${escapeHtml(colorKey)}" data-cms-type="text" />
-        <div class="cms-bg-editor" data-bg-editor="${escapeHtml(targetId)}" data-bg-img-key="${escapeHtml(imageKey)}" data-bg-pos-key="${escapeHtml(posKey)}" data-bg-zoom-key="${escapeHtml(zoomKey)}" data-bg-opacity-key="${escapeHtml(opacityKey)}" data-bg-color-key="${escapeHtml(colorKey)}">
-          <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${escapeHtml(targetId)}" data-bg-preview="${escapeHtml(targetId)}" style="${bgColor ? `background-color:${escapeHtml(bgColor)};` : ''}">
+        <div class="cms-bg-editor" data-bg-editor="${escapeHtml(targetId)}" data-bg-img-key="${escapeHtml(imageKey)}" data-bg-pos-key="${escapeHtml(posKey)}" data-bg-zoom-key="${escapeHtml(zoomKey)}" data-bg-opacity-key="${escapeHtml(opacityKey)}">
+          <div class="cms-bg-preview-box${hasImg ? ' has-image' : ''}" id="cms-bg-preview-${escapeHtml(targetId)}" data-bg-preview="${escapeHtml(targetId)}">
             ${
               hasImg
                 ? `<img src="${escapeHtml(bgUrl)}" alt="${escapeHtml(targetId)} background" style="object-position:${escapeHtml(bgPos)};transform-origin:${escapeHtml(bgPos)};transform:scale(${bgZoom});opacity:${bgOpacity};" draggable="false" />`
-                : `<span class="cms-bg-empty-label">${bgColor ? `Background color ${escapeHtml(bgColor)} active. Upload a photo or adjust color below.` : 'No background picture or color set. Upload a photo or pick a color below.'}</span>`
+                : `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`
             }
           </div>
           <div class="cms-bg-toolbar">
@@ -2138,12 +2126,6 @@ async function initCmsEditorPage(): Promise<void> {
               <button type="button" class="btn btn-sm btn-outline" data-bg-reset="${escapeHtml(targetId)}" title="Center position, reset zoom and opacity">Reset</button>
             </div>
           </div>
-          <div class="cms-bg-color-row">
-            <span class="cms-opacity-label">Background Color</span>
-            <input type="color" class="cms-style-color-picker" id="cms-bg-color-picker-${escapeHtml(targetId)}" data-bg-color-picker="${escapeHtml(targetId)}" value="${escapeHtml(bgColor || '#ffffff')}" data-color-active="${bgColor ? '1' : '0'}" aria-label="Background color for ${escapeHtml(targetId)}" />
-            <span class="admin-zoom-readout" id="cms-bg-color-hex-${escapeHtml(targetId)}">${escapeHtml(bgColor || 'Default')}</span>
-            <button type="button" class="btn btn-outline btn-xs" id="cms-bg-color-clear-${escapeHtml(targetId)}" data-bg-color-clear="${escapeHtml(targetId)}" ${bgColor ? '' : 'hidden'}>Clear Color</button>
-          </div>
           <div class="cms-bg-opacity-row" id="cms-bg-opacity-row-${escapeHtml(targetId)}" ${hasImg ? '' : 'hidden'}>
             <label class="cms-opacity-label" for="cms-bg-opacity-range-${escapeHtml(targetId)}">Image Opacity</label>
             <input type="range" class="cms-opacity-range" id="cms-bg-opacity-range-${escapeHtml(targetId)}" data-bg-opacity-range="${escapeHtml(targetId)}" min="0.05" max="1" step="0.05" value="${bgOpacity.toFixed(2)}" />
@@ -2154,10 +2136,9 @@ async function initCmsEditorPage(): Promise<void> {
       </div>`;
   };
 
-  const SECTION_BG_KEYS: Record<string, { targetId: string; label: string; imageKey: string; posKey: string; zoomKey: string; opacityKey: string; colorKey: string }> = {
-    hero: { targetId: 'hero_bg', label: 'Hero Banner Background Picture', imageKey: 'hero_bg_image', posKey: 'hero_bg_pos', zoomKey: 'hero_bg_zoom', opacityKey: 'hero_bg_opacity', colorKey: 'hero_bg_color' },
-    hero_card: { targetId: 'hero_card_bg', label: 'Hero Featured Product Card Background', imageKey: 'hero_card_bg_image', posKey: 'hero_card_bg_pos', zoomKey: 'hero_card_bg_zoom', opacityKey: 'hero_card_bg_opacity', colorKey: 'hero_card_bg_color' },
-    auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom', opacityKey: 'auth_aside_bg_opacity', colorKey: 'auth_aside_bg_color' },
+  const SECTION_BG_KEYS: Record<string, { targetId: string; label: string; imageKey: string; posKey: string; zoomKey: string; opacityKey: string }> = {
+    hero: { targetId: 'hero_bg', label: 'Hero Banner Background Picture', imageKey: 'hero_bg_image', posKey: 'hero_bg_pos', zoomKey: 'hero_bg_zoom', opacityKey: 'hero_bg_opacity' },
+    auth_copy: { targetId: 'auth_aside_bg', label: 'Left Banner Background Picture', imageKey: 'auth_aside_bg_image', posKey: 'auth_aside_bg_pos', zoomKey: 'auth_aside_bg_zoom', opacityKey: 'auth_aside_bg_opacity' },
   };
 
   const renderTextStyleToolbar = (key: string, rawStyle: string): string => {
@@ -2196,11 +2177,10 @@ async function initCmsEditorPage(): Promise<void> {
         return `
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
             <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || 'Page Background Picture')}</h3>
-            ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, `bg_opacity_${page}`, `bg_color_${page}`, rows)}
+            ${renderBgEditorMarkup(page, `bg_image_${page}`, `bg_pos_${page}`, `bg_zoom_${page}`, `bg_opacity_${page}`, rows)}
           </section>`;
       }
       if (section === 'hero_card') {
-        const cardBg = SECTION_BG_KEYS.hero_card;
         return `
           <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
             <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
@@ -2218,14 +2198,11 @@ async function initCmsEditorPage(): Promise<void> {
               ${renderHeroSlidesHTML()}
             </div>
             <button type="button" class="btn btn-secondary btn-sm btn-block" id="cms-add-hero-slide-btn">+ Add Featured Product</button>
-            <div style="margin-top:1rem;">
-              ${renderBgEditorMarkup(cardBg.targetId, cardBg.imageKey, cardBg.posKey, cardBg.zoomKey, cardBg.opacityKey, cardBg.colorKey, rows, cardBg.label)}
-            </div>
           </section>`;
       }
 
       const sectionBg = SECTION_BG_KEYS[section];
-      const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey, sectionBg.colorKey]) : null;
+      const bgKeysSet = sectionBg ? new Set([sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey]) : null;
       const fieldsHtml = rows
         .filter(
           (row) =>
@@ -2300,7 +2277,7 @@ async function initCmsEditorPage(): Promise<void> {
         <section class="cms-section-group" data-cms-page="${page}" ${page !== activePage ? 'hidden' : ''}>
           <h3 class="cms-section-heading">${escapeHtml(CMS_SECTION_LABELS[section] || section)}</h3>
           ${fieldsHtml}
-          ${sectionBg ? renderBgEditorMarkup(sectionBg.targetId, sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey, sectionBg.colorKey, rows, sectionBg.label) : ''}
+          ${sectionBg ? renderBgEditorMarkup(sectionBg.targetId, sectionBg.imageKey, sectionBg.posKey, sectionBg.zoomKey, sectionBg.opacityKey, rows, sectionBg.label) : ''}
         </section>`;
     })
     .join('');
@@ -2522,26 +2499,21 @@ async function initCmsEditorPage(): Promise<void> {
     const posKey = editor?.dataset.bgPosKey || `bg_pos_${targetId}`;
     const zoomKey = editor?.dataset.bgZoomKey || `bg_zoom_${targetId}`;
     const opacityKey = editor?.dataset.bgOpacityKey || `bg_opacity_${targetId}`;
-    const colorKey = editor?.dataset.bgColorKey || `bg_color_${targetId}`;
     return {
       imgInput: document.getElementById(`cms-${imgKey}`) as HTMLInputElement | null,
       posInput: document.getElementById(`cms-${posKey}`) as HTMLInputElement | null,
       zoomInput: document.getElementById(`cms-${zoomKey}`) as HTMLInputElement | null,
       opacityInput: document.getElementById(`cms-${opacityKey}`) as HTMLInputElement | null,
-      colorInput: document.getElementById(`cms-${colorKey}`) as HTMLInputElement | null,
     };
   };
 
   const syncBgEditorUI = (targetId: string) => {
-    const { imgInput, posInput, zoomInput, opacityInput, colorInput } = getBgInputs(targetId);
+    const { imgInput, posInput, zoomInput, opacityInput } = getBgInputs(targetId);
     const box = document.getElementById(`cms-bg-preview-${targetId}`);
     const controls = document.getElementById(`cms-bg-controls-${targetId}`);
     const opacityRow = document.getElementById(`cms-bg-opacity-row-${targetId}`);
     const opacityRange = document.getElementById(`cms-bg-opacity-range-${targetId}`) as HTMLInputElement | null;
     const opacityReadout = document.getElementById(`cms-bg-opacity-readout-${targetId}`);
-    const colorPicker = document.getElementById(`cms-bg-color-picker-${targetId}`) as HTMLInputElement | null;
-    const colorHex = document.getElementById(`cms-bg-color-hex-${targetId}`);
-    const colorClear = document.getElementById(`cms-bg-color-clear-${targetId}`) as HTMLButtonElement | null;
     const hint = document.getElementById(`cms-bg-hint-${targetId}`);
     const clearBtn = container.querySelector<HTMLButtonElement>(`[data-bg-clear="${targetId}"]`);
     const readout = document.getElementById(`cms-bg-zoom-readout-${targetId}`);
@@ -2552,13 +2524,10 @@ async function initCmsEditorPage(): Promise<void> {
     const zoom = Number.isFinite(rawZoom) ? Math.min(2.5, Math.max(1, rawZoom)) : 1;
     const rawOp = Number(opacityInput?.value);
     const opacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.05, rawOp)) : 1;
-    const rawColor = (colorInput?.value || '').trim();
-    const bgColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '';
     const hasImg = Boolean(url);
 
     if (box) {
       box.classList.toggle('has-image', hasImg);
-      box.style.backgroundColor = bgColor || '';
       if (hasImg) {
         let img = box.querySelector<HTMLImageElement>('img');
         if (!img) {
@@ -2574,45 +2543,19 @@ async function initCmsEditorPage(): Promise<void> {
           img.style.opacity = String(opacity);
         }
       } else {
-        box.innerHTML = `<span class="cms-bg-empty-label">${bgColor ? `Background color ${escapeHtml(bgColor)} active. Upload a photo or adjust color below.` : 'No background picture or color set. Upload a photo or pick a color below.'}</span>`;
+        box.innerHTML = `<span class="cms-bg-empty-label">No background picture set. Upload one below to customize.</span>`;
       }
     }
     if (controls) controls.hidden = !hasImg;
     if (opacityRow) opacityRow.hidden = !hasImg;
     if (opacityRange) opacityRange.value = opacity.toFixed(2);
     if (opacityReadout) opacityReadout.textContent = `${Math.round(opacity * 100)}%`;
-    if (colorPicker) {
-      colorPicker.value = bgColor || '#ffffff';
-      colorPicker.dataset.colorActive = bgColor ? '1' : '0';
-    }
-    if (colorHex) colorHex.textContent = bgColor || 'Default';
-    if (colorClear) colorClear.hidden = !bgColor;
     if (hint) hint.hidden = !hasImg;
     if (clearBtn) clearBtn.hidden = !hasImg;
     if (readout) readout.textContent = `${Math.round(zoom * 100)}%`;
 
     pushFullPreviewToFrame();
   };
-
-  container.querySelectorAll<HTMLInputElement>('[data-bg-color-picker]').forEach((picker) => {
-    picker.addEventListener('input', () => {
-      const targetId = picker.getAttribute('data-bg-color-picker');
-      if (!targetId) return;
-      const { colorInput } = getBgInputs(targetId);
-      if (colorInput) colorInput.value = picker.value.toLowerCase();
-      syncBgEditorUI(targetId);
-    });
-  });
-
-  container.querySelectorAll<HTMLButtonElement>('[data-bg-color-clear]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('data-bg-color-clear');
-      if (!targetId) return;
-      const { colorInput } = getBgInputs(targetId);
-      if (colorInput) colorInput.value = '';
-      syncBgEditorUI(targetId);
-    });
-  });
 
   container.querySelectorAll<HTMLInputElement>('[data-bg-upload]').forEach((fileInput) => {
     fileInput.addEventListener('change', async () => {

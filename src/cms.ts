@@ -26,11 +26,6 @@ export function getCurrentStorefrontPageKey(): CmsStorefrontPageKey | null {
   return null;
 }
 
-function isValidHexColor(raw?: string): string {
-  const v = (raw || '').trim();
-  return /^#[0-9a-fA-F]{6}$/.test(v) ? v : '';
-}
-
 export function applyPageBackgroundContent(content: LandingContentMap): void {
   if (typeof document === 'undefined') return;
   const pageKey = getCurrentStorefrontPageKey();
@@ -43,7 +38,6 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
   }
 
   const imageUrl = (content[`bg_image_${pageKey}`] || '').trim();
-  const bgColor = isValidHexColor(content[`bg_color_${pageKey}`]);
   const rawPos = (content[`bg_pos_${pageKey}`] || '50% 50%').trim();
   const pos = /^\d+%\s+\d+%$/.test(rawPos) ? rawPos : '50% 50%';
   const rawZoom = Number(content[`bg_zoom_${pageKey}`]);
@@ -51,7 +45,7 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
   const rawOpacity = Number(content[`bg_opacity_${pageKey}`]);
   const opacity = Number.isFinite(rawOpacity) ? Math.min(1, Math.max(0.05, rawOpacity)) : 1;
 
-  if (!imageUrl && !bgColor) {
+  if (!imageUrl) {
     existingLayer?.remove();
     document.body.classList.remove('has-cms-page-bg');
     return;
@@ -63,19 +57,12 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
     layer.id = 'cms-page-bg-layer';
     layer.className = 'cms-page-bg-layer';
     layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<img class="cms-page-bg-img" alt="" />';
     document.body.insertBefore(layer, document.body.firstChild);
   }
 
-  layer.style.backgroundColor = bgColor || '';
-
-  let img = layer.querySelector<HTMLImageElement>('.cms-page-bg-img');
-  if (imageUrl) {
-    if (!img) {
-      img = document.createElement('img');
-      img.className = 'cms-page-bg-img';
-      img.alt = '';
-      layer.appendChild(img);
-    }
+  const img = layer.querySelector<HTMLImageElement>('.cms-page-bg-img');
+  if (img) {
     if (img.getAttribute('src') !== imageUrl) {
       img.src = imageUrl;
     }
@@ -83,8 +70,6 @@ export function applyPageBackgroundContent(content: LandingContentMap): void {
     img.style.transformOrigin = pos;
     img.style.transform = zoom !== 1 ? `scale(${zoom})` : 'none';
     img.style.opacity = String(opacity);
-  } else if (img) {
-    img.remove();
   }
   document.body.classList.add('has-cms-page-bg');
 }
@@ -95,15 +80,13 @@ function applySectionBackground(
   imageUrlRaw: string | undefined,
   posRaw: string | undefined,
   zoomRaw: string | undefined,
-  opacityRaw: string | undefined,
-  colorRaw: string | undefined
+  opacityRaw: string | undefined
 ): void {
   if (typeof document === 'undefined') return;
   const host = document.querySelector<HTMLElement>(containerSelector);
   if (!host) return;
   const existingLayer = document.getElementById(layerId);
   const imageUrl = (imageUrlRaw || '').trim();
-  const bgColor = isValidHexColor(colorRaw);
   const cleanPos = (posRaw || '50% 50%').trim();
   const pos = /^\d+%\s+\d+%$/.test(cleanPos) ? cleanPos : '50% 50%';
   const numZoom = Number(zoomRaw);
@@ -111,16 +94,8 @@ function applySectionBackground(
   const numOpacity = Number(opacityRaw);
   const opacity = Number.isFinite(numOpacity) ? Math.min(1, Math.max(0.05, numOpacity)) : 1;
 
-  if (!imageUrl && !bgColor) {
+  if (!imageUrl) {
     existingLayer?.remove();
-    host.style.background = '';
-    host.classList.remove('has-cms-section-bg');
-    return;
-  }
-
-  if (!imageUrl && bgColor) {
-    existingLayer?.remove();
-    host.style.background = bgColor;
     host.classList.remove('has-cms-section-bg');
     return;
   }
@@ -134,9 +109,6 @@ function applySectionBackground(
     layer.innerHTML = '<img class="cms-section-bg-img" alt="" />';
     host.insertBefore(layer, host.firstChild);
   }
-  layer.style.backgroundColor = bgColor || '';
-  host.style.background = bgColor || '';
-
   const img = layer.querySelector<HTMLImageElement>('.cms-section-bg-img');
   if (img) {
     if (img.getAttribute('src') !== imageUrl) {
@@ -422,33 +394,22 @@ export function applyLandingContent(content: LandingContentMap): void {
       heroBtn.setAttribute('data-open-product', rawHero);
     }
   }
-  applyPageBackgroundContent(fullMap);
+  applyPageBackgroundContent(cachedContent || content);
   applySectionBackground(
     '.hero-banner',
     'cms-hero-bg-layer',
-    fullMap.hero_bg_image,
-    fullMap.hero_bg_pos,
-    fullMap.hero_bg_zoom,
-    fullMap.hero_bg_opacity,
-    fullMap.hero_bg_color
-  );
-  applySectionBackground(
-    '.hero-card',
-    'cms-hero-card-bg-layer',
-    fullMap.hero_card_bg_image,
-    fullMap.hero_card_bg_pos,
-    fullMap.hero_card_bg_zoom,
-    fullMap.hero_card_bg_opacity,
-    fullMap.hero_card_bg_color
+    (cachedContent || content).hero_bg_image,
+    (cachedContent || content).hero_bg_pos,
+    (cachedContent || content).hero_bg_zoom,
+    (cachedContent || content).hero_bg_opacity
   );
   applySectionBackground(
     '.auth-aside',
     'cms-auth-aside-bg-layer',
-    fullMap.auth_aside_bg_image,
-    fullMap.auth_aside_bg_pos,
-    fullMap.auth_aside_bg_zoom,
-    fullMap.auth_aside_bg_opacity,
-    fullMap.auth_aside_bg_color
+    (cachedContent || content).auth_aside_bg_image,
+    (cachedContent || content).auth_aside_bg_pos,
+    (cachedContent || content).auth_aside_bg_zoom,
+    (cachedContent || content).auth_aside_bg_opacity
   );
   document.dispatchEvent(new CustomEvent('shopyeah:cms-applied', { detail: cachedContent || content }));
 }
