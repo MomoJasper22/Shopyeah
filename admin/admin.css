@@ -2017,7 +2017,8 @@ body.admin-fixed-page .admin-profile-stack {
 
 /* CMS Opacity & Typography Controls */
 .cms-bg-opacity-row,
-.cms-img-opacity-row {
+.cms-img-opacity-row,
+.cms-bg-color-row {
   display: flex;
   align-items: center;
   gap: 0.65rem;

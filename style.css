@@ -733,6 +733,7 @@ main {
 }
 
 .hero-card {
+  position: relative;
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid rgba(226, 232, 240, 0.9);
@@ -4589,6 +4590,10 @@ body.has-cms-page-bg > footer.site-footer {
   pointer-events: none;
 }
 
+.cms-page-bg-layer:not(:has(img))::after {
+  background: transparent;
+}
+
 .cms-page-bg-img {
   width: 100%;
   height: 100%;
@@ -4611,6 +4616,15 @@ body.has-cms-page-bg > footer.site-footer {
   inset: 0;
   background: rgba(15, 23, 42, 0.42);
   pointer-events: none;
+}
+
+.hero-card.has-cms-section-bg > :not(.cms-section-bg-layer) {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-card .cms-section-bg-layer::after {
+  background: transparent;
 }
 
 .cms-section-bg-img {
