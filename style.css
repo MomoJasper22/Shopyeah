@@ -171,14 +171,6 @@ a {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .announcement-bar > span,
-  .announcement-track {
-    animation: none;
-    padding-left: 1rem;
-  }
-}
-
 .announcement-icon {
   width: 16px;
   height: 16px;
@@ -897,12 +889,6 @@ main {
 .hero-carousel-dot.active {
   width: 22px;
   background: var(--color-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-carousel-track {
-    transition: none !important;
-  }
 }
 
 /* --------------------------------------------------------------------------
@@ -4626,4 +4612,115 @@ body.has-cms-page-bg > footer.site-footer {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Forgot Password (8-digit OTP) Modal */
+.fp-modal-card {
+  max-width: 440px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px 26px 24px;
+}
+
+.fp-header {
+  margin-bottom: 16px;
+}
+
+.fp-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  margin-bottom: 6px;
+}
+
+.fp-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.fp-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.fp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.fp-step-pill {
+  padding: 7px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.fp-step-pill.is-active {
+  background: var(--color-accent-light);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.fp-step-pill.is-done {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #059669;
+}
+
+.fp-form[hidden] {
+  display: none;
+}
+
+.fp-code-sent-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.fp-code-input {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  font-variant-numeric: tabular-nums;
+  padding-left: 18px;
+}
+
+.fp-actions {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fp-actions .btn-primary {
+  width: 100%;
+  justify-content: center;
+}
+
+.fp-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fp-profile-forgot-wrap {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-start;
 }

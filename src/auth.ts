@@ -40,6 +40,8 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   '/admin/orders.html': '/admin/mobile/orders.html',
   '/admin/ledger': '/admin/mobile/ledger.html',
   '/admin/ledger.html': '/admin/mobile/ledger.html',
+  '/admin/users': '/admin/mobile/users.html',
+  '/admin/users.html': '/admin/mobile/users.html',
   '/admin/edit-page': '/admin/mobile/edit-page.html',
   '/admin/edit-page.html': '/admin/mobile/edit-page.html',
   '/admin/profile': '/admin/mobile/profile.html',
@@ -71,6 +73,8 @@ const MOBILE_TO_DESKTOP: Record<string, string> = {
   '/admin/mobile/orders.html': '/admin/orders.html',
   '/admin/mobile/ledger': '/admin/ledger.html',
   '/admin/mobile/ledger.html': '/admin/ledger.html',
+  '/admin/mobile/users': '/admin/users.html',
+  '/admin/mobile/users.html': '/admin/users.html',
   '/admin/mobile/edit-page': '/admin/edit-page.html',
   '/admin/mobile/edit-page.html': '/admin/edit-page.html',
   '/admin/mobile/profile': '/admin/profile.html',
@@ -788,7 +792,8 @@ export async function initAuthPage(): Promise<void> {
 
   const forgotBtn = document.getElementById('forgot-password-btn');
   forgotBtn?.addEventListener('click', () => {
-    showToast('Need help resetting your password? Email shopyeah@gmail.com.', 'info');
+    const emailEl = document.getElementById('login-email') as HTMLInputElement | null;
+    openForgotPasswordFlow(emailEl?.value.trim() || '');
   });
 
   registerForm.addEventListener('submit', async (e) => {
@@ -889,4 +894,378 @@ if (typeof document !== 'undefined') {
   } else {
     bootAuth();
   }
+}
+
+export function openForgotPasswordFlow(
+  prefillEmail = '',
+  options: { keepSignedIn?: boolean } = {}
+): void {
+  const keepSignedIn = options.keepSignedIn === true;
+
+  let modal = document.getElementById('forgot-password-modal') as HTMLElement | null;
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'forgot-password-modal';
+    modal.className = 'modal-overlay';
+    modal.hidden = true;
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'fp-modal-title');
+    modal.innerHTML = `
+      <div class="modal-content fp-modal-card">
+        <button type="button" class="modal-close" id="fp-close-btn" aria-label="Close password reset">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+
+        <div class="fp-header">
+          <span class="fp-eyebrow">Account Recovery</span>
+          <h2 id="fp-modal-title" class="fp-title">Reset your password</h2>
+          <p id="fp-subtitle" class="fp-subtitle">We'll email you an 8-digit verification code before you set a new password.</p>
+        </div>
+
+        <div class="fp-steps" aria-label="Password reset steps">
+          <span class="fp-step-pill is-active" data-fp-step-pill="1">1. Email</span>
+          <span class="fp-step-pill" data-fp-step-pill="2">2. 8-Digit Code</span>
+          <span class="fp-step-pill" data-fp-step-pill="3">3. New Password</span>
+        </div>
+
+        <div id="fp-error" class="auth-form-error" hidden></div>
+
+        <form id="fp-step-1-form" class="fp-form" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="fp-email">Account Email</label>
+            <input type="email" id="fp-email" class="form-input" autocomplete="email" placeholder="you@example.com" required />
+          </div>
+          <div class="fp-actions">
+            <button type="submit" class="btn btn-primary" id="fp-send-btn">Send 8-Digit Code</button>
+          </div>
+        </form>
+
+        <form id="fp-step-2-form" class="fp-form" hidden novalidate>
+          <p class="fp-code-sent-note">Enter the 8-digit verification code sent to <strong id="fp-target-email"></strong>.</p>
+          <div class="form-group">
+            <label class="form-label" for="fp-code">8-Digit Verification Code</label>
+            <input
+              type="text"
+              id="fp-code"
+              class="form-input fp-code-input"
+              inputmode="numeric"
+              pattern="[0-9]{8}"
+              maxlength="8"
+              autocomplete="one-time-code"
+              placeholder="00000000"
+              required
+            />
+          </div>
+          <div class="fp-actions fp-actions-split">
+            <button type="submit" class="btn btn-primary" id="fp-verify-btn">Verify Code</button>
+            <div class="fp-secondary-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="fp-resend-btn">Resend Code</button>
+              <button type="button" class="link-btn" id="fp-change-email-btn">Change email</button>
+            </div>
+          </div>
+        </form>
+
+        <form id="fp-step-3-form" class="fp-form" hidden novalidate>
+          <div class="form-group">
+            <label class="form-label" for="fp-new-password">New Password</label>
+            <div class="password-field">
+              <input
+                type="password"
+                id="fp-new-password"
+                class="form-input"
+                autocomplete="new-password"
+                minlength="8"
+                placeholder="At least 8 characters"
+                required
+              />
+              <button type="button" class="password-toggle" id="fp-toggle-new" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fp-confirm-password">Confirm New Password</label>
+            <div class="password-field">
+              <input
+                type="password"
+                id="fp-confirm-password"
+                class="form-input"
+                autocomplete="new-password"
+                minlength="8"
+                placeholder="Re-enter new password"
+                required
+              />
+              <button type="button" class="password-toggle" id="fp-toggle-confirm" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="fp-actions">
+            <button type="submit" class="btn btn-primary" id="fp-update-btn">Update Password</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  const step1Form = modal.querySelector('#fp-step-1-form') as HTMLFormElement;
+  const step2Form = modal.querySelector('#fp-step-2-form') as HTMLFormElement;
+  const step3Form = modal.querySelector('#fp-step-3-form') as HTMLFormElement;
+  const emailInput = modal.querySelector('#fp-email') as HTMLInputElement;
+  const codeInput = modal.querySelector('#fp-code') as HTMLInputElement;
+  const newPwdInput = modal.querySelector('#fp-new-password') as HTMLInputElement;
+  const confirmPwdInput = modal.querySelector('#fp-confirm-password') as HTMLInputElement;
+  const targetEmailEl = modal.querySelector('#fp-target-email') as HTMLElement;
+  const errorBox = modal.querySelector('#fp-error') as HTMLElement;
+  const sendBtn = modal.querySelector('#fp-send-btn') as HTMLButtonElement;
+  const verifyBtn = modal.querySelector('#fp-verify-btn') as HTMLButtonElement;
+  const resendBtn = modal.querySelector('#fp-resend-btn') as HTMLButtonElement;
+  const changeEmailBtn = modal.querySelector('#fp-change-email-btn') as HTMLButtonElement;
+  const updateBtn = modal.querySelector('#fp-update-btn') as HTMLButtonElement;
+  const closeBtn = modal.querySelector('#fp-close-btn') as HTMLButtonElement;
+  const stepPills = Array.from(modal.querySelectorAll<HTMLElement>('[data-fp-step-pill]'));
+
+  let currentStep = 1;
+  let activeEmail = prefillEmail.trim();
+  let verifiedRecovery = false;
+  let cooldownTimer: number | null = null;
+  let cooldownSeconds = 0;
+
+  const setError = (msg: string) => {
+    if (!msg) {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+    } else {
+      errorBox.textContent = msg;
+      errorBox.hidden = false;
+    }
+  };
+
+  const setFpBusy = (btn: HTMLButtonElement, busy: boolean, label?: string) => {
+    if (busy) {
+      btn.dataset.fpOrigLabel = btn.textContent || '';
+      if (label) btn.textContent = label;
+      btn.disabled = true;
+    } else {
+      if (btn.dataset.fpOrigLabel !== undefined) {
+        btn.textContent = btn.dataset.fpOrigLabel;
+        delete btn.dataset.fpOrigLabel;
+      }
+      btn.disabled = false;
+    }
+  };
+
+  const isFpEmailValid = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+  const stopCooldown = () => {
+    if (cooldownTimer !== null) {
+      window.clearInterval(cooldownTimer);
+      cooldownTimer = null;
+    }
+    cooldownSeconds = 0;
+    resendBtn.disabled = false;
+    resendBtn.textContent = 'Resend Code';
+  };
+
+  const startCooldown = (seconds = 60) => {
+    stopCooldown();
+    cooldownSeconds = seconds;
+    resendBtn.disabled = true;
+    resendBtn.textContent = `Resend in ${cooldownSeconds}s`;
+    cooldownTimer = window.setInterval(() => {
+      cooldownSeconds -= 1;
+      if (cooldownSeconds <= 0) {
+        stopCooldown();
+      } else {
+        resendBtn.textContent = `Resend in ${cooldownSeconds}s`;
+      }
+    }, 1000);
+  };
+
+  const goToStep = (step: 1 | 2 | 3) => {
+    currentStep = step;
+    setError('');
+    step1Form.hidden = step !== 1;
+    step2Form.hidden = step !== 2;
+    step3Form.hidden = step !== 3 || !verifiedRecovery;
+
+    stepPills.forEach((pill) => {
+      const n = Number(pill.dataset.fpStepPill);
+      pill.classList.toggle('is-active', n === step);
+      pill.classList.toggle('is-done', n < step);
+    });
+  };
+
+  const closeModal = () => {
+    stopCooldown();
+    modal!.hidden = true;
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', onKeyDown);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+    }
+  };
+
+  const bindToggle = (btnId: string, input: HTMLInputElement) => {
+    const btn = modal!.querySelector(`#${btnId}`) as HTMLButtonElement | null;
+    if (!btn) return;
+    btn.onclick = () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    };
+  };
+  bindToggle('fp-toggle-new', newPwdInput);
+  bindToggle('fp-toggle-confirm', confirmPwdInput);
+
+  codeInput.oninput = () => {
+    codeInput.value = codeInput.value.replace(/\D/g, '').slice(0, 8);
+  };
+
+  closeBtn.onclick = closeModal;
+  modal.onclick = (e) => {
+    if (e.target === modal) closeModal();
+  };
+
+  changeEmailBtn.onclick = () => {
+    stopCooldown();
+    verifiedRecovery = false;
+    goToStep(1);
+    emailInput.focus();
+  };
+
+  const sendRecoveryCode = async (email: string, btn: HTMLButtonElement) => {
+    setError('');
+    setFpBusy(btn, true, 'Sending code…');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      if (error) throw error;
+      activeEmail = email;
+      targetEmailEl.textContent = email;
+      codeInput.value = '';
+      verifiedRecovery = false;
+      goToStep(2);
+      startCooldown(60);
+      showToast('8-digit verification code sent to your email.', 'success');
+      window.setTimeout(() => codeInput.focus(), 50);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send verification code.');
+    } finally {
+      setFpBusy(btn, false);
+    }
+  };
+
+  step1Form.onsubmit = async (e) => {
+    e.preventDefault();
+    const email = emailInput.value.trim();
+    if (!email || !isFpEmailValid(email)) {
+      setError('Enter a valid email address.');
+      emailInput.focus();
+      return;
+    }
+    await sendRecoveryCode(email, sendBtn);
+  };
+
+  resendBtn.onclick = async () => {
+    if (!activeEmail || cooldownSeconds > 0) return;
+    await sendRecoveryCode(activeEmail, resendBtn);
+  };
+
+  step2Form.onsubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    const code = codeInput.value.replace(/\D/g, '').trim();
+    if (!/^\d{8}$/.test(code)) {
+      setError('Enter the 8-digit verification code from your email.');
+      codeInput.focus();
+      return;
+    }
+
+    setFpBusy(verifyBtn, true, 'Verifying…');
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: activeEmail,
+        token: code,
+        type: 'recovery',
+      });
+      if (error) throw error;
+      verifiedRecovery = true;
+      stopCooldown();
+      newPwdInput.value = '';
+      confirmPwdInput.value = '';
+      goToStep(3);
+      showToast('Code verified. Set your new password.', 'success');
+      window.setTimeout(() => newPwdInput.focus(), 50);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid or expired 8-digit code.');
+    } finally {
+      setFpBusy(verifyBtn, false);
+    }
+  };
+
+  step3Form.onsubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!verifiedRecovery) {
+      goToStep(2);
+      setError('Please verify your 8-digit email code first.');
+      return;
+    }
+
+    const newPwd = newPwdInput.value;
+    const confirmPwd = confirmPwdInput.value;
+    if (newPwd.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      newPwdInput.focus();
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setError('Passwords do not match.');
+      confirmPwdInput.focus();
+      return;
+    }
+
+    setFpBusy(updateBtn, true, 'Updating…');
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPwd });
+      if (error) throw error;
+
+      if (!keepSignedIn) {
+        await signOutUser();
+        const loginEmail = document.getElementById('login-email') as HTMLInputElement | null;
+        if (loginEmail && activeEmail) loginEmail.value = activeEmail;
+        closeModal();
+        showToast('Password updated! Sign in with your new password.', 'success');
+      } else {
+        closeModal();
+        showToast('Password updated successfully!', 'success');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update password.');
+    } finally {
+      setFpBusy(updateBtn, false);
+    }
+  };
+
+  // Reset modal state on open
+  verifiedRecovery = false;
+  emailInput.value = activeEmail;
+  codeInput.value = '';
+  newPwdInput.value = '';
+  confirmPwdInput.value = '';
+  newPwdInput.type = 'password';
+  confirmPwdInput.type = 'password';
+  stopCooldown();
+  goToStep(1);
+  modal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKeyDown);
+  window.setTimeout(() => {
+    if (currentStep === 1) emailInput.focus();
+  }, 50);
 }

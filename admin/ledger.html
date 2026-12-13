@@ -34,6 +34,10 @@
                     <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
                     <span>Payment Ledger</span>
                 </a>
+                <a href="/admin/users.html" class="admin-nav-link">
+                    <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    <span>Active Users</span>
+                </a>
                 <a href="/admin/edit-page.html" class="admin-nav-link">
                     <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                     <span>Edit Storefront</span>
@@ -71,13 +75,25 @@
             <section class="admin-panel admin-panel-fill" aria-label="Payment Ledger">
                 <div class="admin-panel-head">
                     <h2 class="admin-panel-title">Transactions</h2>
-                    <div class="admin-toolbar-actions">
-                        <select id="ledger-method-filter" class="form-select" style="width:170px;padding:0.45rem 0.7rem;" aria-label="Filter by payment method">
+                    <div class="admin-toolbar-actions admin-ledger-filters">
+                        <div class="admin-date-range-group">
+                            <label class="admin-date-label" for="ledger-date-from">From</label>
+                            <input type="date" id="ledger-date-from" class="form-input admin-date-input" aria-label="Filter transactions from date">
+                            <label class="admin-date-label" for="ledger-date-to">To</label>
+                            <input type="date" id="ledger-date-to" class="form-input admin-date-input" aria-label="Filter transactions to date">
+                            <div class="admin-date-presets" role="group" aria-label="Quick date range presets">
+                                <button type="button" class="btn btn-xs btn-outline active" data-ledger-preset="all">All</button>
+                                <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="today">Today</button>
+                                <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="7d">7D</button>
+                                <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="month">Month</button>
+                            </div>
+                        </div>
+                        <select id="ledger-method-filter" class="form-select" style="width:160px;padding:0.45rem 0.7rem;" aria-label="Filter by payment method">
                             <option value="all">All Methods</option>
                             <option value="cod">Cash on Delivery</option>
                             <option value="online">Online Payment</option>
                         </select>
-                        <select id="ledger-status-filter" class="form-select" style="width:170px;padding:0.45rem 0.7rem;" aria-label="Filter by payment status">
+                        <select id="ledger-status-filter" class="form-select" style="width:150px;padding:0.45rem 0.7rem;" aria-label="Filter by payment status">
                             <option value="all">All Statuses</option>
                             <option value="paid">Paid</option>
                             <option value="pending">Pending</option>

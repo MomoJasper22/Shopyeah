@@ -31,19 +31,39 @@
                     <div class="admin-ledger-pill">Pending: <strong id="ledger-pending-total">₱0</strong></div>
                 </div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.85rem;">
-                <select id="ledger-method-filter" class="form-select" aria-label="Filter by payment method">
-                    <option value="all">All Methods</option>
-                    <option value="cod">COD</option>
-                    <option value="online">Online</option>
-                </select>
-                <select id="ledger-status-filter" class="form-select" aria-label="Filter by payment status">
-                    <option value="all">All Statuses</option>
-                    <option value="paid">Paid</option>
-                    <option value="pending">Pending</option>
-                    <option value="unpaid">Unpaid</option>
-                    <option value="failed">Failed</option>
-                </select>
+            <div class="admin-mobile-ledger-filters">
+                <div class="admin-date-range-group admin-date-range-mobile">
+                    <div class="admin-date-inputs-row">
+                        <div class="admin-date-field">
+                            <label class="admin-date-label" for="ledger-date-from">From</label>
+                            <input type="date" id="ledger-date-from" class="form-input admin-date-input" aria-label="Filter transactions from date">
+                        </div>
+                        <div class="admin-date-field">
+                            <label class="admin-date-label" for="ledger-date-to">To</label>
+                            <input type="date" id="ledger-date-to" class="form-input admin-date-input" aria-label="Filter transactions to date">
+                        </div>
+                    </div>
+                    <div class="admin-date-presets" role="group" aria-label="Quick date range presets">
+                        <button type="button" class="btn btn-xs btn-outline active" data-ledger-preset="all">All</button>
+                        <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="today">Today</button>
+                        <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="7d">7 Days</button>
+                        <button type="button" class="btn btn-xs btn-outline" data-ledger-preset="month">This Month</button>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+                    <select id="ledger-method-filter" class="form-select" aria-label="Filter by payment method">
+                        <option value="all">All Methods</option>
+                        <option value="cod">COD</option>
+                        <option value="online">Online</option>
+                    </select>
+                    <select id="ledger-status-filter" class="form-select" aria-label="Filter by payment status">
+                        <option value="all">All Statuses</option>
+                        <option value="paid">Paid</option>
+                        <option value="pending">Pending</option>
+                        <option value="unpaid">Unpaid</option>
+                        <option value="failed">Failed</option>
+                    </select>
+                </div>
             </div>
             <section>
                 <div id="admin-ledger-cards"></div>
@@ -51,7 +71,7 @@
         </main>
     </div>
 
-    <nav class="admin-mobile-bottom-nav admin-mobile-bottom-nav-5" aria-label="Admin Mobile Navigation">
+    <nav class="admin-mobile-bottom-nav admin-mobile-bottom-nav-6" aria-label="Admin Mobile Navigation">
         <a href="/admin/mobile/index.html" class="admin-mobile-nav-link">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
             <span>Home</span>
@@ -67,6 +87,10 @@
         <a href="/admin/mobile/ledger.html" class="admin-mobile-nav-link active">
             <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
             <span>Ledger</span>
+        </a>
+        <a href="/admin/mobile/users.html" class="admin-mobile-nav-link">
+            <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+            <span>Users</span>
         </a>
         <a href="/admin/mobile/edit-page.html" class="admin-mobile-nav-link">
             <svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>

@@ -33,6 +33,7 @@ import {
   getAuthPageUrl,
   getProfilePageUrl,
   isMobilePath,
+  openForgotPasswordFlow,
 } from './auth';
 import {
   initCms,
@@ -1454,9 +1455,33 @@ async function initHomePage(): Promise<void> {
       });
     };
 
+    let currentTranslatePct = 0;
+
     const setTrackTransform = (idx: number, animate: boolean) => {
-      heroTrack.style.transition = animate ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-      heroTrack.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
+      const targetPct = -(idx * 100);
+      if (animate) {
+        const dur = window.getComputedStyle(heroTrack).transitionDuration;
+        const cssDisabled = !dur || dur === '0s' || dur === '0ms';
+        if (cssDisabled && typeof heroTrack.animate === 'function') {
+          heroTrack.style.transition = 'none';
+          const fromTransform = `translate3d(${currentTranslatePct}%, 0, 0)`;
+          const toTransform = `translate3d(${targetPct}%, 0, 0)`;
+          heroTrack.animate([{ transform: fromTransform }, { transform: toTransform }], {
+            duration: 450,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards',
+          });
+        } else {
+          heroTrack.style.transition = 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)';
+        }
+      } else {
+        heroTrack.style.transition = 'none';
+        if (typeof heroTrack.getAnimations === 'function') {
+          heroTrack.getAnimations().forEach((a) => a.cancel());
+        }
+      }
+      currentTranslatePct = targetPct;
+      heroTrack.style.transform = `translate3d(${targetPct}%, 0, 0)`;
     };
 
     const normalizeIfCloned = () => {
@@ -1473,7 +1498,13 @@ async function initHomePage(): Promise<void> {
 
     carousel.goToTrack = (idx: number, animate: boolean) => {
       carousel.trackIndex = idx;
-      setTrackTransform(idx, animate);
+      if (animate) {
+        window.requestAnimationFrame(() => {
+          setTrackTransform(idx, true);
+        });
+      } else {
+        setTrackTransform(idx, false);
+      }
       const realIdx = ((idx - 1) % count + count) % count;
       updateDots(realIdx);
       syncSteadyDealButton(realIdx);
@@ -2797,6 +2828,10 @@ async function initProfilePage(): Promise<void> {
     newInput.value = '';
     if (confirmInput) confirmInput.value = '';
     showToast('Password updated successfully!', 'success');
+  });
+
+  document.getElementById('profile-forgot-pwd-btn')?.addEventListener('click', () => {
+    openForgotPasswordFlow(profile.email || '', { keepSignedIn: true });
   });
 }
 

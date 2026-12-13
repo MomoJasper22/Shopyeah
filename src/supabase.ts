@@ -24,6 +24,22 @@ export interface Profile {
   updated_at: string;
 }
 
+export interface AdminUserSummary extends Profile {
+  last_sign_in_at: string | null;
+  email_confirmed_at: string | null;
+  orders_count: number;
+  total_spent: number;
+  last_order_at: string | null;
+  recent_orders: Array<{
+    id: string;
+    tracking_id: string;
+    total_amount: number;
+    order_status: string;
+    payment_status: string;
+    created_at: string;
+  }>;
+}
+
 export interface ProductOptionValue {
   label: string;
   hex?: string;

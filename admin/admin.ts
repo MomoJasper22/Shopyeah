@@ -5,6 +5,7 @@ import {
   setCachedProfile,
   uploadSiteAsset,
   formatProductCode,
+  formatCustomerCode,
   formatPaymentCode,
   formatPeso,
   getProductTotalStock,
@@ -21,6 +22,7 @@ import {
   type ProductOptionValue,
   type ProductVariantCombination,
   type Profile,
+  type AdminUserSummary,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
 import { parseHeroFeaturedItems, parseHeroCarouselInterval } from '../src/cms';
@@ -29,10 +31,19 @@ import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } f
 let currentAdminProfile: Profile | null = null;
 let adminProducts: ProductRow[] = [];
 let adminOrders: OrderRow[] = [];
+let adminUsers: AdminUserSummary[] = [];
 let cmsRows: LandingContentRow[] = [];
 let activeOrderStage = 'all';
 let activeLedgerMethod = 'all';
 let activeLedgerStatus = 'all';
+let activeLedgerDateFrom = '';
+let activeLedgerDateTo = '';
+let activeProductQuery = '';
+let activeProductCategory = 'all';
+let activeProductStockFilter = 'all';
+let activeProductSort = 'id-asc';
+let activeUserQuery = '';
+let activeUserRoleFilter = 'all';
 
 type CmsPageKey = 'home' | 'products' | 'about' | 'contact' | 'auth';
 
@@ -421,19 +432,50 @@ function updateStatsUI(stats: {
   setText('stat-pending-orders', String(stats.pendingOrders));
 }
 
-function renderProductsList(query = ''): void {
+function renderProductsList(query = activeProductQuery): void {
+  activeProductQuery = query;
   const tbody = document.getElementById('admin-products-tbody');
   const mobileList = document.getElementById('admin-products-cards');
   const q = query.trim().toLowerCase();
-  const filtered = q
-    ? adminProducts.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          formatProductCode(p.id, p.product_code).toLowerCase().includes(q) ||
-          String(p.id) === q
-      )
-    : adminProducts;
+
+  let filtered = adminProducts.filter((p) => {
+    if (q) {
+      const matchQuery =
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        formatProductCode(p.id, p.product_code).toLowerCase().includes(q) ||
+        String(p.id) === q;
+      if (!matchQuery) return false;
+    }
+    if (activeProductCategory !== 'all' && p.category.toLowerCase() !== activeProductCategory.toLowerCase()) {
+      return false;
+    }
+    const stock = getProductTotalStock(p);
+    if (activeProductStockFilter === 'in' && stock <= 5) return false;
+    if (activeProductStockFilter === 'low' && (stock <= 0 || stock > 5)) return false;
+    if (activeProductStockFilter === 'out' && stock > 0) return false;
+    return true;
+  });
+
+  if (activeProductSort === 'name-az') {
+    filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+  } else if (activeProductSort === 'price-asc') {
+    filtered = [...filtered].sort((a, b) => Number(a.price) - Number(b.price));
+  } else if (activeProductSort === 'price-desc') {
+    filtered = [...filtered].sort((a, b) => Number(b.price) - Number(a.price));
+  } else if (activeProductSort === 'stock-asc') {
+    filtered = [...filtered].sort((a, b) => getProductTotalStock(a) - getProductTotalStock(b));
+  }
+
+  const filterBadge = document.getElementById('admin-product-filter-badge');
+  const activeFilterCount =
+    (activeProductCategory !== 'all' ? 1 : 0) +
+    (activeProductStockFilter !== 'all' ? 1 : 0) +
+    (activeProductSort !== 'id-asc' ? 1 : 0);
+  if (filterBadge) {
+    filterBadge.textContent = String(activeFilterCount);
+    filterBadge.hidden = activeFilterCount === 0;
+  }
 
   if (tbody) {
     if (!filtered.length) {
@@ -640,16 +682,41 @@ function renderOrdersList(): void {
   });
 }
 
+function parseManilaDateBound(dateStr: string, endOfDay: boolean): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const suffix = endOfDay ? 'T23:59:59.999+08:00' : 'T00:00:00.000+08:00';
+  const ts = Date.parse(`${dateStr}${suffix}`);
+  return Number.isFinite(ts) ? ts : null;
+}
+
 function renderLedgerList(): void {
   const tbody = document.getElementById('admin-ledger-tbody');
   const mobileList = document.getElementById('admin-ledger-cards');
   const confirmedEl = document.getElementById('ledger-confirmed-total');
   const pendingEl = document.getElementById('ledger-pending-total');
 
-  const confirmedTotal = adminOrders
+  const fromMs = activeLedgerDateFrom ? parseManilaDateBound(activeLedgerDateFrom, false) : null;
+  const toMs = activeLedgerDateTo ? parseManilaDateBound(activeLedgerDateTo, true) : null;
+
+  const filtered = adminOrders.filter((o) => {
+    const methodMatch =
+      activeLedgerMethod === 'all' ||
+      (activeLedgerMethod === 'online' ? o.payment_method !== 'cod' : o.payment_method === 'cod');
+    const statusMatch = activeLedgerStatus === 'all' || o.payment_status === activeLedgerStatus;
+    if (!methodMatch || !statusMatch) return false;
+    if (fromMs !== null || toMs !== null) {
+      const createdMs = Date.parse(o.created_at);
+      if (!Number.isFinite(createdMs)) return false;
+      if (fromMs !== null && createdMs < fromMs) return false;
+      if (toMs !== null && createdMs > toMs) return false;
+    }
+    return true;
+  });
+
+  const confirmedTotal = filtered
     .filter((o) => o.order_status !== 'cancelled' && (o.payment_status === 'paid' || o.order_status === 'delivered'))
     .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-  const pendingTotal = adminOrders
+  const pendingTotal = filtered
     .filter((o) => o.order_status !== 'cancelled' && o.payment_status !== 'paid' && o.order_status !== 'delivered')
     .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
 
@@ -657,14 +724,6 @@ function renderLedgerList(): void {
   if (pendingEl) pendingEl.textContent = formatPeso(pendingTotal);
 
   if (!tbody && !mobileList) return;
-
-  const filtered = adminOrders.filter((o) => {
-    const methodMatch =
-      activeLedgerMethod === 'all' ||
-      (activeLedgerMethod === 'online' ? o.payment_method !== 'cod' : o.payment_method === 'cod');
-    const statusMatch = activeLedgerStatus === 'all' || o.payment_status === activeLedgerStatus;
-    return methodMatch && statusMatch;
-  });
 
   if (tbody) {
     if (!filtered.length) {
@@ -1310,6 +1369,66 @@ function initAdminProductsPage(): void {
     renderProductsList((e.target as HTMLInputElement).value);
   });
 
+  const filterWrap = document.getElementById('admin-product-filter-wrap');
+  const filterBtn = document.getElementById('admin-product-filter-btn') as HTMLButtonElement | null;
+  const filterMenu = document.getElementById('admin-product-filter-menu');
+  const catFilter = document.getElementById('admin-product-cat-filter') as HTMLSelectElement | null;
+  const stockFilter = document.getElementById('admin-product-stock-filter') as HTMLSelectElement | null;
+  const sortFilter = document.getElementById('admin-product-sort-filter') as HTMLSelectElement | null;
+  const resetFilterBtn = document.getElementById('admin-product-filter-reset') as HTMLButtonElement | null;
+
+  const closeFilterMenu = () => {
+    if (!filterMenu || !filterBtn) return;
+    filterMenu.hidden = true;
+    filterBtn.setAttribute('aria-expanded', 'false');
+  };
+
+  filterBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!filterMenu) return;
+    const willOpen = filterMenu.hidden;
+    filterMenu.hidden = !willOpen;
+    filterBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (filterMenu && !filterMenu.hidden && filterWrap && !filterWrap.contains(e.target as Node)) {
+      closeFilterMenu();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && filterMenu && !filterMenu.hidden) {
+      closeFilterMenu();
+      filterBtn?.focus();
+    }
+  });
+
+  catFilter?.addEventListener('change', () => {
+    activeProductCategory = catFilter.value;
+    renderProductsList(activeProductQuery);
+  });
+  stockFilter?.addEventListener('change', () => {
+    activeProductStockFilter = stockFilter.value;
+    renderProductsList(activeProductQuery);
+  });
+  sortFilter?.addEventListener('change', () => {
+    activeProductSort = sortFilter.value;
+    renderProductsList(activeProductQuery);
+  });
+  resetFilterBtn?.addEventListener('click', () => {
+    activeProductCategory = 'all';
+    activeProductStockFilter = 'all';
+    activeProductSort = 'id-asc';
+    activeProductQuery = '';
+    if (catFilter) catFilter.value = 'all';
+    if (stockFilter) stockFilter.value = 'all';
+    if (sortFilter) sortFilter.value = 'id-asc';
+    const searchEl = document.getElementById('admin-product-search') as HTMLInputElement | null;
+    if (searchEl) searchEl.value = '';
+    renderProductsList('');
+    closeFilterMenu();
+  });
+
   if (ueContainer && !ueContainer.dataset.ueBound) {
     ueContainer.dataset.ueBound = 'true';
 
@@ -1624,6 +1743,17 @@ function initAdminOrdersPage(): void {
   void loadDashboardData();
 }
 
+function formatManilaDateISO(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
 function initAdminLedgerPage(): void {
   const hasLedgerView = Boolean(
     document.getElementById('admin-ledger-tbody') || document.getElementById('admin-ledger-cards')
@@ -1632,6 +1762,15 @@ function initAdminLedgerPage(): void {
 
   const methodSelect = document.getElementById('ledger-method-filter') as HTMLSelectElement | null;
   const statusSelect = document.getElementById('ledger-status-filter') as HTMLSelectElement | null;
+  const fromInput = document.getElementById('ledger-date-from') as HTMLInputElement | null;
+  const toInput = document.getElementById('ledger-date-to') as HTMLInputElement | null;
+  const presetBtns = document.querySelectorAll<HTMLButtonElement>('[data-ledger-preset]');
+
+  const syncPresetButtons = (activePreset: string) => {
+    presetBtns.forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-ledger-preset') === activePreset);
+    });
+  };
 
   methodSelect?.addEventListener('change', () => {
     activeLedgerMethod = methodSelect.value;
@@ -1641,6 +1780,46 @@ function initAdminLedgerPage(): void {
   statusSelect?.addEventListener('change', () => {
     activeLedgerStatus = statusSelect.value;
     renderLedgerList();
+  });
+
+  const onCustomDateChange = () => {
+    activeLedgerDateFrom = fromInput?.value || '';
+    activeLedgerDateTo = toInput?.value || '';
+    if (!activeLedgerDateFrom && !activeLedgerDateTo) {
+      syncPresetButtons('all');
+    } else {
+      syncPresetButtons('');
+    }
+    renderLedgerList();
+  };
+
+  fromInput?.addEventListener('change', onCustomDateChange);
+  toInput?.addEventListener('change', onCustomDateChange);
+
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.getAttribute('data-ledger-preset') || 'all';
+      const now = new Date();
+      const todayStr = formatManilaDateISO(now);
+      if (preset === 'today') {
+        activeLedgerDateFrom = todayStr;
+        activeLedgerDateTo = todayStr;
+      } else if (preset === '7d') {
+        const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+        activeLedgerDateFrom = formatManilaDateISO(start);
+        activeLedgerDateTo = todayStr;
+      } else if (preset === 'month') {
+        activeLedgerDateFrom = `${todayStr.slice(0, 8)}01`;
+        activeLedgerDateTo = todayStr;
+      } else {
+        activeLedgerDateFrom = '';
+        activeLedgerDateTo = '';
+      }
+      if (fromInput) fromInput.value = activeLedgerDateFrom;
+      if (toInput) toInput.value = activeLedgerDateTo;
+      syncPresetButtons(preset);
+      renderLedgerList();
+    });
   });
 
   void loadDashboardData();
@@ -2834,8 +3013,276 @@ async function initAdminApp(): Promise<void> {
   initAdminProductsPage();
   initAdminOrdersPage();
   initAdminLedgerPage();
+  initAdminUsersPage();
   await initCmsEditorPage();
   initAdminProfilePage(profile);
+}
+
+/* ==========================================================================
+   Active Users Directory & Details Modal (users.html & mobile/users.html)
+   ========================================================================== */
+
+function formatUserAddress(addr?: Profile['default_address']): string {
+  if (!addr) return 'No address saved';
+  const parts = [addr.street, addr.barangay, addr.city, addr.province, addr.zip]
+    .map((s) => (s || '').trim())
+    .filter(Boolean);
+  return parts.length ? parts.join(', ') : 'No address saved';
+}
+
+function formatDateTimePH(iso?: string | null): string {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function getUserInitials(u: Pick<AdminUserSummary, 'full_name' | 'email'>): string {
+  const src = (u.full_name || u.email || 'U').trim();
+  const parts = src.split(/[\s@]+/).filter(Boolean);
+  return (parts[0]?.[0] || 'U').concat(parts[1]?.[0] || '').toUpperCase();
+}
+
+function openUserDetailModal(user: AdminUserSummary): void {
+  const modal = document.getElementById('admin-user-detail-modal');
+  const body = document.getElementById('admin-user-detail-body');
+  if (!modal || !body) return;
+
+  const display = user.full_name?.trim() || user.email.split('@')[0] || 'User';
+  const code = formatCustomerCode(user);
+  const fullAddr = formatUserAddress(user.default_address);
+  const avatarHtml = user.avatar_url
+    ? `<img src="${escapeHtml(user.avatar_url)}" alt="${escapeHtml(display)}" style="width:100%;height:100%;object-fit:cover;">`
+    : escapeHtml(getUserInitials(user));
+
+  const recentOrdersHtml =
+    user.recent_orders && user.recent_orders.length > 0
+      ? `<div class="admin-user-orders-list">
+          ${user.recent_orders
+            .map(
+              (o) => `
+            <div class="admin-user-order-row">
+              <div>
+                <strong>${escapeHtml(o.tracking_id)}</strong>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(new Date(o.created_at).toLocaleDateString('en-PH'))} • ${escapeHtml(o.order_status)}</div>
+              </div>
+              <div style="text-align:right;">
+                <strong>${formatPeso(o.total_amount)}</strong>
+                <div><span class="ledger-status-pill ledger-status-${escapeHtml(o.payment_status)}">${escapeHtml(o.payment_status)}</span></div>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>`
+      : `<p style="font-size:0.85rem;color:var(--color-text-muted);margin:0;">No orders placed yet.</p>`;
+
+  body.innerHTML = `
+    <div class="admin-user-detail-head">
+      <div class="admin-profile-avatar-preview" style="width:64px;height:64px;font-size:1.3rem;">${avatarHtml}</div>
+      <div style="min-width:0;flex:1;">
+        <h2 class="modal-title" id="admin-user-detail-title" style="margin-bottom:0.2rem;text-align:left;">${escapeHtml(display)}</h2>
+        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+          <span class="admin-mono-id">${escapeHtml(code)}</span>
+          <span class="admin-role-pill is-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
+          <span class="admin-health-pill is-ok">Active</span>
+        </div>
+      </div>
+    </div>
+
+    <dl class="admin-meta-list" style="margin-top:0.85rem;">
+      <div class="admin-meta-row"><dt>Email</dt><dd>${escapeHtml(user.email || '—')}</dd></div>
+      <div class="admin-meta-row"><dt>Phone</dt><dd>${escapeHtml(user.phone || 'Not provided')}</dd></div>
+      <div class="admin-meta-row"><dt>Delivery Address</dt><dd style="max-width:65%;">${escapeHtml(fullAddr)}</dd></div>
+      <div class="admin-meta-row"><dt>Joined</dt><dd>${escapeHtml(formatDateTimePH(user.created_at))}</dd></div>
+      <div class="admin-meta-row"><dt>Last Sign-In</dt><dd>${escapeHtml(formatDateTimePH(user.last_sign_in_at))}</dd></div>
+      <div class="admin-meta-row"><dt>Total Orders</dt><dd>${user.orders_count}</dd></div>
+      <div class="admin-meta-row"><dt>Total Spent</dt><dd>${formatPeso(user.total_spent)}</dd></div>
+    </dl>
+
+    <div style="margin-top:1rem;">
+      <h3 style="font-size:0.86rem;font-weight:700;color:var(--color-primary-dark);margin-bottom:0.5rem;">Recent Orders</h3>
+      ${recentOrdersHtml}
+    </div>
+  `;
+
+  modal.classList.add('is-active');
+}
+
+function renderUsersList(query = activeUserQuery): void {
+  activeUserQuery = query;
+  const tbody = document.getElementById('admin-users-tbody');
+  const mobileList = document.getElementById('admin-users-cards');
+  const totalEl = document.getElementById('users-total-count');
+  const custEl = document.getElementById('users-customer-count');
+
+  if (totalEl) totalEl.textContent = String(adminUsers.length);
+  if (custEl) custEl.textContent = String(adminUsers.filter((u) => u.role === 'customer').length);
+
+  if (!tbody && !mobileList) return;
+
+  const q = query.trim().toLowerCase();
+  const filtered = adminUsers.filter((u) => {
+    if (activeUserRoleFilter !== 'all' && u.role !== activeUserRoleFilter) return false;
+    if (!q) return true;
+    const code = formatCustomerCode(u).toLowerCase();
+    const addr = formatUserAddress(u.default_address).toLowerCase();
+    return (
+      (u.full_name || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.phone || '').toLowerCase().includes(q) ||
+      code.includes(q) ||
+      addr.includes(q)
+    );
+  });
+
+  if (tbody) {
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--color-text-muted);padding:2rem;">No active users match your search.</td></tr>`;
+    } else {
+      tbody.innerHTML = filtered
+        .map((u) => {
+          const display = u.full_name?.trim() || u.email.split('@')[0] || 'User';
+          const code = formatCustomerCode(u);
+          const avatar = u.avatar_url
+            ? `<img src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(display)}" style="width:100%;height:100%;object-fit:cover;">`
+            : escapeHtml(getUserInitials(u));
+          return `
+            <tr>
+              <td>
+                <div style="display:flex;align-items:center;gap:0.65rem;">
+                  <div class="admin-avatar-sm" style="flex-shrink:0;">${avatar}</div>
+                  <div>
+                    <strong>${escapeHtml(display)}</strong>
+                    <div class="admin-mono-id" style="color:var(--color-text-muted);">${escapeHtml(code)}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div>${escapeHtml(u.email)}</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(u.phone || 'No phone')}</div>
+              </td>
+              <td><span class="admin-role-pill is-${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
+              <td>
+                <strong>${u.orders_count} order${u.orders_count === 1 ? '' : 's'}</strong>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${formatPeso(u.total_spent)}</div>
+              </td>
+              <td style="font-size:0.82rem;color:var(--color-text-muted);">${escapeHtml(formatDateTimePH(u.last_sign_in_at || u.created_at))}</td>
+              <td>
+                <button type="button" class="btn btn-secondary btn-sm" data-view-user="${escapeHtml(u.id)}">View Details</button>
+              </td>
+            </tr>`;
+        })
+        .join('');
+    }
+  }
+
+  if (mobileList) {
+    if (!filtered.length) {
+      mobileList.innerHTML = `<p style="text-align:center;color:var(--color-text-muted);padding:1.5rem;">No active users match your search.</p>`;
+    } else {
+      mobileList.innerHTML = filtered
+        .map((u) => {
+          const display = u.full_name?.trim() || u.email.split('@')[0] || 'User';
+          const code = formatCustomerCode(u);
+          return `
+            <article class="admin-mobile-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;margin-bottom:0.35rem;">
+                <div style="min-width:0;">
+                  <strong style="font-size:0.95rem;">${escapeHtml(display)}</strong>
+                  <div style="font-size:0.75rem;color:var(--color-text-muted);overflow-wrap:anywhere;">${escapeHtml(code)} • ${escapeHtml(u.email)}</div>
+                </div>
+                <span class="admin-role-pill is-${escapeHtml(u.role)}">${escapeHtml(u.role)}</span>
+              </div>
+              <div style="font-size:0.8rem;color:var(--color-text-muted);margin-bottom:0.55rem;">
+                ${u.orders_count} order${u.orders_count === 1 ? '' : 's'} • ${formatPeso(u.total_spent)} • Active: ${escapeHtml(formatDateTimePH(u.last_sign_in_at || u.created_at))}
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-view-user="${escapeHtml(u.id)}">View Details</button>
+            </article>`;
+        })
+        .join('');
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-view-user]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.getAttribute('data-view-user') || '';
+      const user = adminUsers.find((u) => u.id === uid);
+      if (user) openUserDetailModal(user);
+    });
+  });
+}
+
+async function loadAdminUsers(forceRefresh = false): Promise<void> {
+  if (!forceRefresh) {
+    const cached = getCached<AdminUserSummary[]>(CACHE_KEYS.ADMIN_USERS, 2 * 60 * 1000, 'session');
+    if (cached) {
+      adminUsers = cached;
+      renderUsersList();
+    }
+  }
+
+  const token = await getAccessToken();
+  if (!token) return;
+
+  const res = await fetch('/api/admin-actions?view=users', {
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => null);
+
+  if (res && res.ok) {
+    const json = (await res.json()) as { users?: AdminUserSummary[] };
+    adminUsers = json.users || [];
+    setCached(CACHE_KEYS.ADMIN_USERS, adminUsers, 'session');
+    renderUsersList();
+    return;
+  }
+
+  // Fallback to direct profiles query via admin RLS if API is unavailable
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (!error && data) {
+    adminUsers = (data as Profile[]).map((p) => ({
+      ...p,
+      last_sign_in_at: null,
+      email_confirmed_at: null,
+      orders_count: 0,
+      total_spent: 0,
+      last_order_at: null,
+      recent_orders: [],
+    }));
+    renderUsersList();
+  }
+}
+
+function initAdminUsersPage(): void {
+  const hasUsersView = Boolean(
+    document.getElementById('admin-users-tbody') || document.getElementById('admin-users-cards')
+  );
+  if (!hasUsersView) return;
+
+  const modal = document.getElementById('admin-user-detail-modal');
+  document.getElementById('admin-user-modal-close')?.addEventListener('click', () => modal?.classList.remove('is-active'));
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.remove('is-active');
+  });
+
+  document.getElementById('admin-user-search')?.addEventListener('input', (e) => {
+    renderUsersList((e.target as HTMLInputElement).value);
+  });
+
+  document.getElementById('admin-user-role-filter')?.addEventListener('change', (e) => {
+    activeUserRoleFilter = (e.target as HTMLSelectElement).value;
+    renderUsersList(activeUserQuery);
+  });
+
+  void loadAdminUsers();
 }
 
 if (typeof document !== 'undefined') {

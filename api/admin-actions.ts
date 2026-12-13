@@ -47,6 +47,119 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { supabaseAdmin } = auth;
 
     if (req.method === 'GET') {
+      if (req.query?.view === 'users') {
+        const [usersListRes, profilesRes, ordersRes] = await Promise.all([
+          supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+          supabaseAdmin.from('profiles').select('*').order('created_at', { ascending: false }),
+          supabaseAdmin
+            .from('orders')
+            .select('id, user_id, tracking_id, total_amount, order_status, payment_status, created_at')
+            .order('created_at', { ascending: false }),
+        ]);
+
+        if (profilesRes.error) {
+          return res.status(500).json({ error: profilesRes.error.message });
+        }
+
+        const authMap = new Map<
+          string,
+          {
+            last_sign_in_at: string | null;
+            email_confirmed_at: string | null;
+            banned_until: string | null;
+          }
+        >();
+        for (const u of usersListRes.data?.users || []) {
+          authMap.set(u.id, {
+            last_sign_in_at: u.last_sign_in_at || null,
+            email_confirmed_at: u.email_confirmed_at || null,
+            banned_until: (u as { banned_until?: string | null }).banned_until || null,
+          });
+        }
+
+        const orderStats = new Map<
+          string,
+          {
+            ordersCount: number;
+            totalSpent: number;
+            lastOrderAt: string | null;
+            recentOrders: Array<{
+              id: string;
+              tracking_id: string;
+              total_amount: number;
+              order_status: string;
+              payment_status: string;
+              created_at: string;
+            }>;
+          }
+        >();
+
+        for (const o of (ordersRes.data || []) as Array<{
+          id: string;
+          user_id: string;
+          tracking_id: string;
+          total_amount: number;
+          order_status: string;
+          payment_status: string;
+          created_at: string;
+        }>) {
+          const cur = orderStats.get(o.user_id) || {
+            ordersCount: 0,
+            totalSpent: 0,
+            lastOrderAt: null,
+            recentOrders: [],
+          };
+          cur.ordersCount += 1;
+          if (o.order_status !== 'cancelled') {
+            cur.totalSpent += Number(o.total_amount || 0);
+          }
+          if (!cur.lastOrderAt) {
+            cur.lastOrderAt = o.created_at;
+          }
+          if (cur.recentOrders.length < 5) {
+            cur.recentOrders.push(o);
+          }
+          orderStats.set(o.user_id, cur);
+        }
+
+        const nowMs = Date.now();
+        const users = (profilesRes.data || [])
+          .map((p: Record<string, unknown>) => {
+            const id = String(p.id || '');
+            const authMeta = authMap.get(id);
+            const bannedUntil = authMeta?.banned_until ? Date.parse(authMeta.banned_until) : 0;
+            const isBanned = Number.isFinite(bannedUntil) && bannedUntil > nowMs;
+            if (isBanned) return null;
+            const stats = orderStats.get(id) || {
+              ordersCount: 0,
+              totalSpent: 0,
+              lastOrderAt: null,
+              recentOrders: [],
+            };
+            return {
+              id,
+              customer_code: p.customer_code || null,
+              email: String(p.email || ''),
+              full_name: String(p.full_name || ''),
+              phone: String(p.phone || ''),
+              avatar_url: String(p.avatar_url || ''),
+              default_address: (p.default_address && typeof p.default_address === 'object' ? p.default_address : {}) as Record<string, string>,
+              role: p.role === 'admin' ? 'admin' : 'customer',
+              created_at: String(p.created_at || ''),
+              updated_at: String(p.updated_at || ''),
+              last_sign_in_at: authMeta?.last_sign_in_at || null,
+              email_confirmed_at: authMeta?.email_confirmed_at || null,
+              orders_count: stats.ordersCount,
+              total_spent: stats.totalSpent,
+              last_order_at: stats.lastOrderAt,
+              recent_orders: stats.recentOrders,
+            };
+          })
+          .filter((u): u is NonNullable<typeof u> => u !== null);
+
+        return res.status(200).json({ users });
+      }
+
       const [{ count: totalProducts }, { data: ordersData, error: ordersErr }] = await Promise.all([
         supabaseAdmin.from('products').select('id', { count: 'exact', head: true }),
         supabaseAdmin
