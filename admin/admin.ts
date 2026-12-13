@@ -27,6 +27,7 @@ import {
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
 import { parseHeroFeaturedItems, parseHeroCarouselInterval } from '../src/cms';
 import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
+import { openAvatarCropModal } from '../src/avatar-editor';
 
 let currentAdminProfile: Profile | null = null;
 let adminProducts: ProductRow[] = [];
@@ -2818,6 +2819,8 @@ function initAdminProfilePage(profile: Profile): void {
   syncHeroMeta(profile);
 
   const renderPreview = (url: string, name: string) => {
+    const editBtn = document.getElementById('admin-prof-avatar-edit') as HTMLButtonElement | null;
+    if (editBtn) editBtn.hidden = !url;
     if (!avatarPreview) return;
     const initials = (name || 'AD')
       .split(/\s+/)
@@ -2831,6 +2834,28 @@ function initAdminProfilePage(profile: Profile): void {
   };
   renderPreview(profile.avatar_url, profile.full_name);
 
+  const persistAdminAvatar = async (url: string) => {
+    const { data: updated, error } = await supabase
+      .from('profiles')
+      .update({ avatar_url: url })
+      .eq('id', profile.id)
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(error.message);
+    }
+    avatarInput.value = url;
+    if (updated) {
+      currentAdminProfile = updated as Profile;
+      setCachedProfile(currentAdminProfile);
+      renderAdminIdentity(currentAdminProfile);
+      syncHeroMeta(currentAdminProfile);
+      renderPreview(currentAdminProfile.avatar_url, currentAdminProfile.full_name);
+    } else {
+      renderPreview(url, nameInput.value.trim());
+    }
+  };
+
   avatarInput.addEventListener('input', () => {
     renderPreview(avatarInput.value.trim(), nameInput.value.trim());
   });
@@ -2843,24 +2868,41 @@ function initAdminProfilePage(profile: Profile): void {
     }
   });
 
-  document.getElementById('admin-prof-avatar-clear')?.addEventListener('click', () => {
-    avatarInput.value = '';
-    renderPreview('', nameInput.value.trim());
-    showToast('Photo cleared. Save profile to apply.', 'info');
+  document.getElementById('admin-prof-avatar-clear')?.addEventListener('click', async () => {
+    try {
+      await persistAdminAvatar('');
+      showToast('Profile photo removed.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not remove photo.', 'error');
+    }
   });
 
-  document.getElementById('admin-prof-avatar-file')?.addEventListener('change', async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
+  document.getElementById('admin-prof-avatar-edit')?.addEventListener('click', () => {
+    const currentUrl = avatarInput.value.trim();
+    if (!currentUrl) return;
+    openAvatarCropModal(currentUrl, {
+      title: 'Edit Admin Profile Picture',
+      onSave: async (croppedFile) => {
+        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        await persistAdminAvatar(url);
+        showToast('Profile picture updated!', 'success');
+      },
+    });
+  });
+
+  document.getElementById('admin-prof-avatar-file')?.addEventListener('change', (e) => {
+    const inputEl = e.target as HTMLInputElement;
+    const file = inputEl.files?.[0];
     if (!file) return;
-    try {
-      showToast('Uploading profile photo…', 'info');
-      const url = await uploadSiteAsset(file, 'avatars');
-      avatarInput.value = url;
-      renderPreview(url, nameInput.value);
-      showToast('Avatar uploaded! Save profile to apply.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
-    }
+    inputEl.value = '';
+    openAvatarCropModal(file, {
+      title: 'Edit Admin Profile Picture',
+      onSave: async (croppedFile) => {
+        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        await persistAdminAvatar(url);
+        showToast('Profile picture updated!', 'success');
+      },
+    });
   });
 
   form.addEventListener('submit', async (e) => {

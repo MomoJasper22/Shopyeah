@@ -5,6 +5,7 @@ import {
   getAccessToken,
   getCurrentProfile,
   setCachedProfile,
+  uploadSiteAsset,
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
@@ -42,6 +43,7 @@ import {
   parseHeroCarouselInterval,
   parsePesoPrice,
 } from './cms';
+import { openAvatarCropModal } from './avatar-editor';
 
 const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const PROMO_CODE_STORAGE_KEY = 'shopyeah_applied_promo';
@@ -2547,24 +2549,93 @@ async function initProfilePage(): Promise<void> {
 
   const nameEl = document.getElementById('sidebar-user-name');
   const emailEl = document.getElementById('sidebar-user-email');
-  const initialsEl = document.getElementById('profile-initials');
+  const avatarContainer = document.getElementById('profile-avatar');
+  const avatarEditBtn = document.getElementById('profile-avatar-edit') as HTMLButtonElement | null;
+  const avatarClearBtn = document.getElementById('profile-avatar-clear') as HTMLButtonElement | null;
+  const avatarFileInput = document.getElementById('profile-avatar-file') as HTMLInputElement | null;
   const customerCodeEl = document.getElementById('profile-customer-code');
   if (customerCodeEl) {
     customerCodeEl.textContent = formatCustomerCode(profile);
   }
 
+  let currentAvatarUrl = profile.avatar_url || '';
+
+  const renderCustomerAvatar = (url: string, fullName: string, email: string) => {
+    currentAvatarUrl = url;
+    if (avatarEditBtn) avatarEditBtn.hidden = !url;
+    if (avatarClearBtn) avatarClearBtn.hidden = !url;
+    if (!avatarContainer) return;
+
+    const display = fullName || email.split('@')[0];
+    const parts = display.trim().split(/\s+/);
+    const initials =
+      (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase() || 'SY';
+
+    if (url) {
+      avatarContainer.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(display)}" />`;
+    } else {
+      avatarContainer.innerHTML = `<span id="profile-initials">${escapeHtml(initials)}</span>`;
+    }
+  };
+
   const updateSidebarIdentity = (fullName: string, email: string) => {
     const display = fullName || email.split('@')[0];
     if (nameEl) nameEl.textContent = display;
     if (emailEl) emailEl.textContent = email;
-    if (initialsEl) {
-      const parts = display.trim().split(/\s+/);
-      const initials =
-        parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2);
-      initialsEl.textContent = initials.toUpperCase() || 'SY';
-    }
+    renderCustomerAvatar(currentAvatarUrl, fullName, email);
   };
   updateSidebarIdentity(profile.full_name, profile.email);
+
+  const persistCustomerAvatar = async (url: string) => {
+    const { data: updated, error } = await supabase
+      .from('profiles')
+      .update({ avatar_url: url })
+      .eq('id', profile.id)
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(error.message);
+    }
+    const nextProfile = (updated as Profile) || { ...profile, avatar_url: url };
+    setCachedProfile(nextProfile);
+    renderCustomerAvatar(url, nextProfile.full_name, nextProfile.email);
+  };
+
+  avatarFileInput?.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    openAvatarCropModal(file, {
+      title: 'Edit Profile Picture',
+      onSave: async (croppedFile) => {
+        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        await persistCustomerAvatar(url);
+        showToast('Profile picture updated!', 'success');
+      },
+    });
+  });
+
+  avatarEditBtn?.addEventListener('click', () => {
+    if (!currentAvatarUrl) return;
+    openAvatarCropModal(currentAvatarUrl, {
+      title: 'Edit Profile Picture',
+      onSave: async (croppedFile) => {
+        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        await persistCustomerAvatar(url);
+        showToast('Profile picture updated!', 'success');
+      },
+    });
+  });
+
+  avatarClearBtn?.addEventListener('click', async () => {
+    try {
+      await persistCustomerAvatar('');
+      showToast('Profile photo removed.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not remove photo.', 'error');
+    }
+  });
 
   const nameInput = document.getElementById('profile-name') as HTMLInputElement | null;
   const phoneInput = document.getElementById('profile-phone') as HTMLInputElement | null;
