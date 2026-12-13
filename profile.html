@@ -155,16 +155,22 @@
             <aside class="profile-sidebar">
                 <div class="profile-user-summary">
                     <div class="profile-avatar-wrap">
-                        <div class="profile-avatar" id="profile-avatar">
-                            <span id="profile-initials">SY</span>
+                        <div class="profile-avatar-frame">
+                            <div class="profile-avatar" id="profile-avatar" role="button" tabindex="0" aria-label="Change profile picture" title="Change profile picture">
+                                <span id="profile-initials">SY</span>
+                            </div>
+                            <label class="profile-avatar-camera-btn" for="profile-avatar-file" aria-label="Upload profile picture" title="Upload photo">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                    <circle cx="12" cy="13" r="4"></circle>
+                                </svg>
+                            </label>
+                            <input type="file" id="profile-avatar-file" accept="image/*" hidden />
                         </div>
                         <div class="profile-avatar-actions">
-                            <label class="btn btn-outline btn-xs" style="cursor:pointer;">
-                                Upload
-                                <input type="file" id="profile-avatar-file" accept="image/*" hidden />
-                            </label>
-                            <button type="button" class="btn btn-outline btn-xs" id="profile-avatar-edit" hidden>Edit</button>
-                            <button type="button" class="btn btn-outline btn-xs" id="profile-avatar-clear" hidden>Remove</button>
+                            <label class="profile-avatar-action-btn" for="profile-avatar-file" id="profile-avatar-upload-label">Add photo</label>
+                            <button type="button" class="profile-avatar-action-btn" id="profile-avatar-edit" hidden>Adjust / Crop</button>
+                            <button type="button" class="profile-avatar-action-btn is-danger" id="profile-avatar-clear" hidden>Remove</button>
                         </div>
                     </div>
                     <div class="profile-user-info">

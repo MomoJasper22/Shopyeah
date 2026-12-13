@@ -488,6 +488,55 @@ export async function uploadSiteAsset(file: File, folder = 'uploads'): Promise<s
   return data.publicUrl;
 }
 
+export async function saveUserAvatar(file: File | null): Promise<string> {
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error('Please sign in again to update your profile picture.');
+  }
+
+  let imageDataUrl = '';
+  if (file) {
+    imageDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read cropped image.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const res = await fetch('/api/avatar', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(file ? { imageDataUrl } : { remove: true }),
+  }).catch(() => null);
+
+  if (res && res.ok) {
+    const json = (await res.json()) as { avatarUrl?: string };
+    return json.avatarUrl || '';
+  }
+
+  if (res && res.status !== 404) {
+    const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+    if (errJson.error) throw new Error(errJson.error);
+  }
+
+  // Fallback to direct Supabase storage under user-scoped folder avatars/<uid>/
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id;
+  if (!uid) throw new Error('Session expired.');
+
+  const nextUrl = file ? await uploadSiteAsset(file, `avatars/${uid}`) : '';
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({ avatar_url: nextUrl })
+    .eq('id', uid);
+  if (profErr) throw new Error(profErr.message);
+  return nextUrl;
+}
+
 export function formatPeso(amount: number): string {
   return (
     '₱' +

@@ -4,6 +4,7 @@ import {
   getCachedProfileSync,
   setCachedProfile,
   uploadSiteAsset,
+  saveUserAvatar,
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
@@ -2883,7 +2884,7 @@ function initAdminProfilePage(profile: Profile): void {
     openAvatarCropModal(currentUrl, {
       title: 'Edit Admin Profile Picture',
       onSave: async (croppedFile) => {
-        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        const url = await saveUserAvatar(croppedFile);
         await persistAdminAvatar(url);
         showToast('Profile picture updated!', 'success');
       },
@@ -2898,7 +2899,7 @@ function initAdminProfilePage(profile: Profile): void {
     openAvatarCropModal(file, {
       title: 'Edit Admin Profile Picture',
       onSave: async (croppedFile) => {
-        const url = await uploadSiteAsset(croppedFile, 'avatars');
+        const url = await saveUserAvatar(croppedFile);
         await persistAdminAvatar(url);
         showToast('Profile picture updated!', 'success');
       },

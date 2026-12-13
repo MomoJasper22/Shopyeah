@@ -5,7 +5,7 @@ import {
   getAccessToken,
   getCurrentProfile,
   setCachedProfile,
-  uploadSiteAsset,
+  saveUserAvatar,
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
@@ -2552,6 +2552,7 @@ async function initProfilePage(): Promise<void> {
   const avatarContainer = document.getElementById('profile-avatar');
   const avatarEditBtn = document.getElementById('profile-avatar-edit') as HTMLButtonElement | null;
   const avatarClearBtn = document.getElementById('profile-avatar-clear') as HTMLButtonElement | null;
+  const avatarUploadLabel = document.getElementById('profile-avatar-upload-label') as HTMLElement | null;
   const avatarFileInput = document.getElementById('profile-avatar-file') as HTMLInputElement | null;
   const customerCodeEl = document.getElementById('profile-customer-code');
   if (customerCodeEl) {
@@ -2562,6 +2563,7 @@ async function initProfilePage(): Promise<void> {
 
   const renderCustomerAvatar = (url: string, fullName: string, email: string) => {
     currentAvatarUrl = url;
+    if (avatarUploadLabel) avatarUploadLabel.hidden = Boolean(url);
     if (avatarEditBtn) avatarEditBtn.hidden = !url;
     if (avatarClearBtn) avatarClearBtn.hidden = !url;
     if (!avatarContainer) return;
@@ -2586,20 +2588,35 @@ async function initProfilePage(): Promise<void> {
   };
   updateSidebarIdentity(profile.full_name, profile.email);
 
-  const persistCustomerAvatar = async (url: string) => {
-    const { data: updated, error } = await supabase
-      .from('profiles')
-      .update({ avatar_url: url })
-      .eq('id', profile.id)
-      .select('*')
-      .single();
-    if (error) {
-      throw new Error(error.message);
-    }
-    const nextProfile = (updated as Profile) || { ...profile, avatar_url: url };
+  const persistCustomerAvatar = async (file: File | null) => {
+    const nextUrl = await saveUserAvatar(file);
+    const nextProfile: Profile = { ...profile, avatar_url: nextUrl };
+    profile.avatar_url = nextUrl;
     setCachedProfile(nextProfile);
-    renderCustomerAvatar(url, nextProfile.full_name, nextProfile.email);
+    renderCustomerAvatar(nextUrl, nextProfile.full_name, nextProfile.email);
   };
+
+  const openEditCurrentAvatar = () => {
+    if (!currentAvatarUrl) {
+      avatarFileInput?.click();
+      return;
+    }
+    openAvatarCropModal(currentAvatarUrl, {
+      title: 'Edit Profile Picture',
+      onSave: async (croppedFile) => {
+        await persistCustomerAvatar(croppedFile);
+        showToast('Profile picture updated!', 'success');
+      },
+    });
+  };
+
+  avatarContainer?.addEventListener('click', openEditCurrentAvatar);
+  avatarContainer?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openEditCurrentAvatar();
+    }
+  });
 
   avatarFileInput?.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement;
@@ -2609,28 +2626,17 @@ async function initProfilePage(): Promise<void> {
     openAvatarCropModal(file, {
       title: 'Edit Profile Picture',
       onSave: async (croppedFile) => {
-        const url = await uploadSiteAsset(croppedFile, 'avatars');
-        await persistCustomerAvatar(url);
+        await persistCustomerAvatar(croppedFile);
         showToast('Profile picture updated!', 'success');
       },
     });
   });
 
-  avatarEditBtn?.addEventListener('click', () => {
-    if (!currentAvatarUrl) return;
-    openAvatarCropModal(currentAvatarUrl, {
-      title: 'Edit Profile Picture',
-      onSave: async (croppedFile) => {
-        const url = await uploadSiteAsset(croppedFile, 'avatars');
-        await persistCustomerAvatar(url);
-        showToast('Profile picture updated!', 'success');
-      },
-    });
-  });
+  avatarEditBtn?.addEventListener('click', openEditCurrentAvatar);
 
   avatarClearBtn?.addEventListener('click', async () => {
     try {
-      await persistCustomerAvatar('');
+      await persistCustomerAvatar(null);
       showToast('Profile photo removed.', 'info');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not remove photo.', 'error');
