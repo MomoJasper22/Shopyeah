@@ -733,12 +733,13 @@ main {
 }
 
 .hero-card {
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid rgba(226, 232, 240, 0.9);
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-lg);
   padding: 1.5rem;
-  box-shadow: 0 20px 36px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.2);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -792,13 +793,9 @@ main {
 
 .hero-card-badge {
   display: inline-block;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  color: var(--color-primary-dark);
-  background: var(--color-primary-light);
-  padding: 0.18rem 0.55rem;
-  border-radius: var(--radius-full);
-  margin-bottom: 0.25rem;
+  color: var(--color-accent);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -807,28 +804,27 @@ main {
   font-weight: 700;
   font-size: 1.125rem;
   line-height: 1.3;
-  color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
 .hero-card-price {
   font-size: 1.35rem;
   font-weight: 800;
-  color: var(--color-primary-dark);
+  color: var(--color-accent);
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 .hero-view-deal-btn {
-  background: var(--color-primary);
-  border: 1px solid var(--color-primary);
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   color: #ffffff;
   cursor: pointer;
 }
 
 .hero-view-deal-btn:hover {
-  background: var(--color-primary-dark);
-  border-color: var(--color-primary-dark);
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.65);
 }
 
 .hero-carousel-btn {
@@ -885,14 +881,14 @@ main {
   padding: 0;
   border: 0;
   border-radius: var(--radius-full);
-  background: #cbd5e1;
+  background: rgba(255, 255, 255, 0.38);
   cursor: pointer;
   transition: width 0.2s ease, background-color 0.2s ease;
 }
 
 .hero-carousel-dot.active {
   width: 22px;
-  background: var(--color-primary);
+  background: var(--color-accent);
 }
 
 /* --------------------------------------------------------------------------
@@ -1354,8 +1350,7 @@ main {
   padding: 0.65rem;
   border-radius: var(--radius-md);
   overflow: hidden;
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+  background-color: #ffffff;
   position: relative;
   display: flex;
   align-items: center;
@@ -1522,11 +1517,10 @@ main {
 
 .hero-view-deal-btn:disabled,
 .hero-view-deal-btn.is-out-of-stock {
-  background-color: #94a3b8;
-  border-color: #94a3b8;
-  color: #ffffff;
+  background-color: #475569;
+  color: #e2e8f0;
   cursor: not-allowed;
-  opacity: 0.85;
+  opacity: 0.75;
 }
 
 .cart-item-stock {
