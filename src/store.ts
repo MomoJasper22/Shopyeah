@@ -28,6 +28,7 @@ import {
   initMobileRedirect,
   initHeaderNav,
   updateAccountUI,
+  hydrateAccountUISync,
   syncCartBadgeFromStorage,
   requireAuth,
   signOutUser,
@@ -2594,6 +2595,7 @@ async function initProfilePage(): Promise<void> {
     profile.avatar_url = nextUrl;
     setCachedProfile(nextProfile);
     renderCustomerAvatar(nextUrl, nextProfile.full_name, nextProfile.email);
+    hydrateAccountUISync();
   };
 
   const openEditCurrentAvatar = () => {
@@ -2772,6 +2774,8 @@ async function initProfilePage(): Promise<void> {
       return;
     }
 
+    profile.full_name = newName;
+    profile.phone = newPhone;
     setCachedProfile({ ...profile, full_name: newName, phone: newPhone });
     updateSidebarIdentity(newName, profile.email);
     await updateAccountUI();

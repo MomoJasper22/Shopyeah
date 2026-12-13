@@ -4995,3 +4995,13 @@ body.has-cms-page-bg > footer.site-footer {
   color: var(--color-text);
   border-color: var(--color-border);
 }
+
+.header-account-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(30, 86, 207, 0.28);
+  display: block;
+}

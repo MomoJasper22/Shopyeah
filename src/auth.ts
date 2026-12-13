@@ -463,6 +463,25 @@ function applyAccountUIProfile(profile: Profile | null): void {
           : `Account menu (${displayName})`
         : 'Account & navigation menu'
     );
+    const defaultSvg = link.querySelector<SVGElement>('svg');
+    let avatarImg = link.querySelector<HTMLImageElement>('img.header-account-avatar');
+    const avatarUrl = profile?.avatar_url?.trim() || '';
+    if (avatarUrl) {
+      if (defaultSvg) defaultSvg.style.display = 'none';
+      if (!avatarImg) {
+        avatarImg = document.createElement('img');
+        avatarImg.className = 'header-account-avatar';
+        avatarImg.alt = '';
+        avatarImg.setAttribute('aria-hidden', 'true');
+        link.insertBefore(avatarImg, label || link.firstChild);
+      }
+      if (avatarImg.src !== avatarUrl) {
+        avatarImg.src = avatarUrl;
+      }
+    } else {
+      if (avatarImg) avatarImg.remove();
+      if (defaultSvg) defaultSvg.style.display = '';
+    }
   }
   if (mobileLink) {
     mobileLink.href = targetUrl;
