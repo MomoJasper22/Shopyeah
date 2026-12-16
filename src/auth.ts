@@ -17,6 +17,11 @@ import {
   syncCartBadgeFromCache,
   refreshCartBadgeForCurrentUser,
 } from './cart';
+import {
+  clearPageCache,
+  navigateCachedPage,
+  isPageCacheRouterActive,
+} from './page-cache';
 
 const VIEW_MODE_SESSION_KEY = 'shopyeah_view_mode_v1';
 const MIN_PASSWORD_LENGTH = 8;
@@ -260,6 +265,7 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 export async function signOutUser(): Promise<void> {
   clearAllLocalCartState();
+  clearPageCache();
   setCachedProfile(null);
   invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
   invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
@@ -558,34 +564,43 @@ export function initHeaderSearch(): void {
   if (!form || !input || form.dataset.searchBound) return;
   form.dataset.searchBound = 'true';
 
-  const isCatalogPage = Boolean(document.getElementById('product-grid'));
-  if (!isCatalogPage) {
-    const navigateWithFilters = () => {
-      window.location.href = buildCatalogRedirectUrl(
-        input.value.trim(),
-        filterCategory?.value || 'All',
-        filterSort?.value || 'featured'
-      );
-    };
+  const onCatalogPage = () => Boolean(document.getElementById('product-grid'));
+  const navigateWithFilters = () => {
+    const dest = buildCatalogRedirectUrl(
+      input.value.trim(),
+      filterCategory?.value || 'All',
+      filterSort?.value || 'featured'
+    );
+    if (isPageCacheRouterActive()) {
+      void navigateCachedPage(dest);
+    } else {
+      window.location.href = dest;
+    }
+  };
 
-    filterCategory?.addEventListener('change', navigateWithFilters);
-    filterSort?.addEventListener('change', navigateWithFilters);
+  filterCategory?.addEventListener('change', () => {
+    if (!onCatalogPage()) navigateWithFilters();
+  });
+  filterSort?.addEventListener('change', () => {
+    if (!onCatalogPage()) navigateWithFilters();
+  });
 
-    input.addEventListener('input', () => {
+  input.addEventListener('input', () => {
+    if (!onCatalogPage()) {
       clearBtn?.classList.toggle('visible', input.value.trim().length > 0);
-    });
-    clearBtn?.addEventListener('click', () => {
+    }
+  });
+  clearBtn?.addEventListener('click', () => {
+    if (!onCatalogPage()) {
       input.value = '';
       clearBtn.classList.remove('visible');
       input.focus();
-    });
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      navigateWithFilters();
-    });
-  } else {
-    form.addEventListener('submit', (e) => e.preventDefault());
-  }
+    }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!onCatalogPage()) navigateWithFilters();
+  });
 }
 
 export function initHeaderNav(): void {

@@ -51,7 +51,7 @@ Full-stack e-commerce storefront and administrative CMS built for the Philippine
 - **Catalog, Search & Filtering (`src/store.ts`):** Browse 25 seeded tech products across **7 categories** (*Smartphones, Laptops, Audio, Tablets, Wearables, Accessories, Gaming*) with live keyword search, category pills/dropdowns, and sorting (*Featured, Price Low–High, Price High–Low, Name A–Z, Highest Rated*).
 - **Interactive Variant Configurator (`Check` / `View Deal` Modal):** Supports color swatches, memory/storage chips, per-variant pricing & stock matrices, option-specific images/descriptions, quantity steppers, and admin-configured per-product cart/buy limits (`max_cart_qty`, `max_buy_qty`).
 - **CMS-Driven Hero Deal Carousel:** Dynamic hero slides with customizable featured product overrides, deal prices, badge/title/price typography styles, swipe support, and auto-advance intervals.
-- **Fast Multi-Page Transitions (`src/cache.ts`):** Lightweight Stale-While-Revalidate (SWR) caching and hover/touch speculative document prefetching.
+- **Fast Multi-Page Transitions & Keep-Alive Page Caching (`src/cache.ts`, `src/page-cache.ts`):** Lightweight Stale-While-Revalidate (SWR) data caching, hover/touch HTML warming, and a detached-DOM Keep-Alive router across both **Customer** (desktop & mobile) and **Admin** (desktop & mobile) portals so visited pages swap back in instantaneously without full reloads, preserving state while syncing cart, order, and CMS updates.
 
 ### Private Account-Scoped Cart & Buy Now
 - **Authentication Required (`src/cart.ts`, `src/store.ts`):** Guests cannot add items to the cart, trigger **Buy Now**, or view/manage cart contents. Unauthenticated attempts prompt the user and redirect to `/auth.html?next=...`.
@@ -122,6 +122,7 @@ Accessible exclusively to users with `role = 'admin'` via `/admin/` and `/admin/
 │   ├── cart.ts               # Private per-user cart persistence (public.cart_items), Buy Now & badge sync
 │   ├── cms.ts                # Storefront CMS loader, hero carousel parser & DOM binder
 │   ├── image-bg.ts           # Client-side edge flood-fill background removal for product images
+│   ├── page-cache.ts         # Detached-DOM Keep-Alive page cache & soft navigation router
 │   ├── store.ts              # Catalog, variant modal, auth-gated cart/Buy Now, checkout & profile
 │   ├── supabase.ts           # Supabase browser client, shared TypeScript types & helpers
 │   └── vite-env.d.ts         # Vite client & build-time env typings

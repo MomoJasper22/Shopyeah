@@ -28,6 +28,7 @@ import { CACHE_KEYS, getCached, setCached, invalidateCache, invalidateCachePrefi
 import {
   initMobileRedirect,
   initHeaderNav,
+  initHeaderSearch,
   updateAccountUI,
   hydrateAccountUISync,
   requireAuth,
@@ -37,6 +38,13 @@ import {
   isMobilePath,
   openForgotPasswordFlow,
 } from './auth';
+import {
+  initPageCacheRouter,
+  navigateCachedPage,
+  isPageCacheRouterActive,
+  getPageShell,
+  type PageActivationContext,
+} from './page-cache';
 import {
   getCartCacheKey,
   clearAllLocalCartState,
@@ -55,6 +63,7 @@ import {
 } from './cart';
 import {
   initCms,
+  applyLandingContent,
   getLatestLandingContent,
   parseHeroFeaturedItems,
   parseHeroCarouselInterval,
@@ -290,7 +299,11 @@ async function buyNow(
   const item = buildCartItem(product, variant, safeQty);
   setBuyNowItemForUser(userId, item);
   const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
-  window.location.href = cartPath;
+  if (isPageCacheRouterActive()) {
+    void navigateCachedPage(cartPath);
+  } else {
+    window.location.href = cartPath;
+  }
 }
 
 async function updateCartQuantity(key: string, newQty: number): Promise<void> {
@@ -1580,7 +1593,7 @@ async function initHomePage(): Promise<void> {
       carousel.stopTimer();
       if (count > 1 && intervalSec > 0) {
         carousel.timerId = window.setInterval(() => {
-          if (!carousel.paused && !document.hidden) {
+          if (!carousel.paused && !document.hidden && heroTrack.isConnected) {
             carousel.goNext();
           }
         }, intervalSec * 1000);
@@ -1769,6 +1782,55 @@ async function initHomePage(): Promise<void> {
   });
 }
 
+let catalogProductsListenerBound = false;
+
+function syncCatalogControlValues(): void {
+  const pillsContainer = document.getElementById('category-filter-pills');
+  if (pillsContainer) {
+    pillsContainer.querySelectorAll<HTMLButtonElement>('.filter-pill').forEach((pill) => {
+      const cat = pill.getAttribute('data-category') || 'All';
+      pill.classList.toggle('active', cat.toLowerCase() === activeCategory.toLowerCase());
+    });
+  }
+
+  const categorySelect = (document.getElementById('header-filter-category') ||
+    document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
+  if (categorySelect) {
+    const matchOpt = Array.from(categorySelect.options).find(
+      (o) => o.value.toLowerCase() === activeCategory.toLowerCase()
+    );
+    categorySelect.value = matchOpt ? matchOpt.value : 'All';
+    activeCategory = categorySelect.value;
+  }
+
+  const catalogSearchInput = (document.getElementById('catalog-search-input') ||
+    document.getElementById('header-search-input')) as HTMLInputElement | null;
+  const catalogSearchClear =
+    document.getElementById('catalog-search-clear') ||
+    document.getElementById('header-search-clear');
+  if (catalogSearchInput) {
+    catalogSearchInput.value = activeSearchQuery;
+    catalogSearchClear?.classList.toggle('visible', activeSearchQuery.length > 0);
+  }
+
+  const sortSelect = (document.getElementById('header-filter-sort') ||
+    document.getElementById('catalog-sort-select')) as HTMLSelectElement | null;
+  if (sortSelect) {
+    const matchSort = Array.from(sortSelect.options).find((o) => o.value === activeSortOption);
+    sortSelect.value = matchSort ? matchSort.value : 'featured';
+    activeSortOption = sortSelect.value;
+  }
+}
+
+function syncCatalogFromUrl(): void {
+  const urlParams = new URLSearchParams(window.location.search);
+  activeCategory = urlParams.get('category') || 'All';
+  activeSearchQuery = (urlParams.get('search') || '').trim();
+  activeSortOption = urlParams.get('sort') || 'featured';
+  syncCatalogControlValues();
+  renderFilteredCatalog();
+}
+
 async function initCatalogPage(): Promise<void> {
   const grid = document.getElementById('product-grid');
   if (!grid) return;
@@ -1776,13 +1838,9 @@ async function initCatalogPage(): Promise<void> {
   await fetchProducts();
 
   const urlParams = new URLSearchParams(window.location.search);
-  const catParam = urlParams.get('category');
-  const searchParam = urlParams.get('search');
-  const sortParam = urlParams.get('sort');
-
-  if (catParam) activeCategory = catParam;
-  if (searchParam) activeSearchQuery = searchParam;
-  if (sortParam) activeSortOption = sortParam;
+  activeCategory = urlParams.get('category') || 'All';
+  activeSearchQuery = (urlParams.get('search') || '').trim();
+  activeSortOption = urlParams.get('sort') || 'featured';
 
   const pillsContainer = document.getElementById('category-filter-pills');
   if (pillsContainer) {
@@ -1801,13 +1859,10 @@ async function initCatalogPage(): Promise<void> {
 
   const categorySelect = (document.getElementById('header-filter-category') ||
     document.getElementById('catalog-category-select')) as HTMLSelectElement | null;
-  if (categorySelect) {
-    const matchOpt = Array.from(categorySelect.options).find(
-      (o) => o.value.toLowerCase() === activeCategory.toLowerCase()
-    );
-    categorySelect.value = matchOpt ? matchOpt.value : 'All';
-    activeCategory = categorySelect.value;
+  if (categorySelect && !categorySelect.dataset.catalogBound) {
+    categorySelect.dataset.catalogBound = 'true';
     categorySelect.addEventListener('change', (e) => {
+      if (!document.getElementById('product-grid')) return;
       activeCategory = (e.target as HTMLSelectElement).value;
       renderFilteredCatalog();
     });
@@ -1819,43 +1874,49 @@ async function initCatalogPage(): Promise<void> {
     document.getElementById('catalog-search-clear') ||
     document.getElementById('header-search-clear');
 
-  if (catalogSearchInput) {
-    if (activeSearchQuery) {
-      catalogSearchInput.value = activeSearchQuery;
-      catalogSearchClear?.classList.add('visible');
-    }
-
+  if (catalogSearchInput && !catalogSearchInput.dataset.catalogBound) {
+    catalogSearchInput.dataset.catalogBound = 'true';
     catalogSearchInput.addEventListener('input', (e) => {
+      if (!document.getElementById('product-grid')) return;
       activeSearchQuery = (e.target as HTMLInputElement).value.trim();
       catalogSearchClear?.classList.toggle('visible', activeSearchQuery.length > 0);
       renderFilteredCatalog();
     });
 
-    catalogSearchClear?.addEventListener('click', () => {
-      catalogSearchInput.value = '';
-      activeSearchQuery = '';
-      catalogSearchClear.classList.remove('visible');
-      renderFilteredCatalog();
-      catalogSearchInput.focus();
-    });
+    if (catalogSearchClear && !catalogSearchClear.dataset.catalogBound) {
+      catalogSearchClear.dataset.catalogBound = 'true';
+      catalogSearchClear.addEventListener('click', () => {
+        if (!document.getElementById('product-grid')) return;
+        catalogSearchInput.value = '';
+        activeSearchQuery = '';
+        catalogSearchClear.classList.remove('visible');
+        renderFilteredCatalog();
+        catalogSearchInput.focus();
+      });
+    }
   }
 
   const sortSelect = (document.getElementById('header-filter-sort') ||
     document.getElementById('catalog-sort-select')) as HTMLSelectElement | null;
-  if (sortSelect) {
-    const matchSort = Array.from(sortSelect.options).find((o) => o.value === activeSortOption);
-    sortSelect.value = matchSort ? matchSort.value : 'featured';
-    activeSortOption = sortSelect.value;
+  if (sortSelect && !sortSelect.dataset.catalogBound) {
+    sortSelect.dataset.catalogBound = 'true';
     sortSelect.addEventListener('change', (e) => {
+      if (!document.getElementById('product-grid')) return;
       activeSortOption = (e.target as HTMLSelectElement).value;
       renderFilteredCatalog();
     });
   }
 
+  syncCatalogControlValues();
   renderFilteredCatalog();
-  document.addEventListener('shopyeah:products-updated', () => {
-    renderFilteredCatalog();
-  });
+  if (!catalogProductsListenerBound) {
+    catalogProductsListenerBound = true;
+    document.addEventListener('shopyeah:products-updated', () => {
+      if (document.getElementById('product-grid')) {
+        renderFilteredCatalog();
+      }
+    });
+  }
 }
 
 function renderFilteredCatalog(): void {
@@ -2666,6 +2727,26 @@ async function verifyReturnPaymentIfPresent(userIdOverride?: string): Promise<st
   return 'orders';
 }
 
+let profileTabActivator: ((tab: string, isUserClick?: boolean) => void) | null = null;
+let profileOrdersReloader: (() => Promise<void>) | null = null;
+
+async function refreshProfileOnActivate(search: string): Promise<void> {
+  const profile = await requireAuth();
+  if (!profile) return;
+
+  const forcedTab = await verifyReturnPaymentIfPresent(profile.id);
+  const urlTabParam = forcedTab || new URLSearchParams(search).get('tab');
+  if (urlTabParam && ['personal', 'address', 'orders', 'security'].includes(urlTabParam)) {
+    profileTabActivator?.(urlTabParam);
+  }
+
+  const ordersCacheKey = `${CACHE_KEYS.ORDERS_PREFIX}${profile.id}`;
+  const cachedOrders = getCached<OrderRow[]>(ordersCacheKey, 2 * 60 * 1000, 'session');
+  if (!cachedOrders && profileOrdersReloader) {
+    await profileOrdersReloader();
+  }
+}
+
 async function initProfilePage(): Promise<void> {
   const profileRoot = document.getElementById('profile-page-root');
   if (!profileRoot) return;
@@ -2832,6 +2913,7 @@ async function initProfilePage(): Promise<void> {
       panel.classList.toggle('active', match);
     });
   }
+  profileTabActivator = activateProfileTab;
 
   function syncProfilePanelsLayout(): void {
     if (!mainPanel) return;
@@ -2965,31 +3047,35 @@ async function initProfilePage(): Promise<void> {
       }
     };
 
-    const cachedOrders = getCached<OrderRow[]>(ordersCacheKey, 2 * 60 * 1000, 'session');
-    if (cachedOrders) {
-      renderOrdersHtml(cachedOrders);
-    }
-
-    const { data: ordersData, error: ordersErr } = await supabase
-      .from('orders')
-      .select('*, order_items(*)')
-      .eq('user_id', profile.id)
-      .order('created_at', { ascending: false });
-
-    const orders = (ordersData || []) as OrderRow[];
-    if (ordersErr && !cachedOrders) {
-      ordersContainer.innerHTML = `
-          <div class="empty-state" style="padding: 2.5rem 1.5rem; text-align: center;">
-            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-sale-text);">Unable to load order history</h3>
-            <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin: 0;">${escapeHtml(ordersErr.message)}</p>
-          </div>
-        `;
-    } else if (!ordersErr) {
-      setCached(ordersCacheKey, orders, 'session');
-      if (!cachedOrders || JSON.stringify(cachedOrders) !== JSON.stringify(orders)) {
-        renderOrdersHtml(orders);
+    const loadProfileOrders = async () => {
+      const cachedOrders = getCached<OrderRow[]>(ordersCacheKey, 2 * 60 * 1000, 'session');
+      if (cachedOrders) {
+        renderOrdersHtml(cachedOrders);
       }
-    }
+
+      const { data: ordersData, error: ordersErr } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('user_id', profile.id)
+        .order('created_at', { ascending: false });
+
+      const orders = (ordersData || []) as OrderRow[];
+      if (ordersErr && !cachedOrders) {
+        ordersContainer.innerHTML = `
+            <div class="empty-state" style="padding: 2.5rem 1.5rem; text-align: center;">
+              <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-sale-text);">Unable to load order history</h3>
+              <p style="color: var(--color-text-muted); font-size: 0.9375rem; margin: 0;">${escapeHtml(ordersErr.message)}</p>
+            </div>
+          `;
+      } else if (!ordersErr) {
+        setCached(ordersCacheKey, orders, 'session');
+        if (!cachedOrders || JSON.stringify(cachedOrders) !== JSON.stringify(orders)) {
+          renderOrdersHtml(orders);
+        }
+      }
+    };
+    profileOrdersReloader = loadProfileOrders;
+    await loadProfileOrders();
   }
 
   // Change Password
@@ -3176,6 +3262,31 @@ function initContactPage(): void {
    Storefront Bootstrapper
    ========================================================================== */
 
+async function activateStorefrontPage(ctx: PageActivationContext): Promise<void> {
+  applyLandingContent(getLatestLandingContent());
+  syncCartBadgeFromCache();
+
+  if (!ctx.isCachedHit) {
+    await Promise.all([initHomePage(), initCatalogPage(), initCartPage(), initProfilePage()]);
+    initContactPage();
+    return;
+  }
+
+  if (document.getElementById('product-grid')) {
+    if (ctx.searchChanged) {
+      syncCatalogFromUrl();
+    } else {
+      syncCatalogControlValues();
+    }
+  }
+  if (document.getElementById('cart-page-root')) {
+    await syncCartPageSessionState();
+  }
+  if (document.getElementById('profile-page-root')) {
+    await refreshProfileOnActivate(ctx.search);
+  }
+}
+
 async function initStorefront(): Promise<void> {
   if (initMobileRedirect()) return;
 
@@ -3183,8 +3294,19 @@ async function initStorefront(): Promise<void> {
   void updateAccountUI();
   void initCms();
 
-  await Promise.all([initHomePage(), initCatalogPage(), initCartPage(), initProfilePage()]);
-  initContactPage();
+  const shell = getPageShell(window.location.pathname);
+  if (shell === 'customer-desktop' || shell === 'customer-mobile') {
+    await initPageCacheRouter({
+      shell,
+      onMobileSearchRowAdded: () => {
+        initHeaderSearch();
+      },
+      onPageActivate: activateStorefrontPage,
+    });
+  } else {
+    await Promise.all([initHomePage(), initCatalogPage(), initCartPage(), initProfilePage()]);
+    initContactPage();
+  }
 
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;

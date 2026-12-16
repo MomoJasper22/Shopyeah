@@ -28,6 +28,7 @@ import {
   type ContactMessageStatus,
 } from '../src/supabase';
 import { initMobileRedirect, requireAdmin, signOutUser, getAuthPageUrl, isMobilePath } from '../src/auth';
+import { initPageCacheRouter, getPageShell, type PageActivationContext } from '../src/page-cache';
 import { parseHeroFeaturedItems, parseHeroCarouselInterval, parseCmsFieldStyle, applyElementTextStyle } from '../src/cms';
 import { CACHE_KEYS, getCached, setCached, invalidateCache, initLinkPrefetch } from '../src/cache';
 import { openAvatarCropModal } from '../src/avatar-editor';
@@ -245,66 +246,98 @@ interface AdminDashboardCache {
   stats: { totalProducts: number; totalOrders: number; paidRevenue: number; pendingOrders: number };
 }
 
+let activeDashboardFetch: Promise<void> | null = null;
+let lastDashboardFetchAt = 0;
+
+function computeAdminStatsFromMemory() {
+  const paidRevenue = adminOrders
+    .filter((o) => o.order_status !== 'cancelled' && (o.payment_status === 'paid' || o.order_status === 'delivered'))
+    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  return {
+    totalProducts: adminProducts.length,
+    totalOrders: adminOrders.length,
+    paidRevenue,
+    pendingOrders: adminOrders.filter((o) => o.order_status === 'processing').length,
+  };
+}
+
+function renderAllDashboardViews(stats: {
+  totalProducts: number;
+  totalOrders: number;
+  paidRevenue: number;
+  pendingOrders: number;
+}): void {
+  updateStatsUI(stats);
+  renderDashboardAnalytics();
+  renderProductsList();
+  renderOrdersList();
+  renderLedgerList();
+}
+
 async function loadDashboardData(forceRefresh = false): Promise<void> {
   if (!forceRefresh) {
     const cached = getCached<AdminDashboardCache>(CACHE_KEYS.ADMIN_DASHBOARD, 2 * 60 * 1000, 'session');
     if (cached) {
       adminProducts = cached.products || [];
       adminOrders = cached.orders || [];
-      updateStatsUI(cached.stats);
-      renderDashboardAnalytics();
-      renderProductsList();
-      renderOrdersList();
+      renderAllDashboardViews(cached.stats);
+    }
+    if (adminProducts.length > 0 && Date.now() - lastDashboardFetchAt < 20_000) {
+      renderAllDashboardViews(computeAdminStatsFromMemory());
+      return;
     }
   }
 
-  const token = await getAccessToken();
-
-  const [productsRes, apiRes] = await Promise.all([
-    supabase.from('products').select('*').order('id', { ascending: true }),
-    token
-      ? fetch('/api/admin-actions', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
-      : Promise.resolve(null),
-  ]);
-
-  adminProducts = (productsRes.data || []) as ProductRow[];
-  let stats = {
-    totalProducts: adminProducts.length,
-    totalOrders: 0,
-    paidRevenue: 0,
-    pendingOrders: 0,
-  };
-
-  if (apiRes && apiRes.ok) {
-    const json = (await apiRes.json()) as {
-      stats: { totalProducts: number; totalOrders: number; paidRevenue: number; pendingOrders: number };
-      orders: OrderRow[];
-    };
-    adminOrders = json.orders || [];
-    stats = json.stats;
-  } else {
-    const { data: ordersData } = await supabase
-      .from('orders')
-      .select('*, order_items(*)')
-      .order('created_at', { ascending: false });
-    adminOrders = (ordersData || []) as OrderRow[];
-    const paidRevenue = adminOrders
-      .filter((o) => o.order_status !== 'cancelled' && (o.payment_status === 'paid' || o.order_status === 'delivered'))
-      .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-    stats = {
-      totalProducts: adminProducts.length,
-      totalOrders: adminOrders.length,
-      paidRevenue,
-      pendingOrders: adminOrders.filter((o) => o.order_status === 'processing').length,
-    };
+  if (activeDashboardFetch && !forceRefresh) {
+    return activeDashboardFetch;
   }
 
-  setCached(CACHE_KEYS.ADMIN_DASHBOARD, { products: adminProducts, orders: adminOrders, stats }, 'session');
-  updateStatsUI(stats);
-  renderDashboardAnalytics();
-  renderProductsList();
-  renderOrdersList();
-  renderLedgerList();
+  const runFetch = async () => {
+    const token = await getAccessToken();
+
+    const [productsRes, apiRes] = await Promise.all([
+      supabase.from('products').select('*').order('id', { ascending: true }),
+      token
+        ? fetch('/api/admin-actions', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    adminProducts = (productsRes.data || []) as ProductRow[];
+    let stats = {
+      totalProducts: adminProducts.length,
+      totalOrders: 0,
+      paidRevenue: 0,
+      pendingOrders: 0,
+    };
+
+    if (apiRes && apiRes.ok) {
+      const json = (await apiRes.json()) as {
+        stats: { totalProducts: number; totalOrders: number; paidRevenue: number; pendingOrders: number };
+        orders: OrderRow[];
+      };
+      adminOrders = json.orders || [];
+      stats = json.stats;
+    } else {
+      const { data: ordersData } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .order('created_at', { ascending: false });
+      adminOrders = (ordersData || []) as OrderRow[];
+      stats = computeAdminStatsFromMemory();
+    }
+
+    lastDashboardFetchAt = Date.now();
+    setCached(CACHE_KEYS.ADMIN_DASHBOARD, { products: adminProducts, orders: adminOrders, stats }, 'session');
+    renderAllDashboardViews(stats);
+  };
+
+  const promise = runFetch().finally(() => {
+    if (activeDashboardFetch === promise) {
+      activeDashboardFetch = null;
+    }
+  });
+  activeDashboardFetch = promise;
+  return promise;
 }
 
 function renderDashboardAnalytics(): void {
@@ -3325,6 +3358,53 @@ function initAdminProfilePage(profile: Profile): void {
    Admin Bootstrapper
    ========================================================================== */
 
+async function initCurrentAdminPage(profile: Profile): Promise<void> {
+  initAdminDashboard();
+  initAdminProductsPage();
+  initAdminOrdersPage();
+  initAdminLedgerPage();
+  initAdminUsersPage(profile.id);
+  initAdminSupportPage();
+  await initCmsEditorPage();
+  initAdminProfilePage(profile);
+}
+
+function refreshCachedAdminPage(search: string, searchChanged: boolean): void {
+  if (document.getElementById('stat-total-products')) {
+    renderAllDashboardViews(computeAdminStatsFromMemory());
+    void loadDashboardData(false);
+  }
+  if (document.getElementById('admin-product-form')) {
+    if (adminProducts.length > 0) renderProductsList();
+    void loadDashboardData(false);
+  }
+  if (document.getElementById('admin-orders-tbody') || document.getElementById('admin-orders-cards')) {
+    const statusParam = new URLSearchParams(search).get('status');
+    const stageSelect = document.getElementById('admin-order-stage-filter') as HTMLSelectElement | null;
+    if (statusParam && ['all', 'processing', 'shipped', 'delivered', 'cancelled'].includes(statusParam)) {
+      activeOrderStage = statusParam;
+      if (stageSelect) stageSelect.value = statusParam;
+    } else if (searchChanged) {
+      activeOrderStage = 'all';
+      if (stageSelect) stageSelect.value = 'all';
+    }
+    renderOrdersList();
+    void loadDashboardData(false);
+  }
+  if (document.getElementById('admin-ledger-tbody') || document.getElementById('admin-ledger-cards')) {
+    renderLedgerList();
+    void loadDashboardData(false);
+  }
+  if (document.getElementById('admin-users-tbody') || document.getElementById('admin-users-cards')) {
+    if (adminUsers.length > 0) renderUsersList();
+    else void loadAdminUsers();
+  }
+  if (document.getElementById('admin-support-tbody') || document.getElementById('admin-support-cards')) {
+    if (adminSupportMessages.length > 0) renderSupportList();
+    else void loadAdminSupportMessages();
+  }
+}
+
 async function initAdminApp(): Promise<void> {
   if (initMobileRedirect()) return;
   initLinkPrefetch();
@@ -3360,14 +3440,21 @@ async function initAdminApp(): Promise<void> {
     storeLink.href = '/mobile/index.html';
   }
 
-  initAdminDashboard();
-  initAdminProductsPage();
-  initAdminOrdersPage();
-  initAdminLedgerPage();
-  initAdminUsersPage(profile.id);
-  initAdminSupportPage();
-  await initCmsEditorPage();
-  initAdminProfilePage(profile);
+  const shell = getPageShell(window.location.pathname);
+  if (shell === 'admin-desktop' || shell === 'admin-mobile') {
+    await initPageCacheRouter({
+      shell,
+      onPageActivate: async (ctx: PageActivationContext) => {
+        if (!ctx.isCachedHit) {
+          await initCurrentAdminPage(profile);
+        } else {
+          refreshCachedAdminPage(ctx.search, ctx.searchChanged);
+        }
+      },
+    });
+  } else {
+    await initCurrentAdminPage(profile);
+  }
 }
 
 /* ==========================================================================
