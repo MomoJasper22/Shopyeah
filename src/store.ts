@@ -10,6 +10,7 @@ import {
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
+  formatPaymentMethodLabel,
   formatPeso,
   escapeHtml,
   showToast,
@@ -1121,7 +1122,7 @@ function buildDetailHTML(state: DetailState): string {
               </button>
               <button type="button" class="btn btn-lg pd-btn" id="pd-buy" ${product.stock <= 0 ? 'disabled' : ''}>Buy Now</button>
             </div>
-            <p class="pd-perks">Official warranty. Free shipping on orders over ${formatPeso(FREE_SHIPPING_THRESHOLD)}. COD (up to ${formatPeso(COD_MAX_AMOUNT)}), GCash, Maya or card.</p>
+            <p class="pd-perks">Official warranty. Free shipping on orders over ${formatPeso(FREE_SHIPPING_THRESHOLD)}. COD (up to ${formatPeso(COD_MAX_AMOUNT)}), QR Ph, GCash, Maya or card.</p>
           </div>
         </div>
       </div>
@@ -2381,12 +2382,16 @@ async function renderCartView(): Promise<void> {
               <label class="form-label" for="checkout-payment">Payment Method *</label>
               <select id="checkout-payment" class="form-select" required>
                 <option value="cod" ${codAllowed ? '' : 'disabled'}>${codAllowed ? 'Cash on Delivery (COD)' : 'Cash on Delivery (Max ₱5,000 limit exceeded)'}</option>
-                <option value="online" ${codAllowed ? '' : 'selected'}>Online Payment (PayMongo — GCash, Maya, Card, GrabPay, QRPh &amp; Banks)</option>
+                <option value="qrph" ${codAllowed ? '' : 'selected'}>QR Ph (Scan to Pay — GCash, Maya, BPI, BDO, UnionBank &amp; More)</option>
+                <option value="gcash">GCash (PayMongo)</option>
+                <option value="maya">Maya (PayMongo)</option>
+                <option value="card">Credit / Debit Card (PayMongo)</option>
+                <option value="online">All Online Payments (PayMongo — QR Ph, GCash, Maya, Card &amp; More)</option>
               </select>
               ${
                 codAllowed
-                  ? `<small class="form-help-text">Choose Cash on Delivery (up to ${formatPeso(COD_MAX_AMOUNT)}) or Online Payment via PayMongo.</small>`
-                  : `<small class="form-help-text" style="color: var(--color-sale-text);">Orders over ${formatPeso(COD_MAX_AMOUNT)} require Online Payment via PayMongo.</small>`
+                  ? `<small class="form-help-text">Choose Cash on Delivery (up to ${formatPeso(COD_MAX_AMOUNT)}) or PayMongo (QR Ph, GCash, Maya, Card &amp; more).</small>`
+                  : `<small class="form-help-text" style="color: var(--color-sale-text);">Orders over ${formatPeso(COD_MAX_AMOUNT)} require PayMongo Online Payment (QR Ph, GCash, Maya, Card).</small>`
               }
             </div>
 
@@ -2572,7 +2577,7 @@ function attachCartEventListeners(grandTotal: number): void {
     const customerName = nameInput.value.trim();
     const customerPhone = phoneInput.value.trim();
     const shippingAddress = addrInput.value.trim();
-    const paymentMethod = paySelect.value as 'cod' | 'online';
+    const paymentMethod = paySelect.value as OrderRow['payment_method'];
 
     if (!customerName || !customerPhone || !shippingAddress) {
       showToast('Please complete all required shipping fields', 'error');
@@ -3137,14 +3142,6 @@ function renderOrderCardHTML(order: OrderRow): string {
     day: 'numeric',
     year: 'numeric',
   });
-  const paymentLabels: Record<string, string> = {
-    cod: 'Cash on Delivery',
-    online: 'Online Payment (PayMongo)',
-    gcash: 'GCash (PayMongo)',
-    maya: 'Maya (PayMongo)',
-    card: 'Card (PayMongo)',
-  };
-
   const itemsHtml = (order.order_items || [])
     .map(
       (item) => `
@@ -3172,7 +3169,7 @@ function renderOrderCardHTML(order: OrderRow): string {
         </div>
 
         <div class="order-card-footer">
-          <div class="order-card-payment">Payment: <strong>${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)}</strong> • <span class="order-payment-code">${escapeHtml(formatPaymentCode(order))}</span></div>
+          <div class="order-card-payment">Payment: <strong>${escapeHtml(formatPaymentMethodLabel(order.payment_method))}</strong> • <span class="order-payment-code">${escapeHtml(formatPaymentCode(order))}</span></div>
           <div class="order-card-total">Order Total: <strong>${formatPeso(order.total_amount)}</strong></div>
         </div>
       </article>
@@ -3344,6 +3341,14 @@ async function initStorefront(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      void fetchProducts(true);
+    }
+  });
+
+  window.addEventListener('message', (event: MessageEvent) => {
+    if (event.origin !== window.location.origin) return;
+    const payload = event.data as { type?: string } | null;
+    if (payload?.type === 'shopyeah:refresh-products') {
       void fetchProducts(true);
     }
   });

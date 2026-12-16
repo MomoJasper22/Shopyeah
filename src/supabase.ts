@@ -180,7 +180,7 @@ export interface OrderRow {
   customer_name: string;
   customer_phone: string;
   shipping_address: string;
-  payment_method: 'cod' | 'online' | 'gcash' | 'maya' | 'card';
+  payment_method: 'cod' | 'online' | 'qrph' | 'gcash' | 'maya' | 'card';
   payment_status: 'pending' | 'paid' | 'failed' | 'unpaid';
   order_status: 'processing' | 'shipped' | 'delivered' | 'cancelled';
   subtotal: number;
@@ -244,6 +244,17 @@ export function formatPaymentCode(order: Pick<OrderRow, 'id' | 'payment_code'>):
     return order.payment_code.toUpperCase();
   }
   return `S-${(order.id || '00000000').replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase().padEnd(8, '0')}`;
+}
+
+export function formatPaymentMethodLabel(method: string, short = false): string {
+  const m = (method || '').trim().toLowerCase();
+  if (m === 'cod') return short ? 'COD' : 'Cash on Delivery';
+  if (m === 'qrph') return short ? 'QR Ph' : 'QR Ph (PayMongo)';
+  if (m === 'gcash') return short ? 'GCash' : 'GCash (PayMongo)';
+  if (m === 'maya') return short ? 'Maya' : 'Maya (PayMongo)';
+  if (m === 'card') return short ? 'Card' : 'Card (PayMongo)';
+  if (m === 'online') return short ? 'Online' : 'Online Payment (PayMongo)';
+  return method || 'Online';
 }
 
 export function parsePositiveIntLimit(value: unknown): number | null {

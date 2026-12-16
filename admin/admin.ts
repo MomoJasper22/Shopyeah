@@ -8,6 +8,7 @@ import {
   formatProductCode,
   formatCustomerCode,
   formatPaymentCode,
+  formatPaymentMethodLabel,
   formatPeso,
   getProductTotalStock,
   parsePositiveIntLimit,
@@ -662,7 +663,7 @@ function renderOrdersList(): void {
               <td style="max-width:260px;font-size:0.8rem;">${itemsSummary}</td>
               <td>
                 <strong>${formatPeso(o.total_amount)}</strong>
-                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.payment_method.toUpperCase())} (${escapeHtml(o.payment_status)})</div>
+                <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(formatPaymentMethodLabel(o.payment_method, true))} (${escapeHtml(o.payment_status)})</div>
               </td>
               <td>
                 <select class="form-select" data-order-status="${o.id}" style="min-width:130px;padding:0.4rem 0.6rem;">
@@ -687,7 +688,7 @@ function renderOrdersList(): void {
               <strong>${escapeHtml(o.tracking_id)}</strong>
               <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
             </div>
-            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${escapeHtml(o.payment_method.toUpperCase())} (${escapeHtml(o.payment_status)})</div>
+            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${escapeHtml(formatPaymentMethodLabel(o.payment_method, true))} (${escapeHtml(o.payment_status)})</div>
             <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem;">
               <select class="form-select" data-order-status="${o.id}" style="flex:1;padding:0.45rem 0.6rem;">
                 ${statusOptions(o.order_status)}
@@ -745,7 +746,9 @@ function renderLedgerList(): void {
   const filtered = adminOrders.filter((o) => {
     const methodMatch =
       activeLedgerMethod === 'all' ||
-      (activeLedgerMethod === 'online' ? o.payment_method !== 'cod' : o.payment_method === 'cod');
+      (activeLedgerMethod === 'online'
+        ? o.payment_method !== 'cod'
+        : o.payment_method === activeLedgerMethod);
     const statusMatch = activeLedgerStatus === 'all' || o.payment_status === activeLedgerStatus;
     if (!methodMatch || !statusMatch) return false;
     if (fromMs !== null || toMs !== null) {
@@ -785,7 +788,7 @@ function renderLedgerList(): void {
               <div><strong>${escapeHtml(o.customer_name)}</strong></div>
               <div style="font-size:0.75rem;color:var(--color-text-muted);">${escapeHtml(o.customer_phone)}</div>
             </td>
-            <td>${o.payment_method === 'cod' ? 'Cash on Delivery' : 'Online Payment'}</td>
+            <td>${escapeHtml(formatPaymentMethodLabel(o.payment_method))}</td>
             <td><span class="ledger-status-pill ledger-status-${escapeHtml(o.payment_status)}">${escapeHtml(o.payment_status)}</span></td>
             <td style="text-transform:capitalize;">${escapeHtml(o.order_status)}</td>
             <td><strong>${formatPeso(o.total_amount)}</strong></td>
@@ -815,7 +818,7 @@ function renderLedgerList(): void {
               <span style="font-weight:800;color:var(--color-primary);">${formatPeso(o.total_amount)}</span>
             </div>
             <div style="font-size:0.75rem;color:var(--color-text-muted);margin-bottom:0.2rem;">Order: ${escapeHtml(o.tracking_id)}</div>
-            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${o.payment_method === 'cod' ? 'COD' : 'Online'} • <strong>${escapeHtml(o.payment_status.toUpperCase())}</strong></div>
+            <div style="font-size:0.82rem;margin-bottom:0.35rem;">${escapeHtml(o.customer_name)} • ${escapeHtml(formatPaymentMethodLabel(o.payment_method, true))} • <strong>${escapeHtml(o.payment_status.toUpperCase())}</strong></div>
             ${
               o.paymongo_checkout_id && o.payment_status !== 'paid'
                 ? `<button type="button" class="btn btn-secondary btn-sm btn-block" data-sync-paymongo="${o.id}">Sync PayMongo</button>`
@@ -1911,41 +1914,6 @@ function pushLivePreviewPatch(key: string, value: string, contentType: string): 
     return;
   }
 
-  if (key === 'hero_product_id') {
-    const clean = value.trim();
-    const product =
-      adminProducts.find(
-        (p) =>
-          String(p.id) === clean ||
-          formatProductCode(p.id, p.product_code).toUpperCase() === clean.toUpperCase(),
-      ) || adminProducts[0];
-    const heroBtn = doc.getElementById('hero-view-deal-btn');
-    if (heroBtn && (product || clean)) {
-      heroBtn.setAttribute('data-open-product', product ? String(product.id) : clean);
-    }
-    doc.querySelectorAll<HTMLImageElement>('[data-cms-img="hero_banner_url"]').forEach((img) => {
-      const wrap = img.closest('.hero-card-media');
-      const placeholder = wrap?.querySelector<HTMLElement>('.media-placeholder');
-      const imgUrl = (product?.image_url || '').trim();
-      const pos = (product?.metadata?.image_position || '50% 50%').trim();
-      const zoom = Number(product?.metadata?.image_zoom) || 1;
-      if (imgUrl) {
-        img.src = imgUrl;
-        img.alt = product?.name || 'Featured Product';
-        img.style.objectPosition = pos;
-        img.style.transform = zoom !== 1 ? `scale(${zoom})` : '';
-        img.hidden = false;
-        if (placeholder) placeholder.hidden = true;
-      } else {
-        img.removeAttribute('src');
-        img.style.transform = '';
-        img.hidden = true;
-        if (placeholder) placeholder.hidden = false;
-      }
-    });
-    return;
-  }
-
   if (key === 'contact_email' || key === 'contact_mobile' || key === 'contact_telephone') {
     doc.querySelectorAll<HTMLAnchorElement>(`[data-cms-href="${key}"]`).forEach((link) => {
       if (key === 'contact_email') {
@@ -2934,34 +2902,6 @@ async function initCmsEditorPage(): Promise<void> {
     input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', onFieldChange);
   });
 
-  const syncHeroPosFromSliders = () => {
-    const px = parseInt((document.getElementById('cms-pos-x') as HTMLInputElement | null)?.value || '50', 10);
-    const py = parseInt((document.getElementById('cms-pos-y') as HTMLInputElement | null)?.value || '50', 10);
-    const val = `${px}% ${py}%`;
-    const hiddenInput = document.getElementById('cms-hero_banner_position') as HTMLInputElement | null;
-    if (hiddenInput) hiddenInput.value = val;
-    const xv = document.getElementById('cms-pos-x-val');
-    const yv = document.getElementById('cms-pos-y-val');
-    if (xv) xv.textContent = `${px}%`;
-    if (yv) yv.textContent = `${py}%`;
-    const thumbImg = document.querySelector<HTMLImageElement>('#cms-thumb-hero_banner_url img');
-    if (thumbImg) thumbImg.style.objectPosition = val;
-    pushLivePreviewPatch('hero_banner_position', val, 'text');
-  };
-
-  document.getElementById('cms-pos-x')?.addEventListener('input', syncHeroPosFromSliders);
-  document.getElementById('cms-pos-y')?.addEventListener('input', syncHeroPosFromSliders);
-  container.querySelectorAll<HTMLButtonElement>('[data-cms-pos]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [px, py] = (btn.getAttribute('data-cms-pos') || '50,50').split(',');
-      const xEl = document.getElementById('cms-pos-x') as HTMLInputElement | null;
-      const yEl = document.getElementById('cms-pos-y') as HTMLInputElement | null;
-      if (xEl) xEl.value = px;
-      if (yEl) yEl.value = py;
-      syncHeroPosFromSliders();
-    });
-  });
-
   container.querySelectorAll<HTMLButtonElement>('[data-cms-clear]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-cms-clear') || '';
@@ -2970,6 +2910,7 @@ async function initCmsEditorPage(): Promise<void> {
       if (hiddenInput) hiddenInput.value = '';
       if (thumb) thumb.innerHTML = `<div class="media-placeholder" aria-hidden="true"></div>`;
       pushLivePreviewPatch(key, '', 'image');
+      pushFullPreviewToFrame();
       showToast('Image cleared. Click Publish to save.', 'info');
     });
   });
@@ -2989,6 +2930,7 @@ async function initCmsEditorPage(): Promise<void> {
           thumb.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(key)}" style="width:100%;height:100%;object-fit:cover;" />`;
         }
         pushLivePreviewPatch(key, url, 'image');
+        pushFullPreviewToFrame();
         showToast('Image uploaded! Click Publish to save.', 'success');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
@@ -3402,6 +3344,10 @@ function refreshCachedAdminPage(search: string, searchChanged: boolean): void {
   if (document.getElementById('admin-support-tbody') || document.getElementById('admin-support-cards')) {
     if (adminSupportMessages.length > 0) renderSupportList();
     else void loadAdminSupportMessages();
+  }
+  const cmsFrame = document.getElementById('cms-preview-frame') as HTMLIFrameElement | null;
+  if (cmsFrame?.contentWindow) {
+    cmsFrame.contentWindow.postMessage({ type: 'shopyeah:refresh-products' }, window.location.origin);
   }
 }
 

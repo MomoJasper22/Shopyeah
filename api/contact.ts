@@ -1,16 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createClient } from '@supabase/supabase-js';
-
-function getSupabaseAdmin() {
-  const url = process.env.SUPABASE_URL || '';
-  const secretKey = process.env.SUPABASE_SECRET_KEY || '';
-  if (!url || !secretKey) {
-    throw new Error('Server Supabase configuration is missing.');
-  }
-  return createClient(url, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
+import { getSupabaseAdmin } from './_server';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {

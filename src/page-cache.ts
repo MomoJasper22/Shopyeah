@@ -522,13 +522,35 @@ export function clearPageCache(): void {
 
 export async function initPageCacheRouter(options: PageCacheRouterOptions): Promise<void> {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  if (!isTopLevelWindow()) return;
+
+  const fallbackPath = normalizePathname(window.location.pathname);
+  const activateWithoutCache = async () => {
+    await options.onPageActivate({
+      pathname: fallbackPath,
+      search: window.location.search,
+      hash: window.location.hash,
+      isCachedHit: false,
+      searchChanged: false,
+      fromPopState: false,
+    });
+  };
+
+  if (!isTopLevelWindow()) {
+    await activateWithoutCache();
+    return;
+  }
 
   const detectedShell = options.shell || getPageShell(window.location.pathname);
-  if (!detectedShell) return;
+  if (!detectedShell) {
+    await activateWithoutCache();
+    return;
+  }
 
   const initialMain = document.querySelector('main');
-  if (!initialMain || !initialMain.parentElement) return;
+  if (!initialMain || !initialMain.parentElement) {
+    await activateWithoutCache();
+    return;
+  }
 
   activeShell = detectedShell;
   routerOptions = options;

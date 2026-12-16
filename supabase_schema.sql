@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   customer_name text NOT NULL,
   customer_phone text NOT NULL,
   shipping_address text NOT NULL,
-  payment_method text NOT NULL CHECK (payment_method IN ('cod', 'online', 'gcash', 'maya', 'card')),
+  payment_method text NOT NULL CHECK (payment_method IN ('cod', 'online', 'qrph', 'gcash', 'maya', 'card')),
   payment_status text NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'failed', 'unpaid')),
   order_status text NOT NULL DEFAULT 'processing' CHECK (order_status IN ('processing', 'shipped', 'delivered', 'cancelled')),
   subtotal numeric(12, 2) NOT NULL CHECK (subtotal >= 0),
@@ -99,6 +99,22 @@ CREATE TABLE IF NOT EXISTS public.orders (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ensure existing databases allow QR Ph alongside online/cod/gcash/maya/card
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'orders_payment_method_check'
+      AND conrelid = 'public.orders'::regclass
+  ) THEN
+    ALTER TABLE public.orders DROP CONSTRAINT orders_payment_method_check;
+  END IF;
+  ALTER TABLE public.orders
+    ADD CONSTRAINT orders_payment_method_check
+    CHECK (payment_method IN ('cod', 'online', 'qrph', 'gcash', 'maya', 'card'));
+END $$;
 
 CREATE INDEX IF NOT EXISTS orders_user_id_idx ON public.orders (user_id);
 CREATE INDEX IF NOT EXISTS orders_created_at_idx ON public.orders (created_at DESC);

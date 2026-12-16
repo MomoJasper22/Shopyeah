@@ -1,6 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createClient } from '@supabase/supabase-js';
 import { randomInt } from 'node:crypto';
+import {
+  getSupabaseAdmin,
+  findMatchingVariantCombination,
+  decrementOrderStock,
+  type ProductOptionsMetadata,
+} from './_server';
 
 function generateAlnumCode(prefix: string, length: number): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -31,28 +36,7 @@ interface HeroFeaturedItemRow {
   price: string;
 }
 
-interface OptionValue {
-  label: string;
-  delta?: number;
-  default?: boolean;
-  image_url?: string;
-  description?: string;
-  stock?: number;
-}
-
-interface OptionGroup {
-  name: string;
-  kind: 'color' | 'chip';
-  values: OptionValue[];
-}
-
-interface VariantCombination {
-  options: Record<string, string>;
-  price?: number;
-  stock?: number;
-  image_url?: string;
-  description?: string;
-}
+type CheckoutPaymentMethod = 'cod' | 'online' | 'qrph' | 'gcash' | 'maya' | 'card';
 
 interface ProductRow {
   id: number;
@@ -61,15 +45,7 @@ interface ProductRow {
   price: number;
   image_url: string;
   stock: number;
-  metadata: {
-    max_cart_qty?: number | null;
-    max_buy_qty?: number | null;
-    options_config?: {
-      title?: string;
-      groups?: OptionGroup[];
-      variants?: VariantCombination[];
-    };
-  } | null;
+  metadata: ProductOptionsMetadata | null;
 }
 
 function parsePositiveIntLimit(value: unknown): number | null {
@@ -152,17 +128,6 @@ function resolveHeroDealBasePrice(
   return parsePesoPrice(matched.price);
 }
 
-function getSupabaseAdmin() {
-  const url = process.env.SUPABASE_URL || '';
-  const secretKey = process.env.SUPABASE_SECRET_KEY || '';
-  if (!url || !secretKey) {
-    throw new Error('Server Supabase configuration is missing.');
-  }
-  return createClient(url, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 function getPaymongoSecret(): { key: string; error?: string } {
   const key = (process.env.PAYMONGO_SECRET_KEY || '').trim().replace(/^['"]|['"]$/g, '');
   if (!key) {
@@ -191,20 +156,6 @@ function getOrigin(req: VercelRequest): string {
     (typeof req.headers.host === 'string' && req.headers.host) ||
     'localhost:3000';
   return `${proto}://${host}`;
-}
-
-function findMatchingVariantCombination(
-  variants: VariantCombination[] | undefined,
-  selectedOptions: Record<string, string>
-): VariantCombination | undefined {
-  if (!Array.isArray(variants) || !variants.length) return undefined;
-  return variants.find((combo) => {
-    const entries = Object.entries(combo.options || {});
-    if (!entries.length) return false;
-    return entries.every(
-      ([k, v]) => (selectedOptions[k] ?? selectedOptions[k.trim()] ?? '').trim() === String(v ?? '').trim()
-    );
-  });
 }
 
 function resolveCanonicalItem(
@@ -345,64 +296,76 @@ function buildPaymongoLineItems(
   return lineItems;
 }
 
-async function decrementOrderStock(
-  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
-  items: Array<{ product_id: number | null; quantity: number; variant_label?: string | null }>
-) {
-  for (const item of items) {
-    if (!item.product_id) continue;
-    const { data: prod } = await supabaseAdmin
-      .from('products')
-      .select('stock, metadata')
-      .eq('id', item.product_id)
-      .single();
-    if (!prod || typeof prod.stock !== 'number') continue;
+const VALID_CHECKOUT_PAYMENT_METHODS: readonly CheckoutPaymentMethod[] = [
+  'cod',
+  'online',
+  'qrph',
+  'gcash',
+  'maya',
+  'card',
+];
 
-    let nextStock = Math.max(0, prod.stock - item.quantity);
-    let metadataChanged = false;
-    const metadata = (prod.metadata && typeof prod.metadata === 'object' ? structuredClone(prod.metadata) : null) as ProductRow['metadata'];
-    const config = metadata?.options_config;
-    const labels = (item.variant_label || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+const ALLOWED_ONLINE_METHODS = [
+  'qrph',
+  'gcash',
+  'paymaya',
+  'card',
+  'grab_pay',
+  'billease',
+  'dob',
+  'dob_ubp',
+];
 
-    if (config && labels.length) {
-      const groups = config.groups || [];
-      const selectedOptions: Record<string, string> = {};
-      groups.forEach((group, idx) => {
-        const byOrder = labels[idx];
-        const match =
-          group.values.find((v) => v.label === byOrder) ||
-          group.values.find((v) => labels.includes(v.label));
-        if (match) {
-          selectedOptions[group.name] = match.label;
-          if (typeof match.stock === 'number' && Number.isFinite(match.stock)) {
-            match.stock = Math.max(0, match.stock - item.quantity);
-            metadataChanged = true;
-          }
-        }
-      });
+async function resolvePaymongoMethodSets(
+  basicAuth: string,
+  paymentMethod: Exclude<CheckoutPaymentMethod, 'cod'>
+): Promise<string[][]> {
+  if (paymentMethod === 'qrph') return [['qrph']];
+  if (paymentMethod === 'gcash') return [['gcash']];
+  if (paymentMethod === 'maya') return [['paymaya']];
+  if (paymentMethod === 'card') return [['card']];
 
-      const combo = findMatchingVariantCombination(config.variants, selectedOptions);
-      if (combo && typeof combo.stock === 'number' && Number.isFinite(combo.stock)) {
-        combo.stock = Math.max(0, combo.stock - item.quantity);
-        metadataChanged = true;
-        const allComboStocks = (config.variants || []).filter(
-          (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
-        );
-        if (allComboStocks.length === (config.variants || []).length && allComboStocks.length > 0) {
-          nextStock = allComboStocks.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0);
-        }
+  let discovered: string[] = [];
+  try {
+    const capRes = await fetch('https://api.paymongo.com/v1/merchants/capabilities/payment_methods', {
+      method: 'GET',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        Accept: 'application/json',
+      },
+    });
+    if (capRes.ok) {
+      const capJson = (await capRes.json().catch(() => null)) as {
+        data?: Array<{ id?: string; attributes?: { type?: string; enabled?: boolean } }>;
+      } | null;
+      if (Array.isArray(capJson?.data)) {
+        discovered = capJson.data
+          .filter((m) => m?.attributes?.enabled !== false)
+          .map((m) => (m?.attributes?.type || m?.id || '').trim().toLowerCase())
+          .filter((t) => Boolean(t) && ALLOWED_ONLINE_METHODS.includes(t));
       }
     }
-
-    const updatePayload: { stock: number; metadata?: ProductRow['metadata'] } = { stock: nextStock };
-    if (metadataChanged && metadata) {
-      updatePayload.metadata = metadata;
-    }
-    await supabaseAdmin.from('products').update(updatePayload).eq('id', item.product_id);
+  } catch {
+    /* fall back to safe default subsets below */
   }
+
+  const rawSets = [
+    ...(discovered.length > 0 ? [discovered] : []),
+    ['qrph', 'gcash', 'paymaya', 'card'],
+    ['gcash', 'paymaya', 'card'],
+    ['card'],
+  ];
+
+  const seen = new Set<string>();
+  const uniqueSets: string[][] = [];
+  for (const set of rawSets) {
+    const key = set.join(',');
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueSets.push(set);
+    }
+  }
+  return uniqueSets;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -520,7 +483,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       customerName?: string;
       customerPhone?: string;
       shippingAddress?: string;
-      paymentMethod?: 'cod' | 'online';
+      paymentMethod?: CheckoutPaymentMethod;
       promoCode?: string;
       isMobile?: boolean;
       isBuyNow?: boolean;
@@ -541,8 +504,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!customerName || !customerPhone || !shippingAddress) {
       return res.status(400).json({ error: 'Name, phone, and shipping address are required.' });
     }
-    if (!paymentMethod || !['cod', 'online'].includes(paymentMethod)) {
-      return res.status(400).json({ error: 'Invalid payment method. Choose COD or Online Payment.' });
+    if (!paymentMethod || !VALID_CHECKOUT_PAYMENT_METHODS.includes(paymentMethod)) {
+      return res.status(400).json({ error: 'Invalid payment method. Choose COD, QR Ph, GCash, Maya, Card, or Online Payment.' });
     }
 
     const pmAuth = paymentMethod === 'cod' ? { key: '' } : getPaymongoSecret();
@@ -710,83 +673,77 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const lineItems = buildPaymongoLineItems(resolvedItems, discountAmount, shippingFee);
 
     const basicAuth = Buffer.from(`${pmAuth.key}:`).toString('base64');
+    const candidateMethodSets = await resolvePaymongoMethodSets(basicAuth, paymentMethod);
 
-    // PayMongo requires payment_method_types on checkout_sessions.
-    // Query enabled online methods for this merchant first, with a safe online-only fallback.
-    const ALLOWED_ONLINE_METHODS = ['card', 'gcash', 'paymaya', 'grab_pay', 'qrph', 'billease', 'dob', 'dob_ubp'];
-    let paymentMethodTypes: string[] = [];
-    try {
-      const capRes = await fetch('https://api.paymongo.com/v1/merchants/capabilities/payment_methods', {
-        method: 'GET',
-        headers: {
-          Authorization: `Basic ${basicAuth}`,
-          Accept: 'application/json',
-        },
-      });
-      if (capRes.ok) {
-        const capJson = (await capRes.json().catch(() => null)) as {
-          data?: Array<{ id?: string; attributes?: { type?: string; enabled?: boolean } }>;
-        } | null;
-        if (Array.isArray(capJson?.data)) {
-          paymentMethodTypes = capJson.data
-            .filter((m) => m?.attributes?.enabled !== false)
-            .map((m) => (m?.attributes?.type || m?.id || '').trim().toLowerCase())
-            .filter((t) => Boolean(t) && ALLOWED_ONLINE_METHODS.includes(t));
-        }
-      }
-    } catch {
-      // Fall back to default online methods below.
-    }
-    if (paymentMethodTypes.length === 0) {
-      paymentMethodTypes = ['card', 'gcash', 'paymaya'];
-    }
-
-    const pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${basicAuth}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        data: {
-          attributes: {
-            billing: {
-              name: customerName,
-              email: user.email || undefined,
-              phone: customerPhone,
-            },
-            send_email_receipt: false,
-            show_description: true,
-            show_line_items: true,
-            description: `SHOPYEAH Order ${trackingId}`,
-            reference_number: trackingId,
-            payment_method_types: paymentMethodTypes,
-            line_items: lineItems,
-            success_url: successUrl,
-            cancel_url: cancelUrl,
-            metadata: {
-              order_id: createdOrder.id,
-              tracking_id: trackingId,
-              user_id: user.id,
-            },
-          },
-        },
-      }),
-    });
-
-    const pmData = (await pmRes.json().catch(() => ({}))) as {
+    let pmRes: Response | null = null;
+    let pmData: {
       data?: { id?: string; attributes?: { checkout_url?: string } };
       errors?: Array<{ code?: string; detail?: string }>;
-    };
+    } = {};
 
-    if (!pmRes.ok || !pmData.data?.attributes?.checkout_url) {
+    for (let i = 0; i < candidateMethodSets.length; i++) {
+      const paymentMethodTypes = candidateMethodSets[i];
+      pmRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          data: {
+            attributes: {
+              billing: {
+                name: customerName,
+                email: user.email || undefined,
+                phone: customerPhone,
+              },
+              send_email_receipt: false,
+              show_description: true,
+              show_line_items: true,
+              description: `SHOPYEAH Order ${trackingId}`,
+              reference_number: trackingId,
+              payment_method_types: paymentMethodTypes,
+              line_items: lineItems,
+              success_url: successUrl,
+              cancel_url: cancelUrl,
+              metadata: {
+                order_id: createdOrder.id,
+                tracking_id: trackingId,
+                user_id: user.id,
+                selected_method: paymentMethod,
+              },
+            },
+          },
+        }),
+      });
+
+      pmData = (await pmRes.json().catch(() => ({}))) as {
+        data?: { id?: string; attributes?: { checkout_url?: string } };
+        errors?: Array<{ code?: string; detail?: string }>;
+      };
+
+      if (pmRes.ok && pmData.data?.attributes?.checkout_url) {
+        break;
+      }
+      if (pmRes.status === 401 || pmRes.status !== 400 || i === candidateMethodSets.length - 1) {
+        break;
+      }
+    }
+
+    if (!pmRes || !pmRes.ok || !pmData.data?.attributes?.checkout_url) {
       // Remove unstarted order so failed PayMongo attempts do not pollute order history
       await supabaseAdmin.from('orders').delete().eq('id', createdOrder.id);
-      const errDetail = pmData.errors?.[0]?.detail || `PayMongo checkout session failed (HTTP ${pmRes.status}).`;
-      if (pmRes.status === 401) {
+      const statusCode = pmRes?.status ?? 502;
+      const errDetail = pmData.errors?.[0]?.detail || `PayMongo checkout session failed (HTTP ${statusCode}).`;
+      if (statusCode === 401) {
         return res.status(502).json({
           error: `PayMongo rejected PAYMONGO_SECRET_KEY (HTTP 401: ${errDetail}). Verify your active Secret Key (sk_test_... or sk_live_...) in Vercel Production Environment Variables and redeploy.`,
+        });
+      }
+      if (statusCode === 400 && paymentMethod !== 'online') {
+        return res.status(502).json({
+          error: `${errDetail} Enable ${paymentMethod.toUpperCase()} in your PayMongo merchant dashboard or choose another payment option.`,
         });
       }
       return res.status(502).json({ error: errDetail });

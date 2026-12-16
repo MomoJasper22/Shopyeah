@@ -307,10 +307,6 @@ export async function requireAdmin(): Promise<Profile | null> {
   return profile;
 }
 
-export function syncCartBadgeFromStorage(): void {
-  syncCartBadgeFromCache();
-}
-
 function getStorefrontUrls() {
   const mobile = isMobileViewport() || isMobilePath();
   const prefix = mobile ? '/mobile' : '';
