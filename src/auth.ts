@@ -11,8 +11,13 @@ import {
 } from './supabase';
 import { CACHE_KEYS, invalidateCache, invalidateCachePrefix, initLinkPrefetch } from './cache';
 import { initCms, getLatestLandingContent } from './cms';
+import {
+  clearAllLocalCartState,
+  purgeLegacyCartStorage,
+  syncCartBadgeFromCache,
+  refreshCartBadgeForCurrentUser,
+} from './cart';
 
-const CART_STORAGE_KEY = 'shopyeah_cart_v1';
 const VIEW_MODE_SESSION_KEY = 'shopyeah_view_mode_v1';
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -229,8 +234,10 @@ export async function signUpCustomer(params: {
     );
   }
 
+  clearAllLocalCartState();
   const profile = await getCurrentProfile(true);
   setCachedProfile(profile);
+  void refreshCartBadgeForCurrentUser(profile?.id ?? null);
   return { profile };
 }
 
@@ -244,12 +251,15 @@ export async function signInWithPassword(email: string, password: string): Promi
     throw new Error(error.message);
   }
 
+  clearAllLocalCartState();
   const profile = await getCurrentProfile(true);
   setCachedProfile(profile);
+  void refreshCartBadgeForCurrentUser(profile?.id ?? null);
   return { profile };
 }
 
 export async function signOutUser(): Promise<void> {
+  clearAllLocalCartState();
   setCachedProfile(null);
   invalidateCache(CACHE_KEYS.ADMIN_DASHBOARD, 'session');
   invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
@@ -292,18 +302,7 @@ export async function requireAdmin(): Promise<Profile | null> {
 }
 
 export function syncCartBadgeFromStorage(): void {
-  try {
-    const raw = localStorage.getItem(CART_STORAGE_KEY);
-    const items = raw ? (JSON.parse(raw) as Array<{ quantity?: number }>) : [];
-    const count = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-    document.querySelectorAll<HTMLElement>('.cart-badge, #cart-badge').forEach((badge) => {
-      badge.textContent = count > 0 ? String(count) : '';
-      badge.hidden = count <= 0;
-      badge.setAttribute('aria-label', `${count} items in cart`);
-    });
-  } catch {
-    /* ignore */
-  }
+  syncCartBadgeFromCache();
 }
 
 function getStorefrontUrls() {
@@ -508,6 +507,7 @@ export async function updateAccountUI(): Promise<void> {
   const cached = hydrateAccountUISync();
   const profile = await getCurrentProfile(Boolean(cached));
   applyAccountUIProfile(profile);
+  void refreshCartBadgeForCurrentUser(profile?.id ?? null);
 }
 
 function buildCatalogRedirectUrl(search: string, category: string, sort: string): string {
@@ -589,7 +589,8 @@ export function initHeaderSearch(): void {
 }
 
 export function initHeaderNav(): void {
-  syncCartBadgeFromStorage();
+  purgeLegacyCartStorage();
+  syncCartBadgeFromCache();
   initLinkPrefetch();
   hydrateAccountUISync();
   initHeaderSearch();
@@ -904,7 +905,7 @@ if (typeof document !== 'undefined') {
     }
     window.addEventListener('pageshow', (e) => {
       if (e.persisted) {
-        syncCartBadgeFromStorage();
+        syncCartBadgeFromCache();
         void updateAccountUI();
         if (document.getElementById('auth-page-root') || document.getElementById('login-form')) {
           void initCms();

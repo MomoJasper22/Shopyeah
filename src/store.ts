@@ -30,7 +30,6 @@ import {
   initHeaderNav,
   updateAccountUI,
   hydrateAccountUISync,
-  syncCartBadgeFromStorage,
   requireAuth,
   signOutUser,
   getAuthPageUrl,
@@ -38,6 +37,22 @@ import {
   isMobilePath,
   openForgotPasswordFlow,
 } from './auth';
+import {
+  getCartCacheKey,
+  clearAllLocalCartState,
+  syncCartBadgeFromCache,
+  loadUserCart,
+  upsertUserCartItem,
+  updateUserCartItemQty,
+  removeUserCartItem,
+  clearUserCart,
+  getBuyNowItemForUser,
+  setBuyNowItemForUser,
+  getAppliedPromoForUser,
+  setAppliedPromoForUser,
+  getPendingCheckoutModeForUser,
+  setPendingCheckoutModeForUser,
+} from './cart';
 import {
   initCms,
   getLatestLandingContent,
@@ -48,10 +63,6 @@ import {
 } from './cms';
 import { openAvatarCropModal } from './avatar-editor';
 
-const CART_STORAGE_KEY = 'shopyeah_cart_v1';
-const PROMO_CODE_STORAGE_KEY = 'shopyeah_applied_promo';
-const BUY_NOW_STORAGE_KEY = 'shopyeah_buy_now_item';
-const PENDING_CHECKOUT_MODE_KEY = 'shopyeah_pending_checkout_mode';
 const PRODUCTS_DIRTY_STORAGE_KEY = 'shopyeah_products_dirty_at';
 
 const FREE_SHIPPING_THRESHOLD = 1500;
@@ -112,70 +123,28 @@ let activeSortOption = 'featured';
 let buyNowMode = false;
 let buyNowModalShown = false;
 let cachedCartProfile: Profile | null | undefined;
+let activeCartUserId: string | null = null;
+let activeCartItems: CartItem[] = [];
+let cartListenersBound = false;
+let isReconcilingCart = false;
 let detailState: DetailState | null = null;
 let detailLastFocus: Element | null = null;
 
 /* ==========================================================================
-   Cart State Management (localStorage + sessionStorage for Buy Now)
+   Cart State Management (Supabase Private Per-User Cart + Scoped Buy Now)
    ========================================================================== */
-
-function getCart(): CartItem[] {
-  try {
-    const data = localStorage.getItem(CART_STORAGE_KEY);
-    return data ? (JSON.parse(data) as CartItem[]) : [];
-  } catch (e) {
-    console.error('Error reading cart from localStorage', e);
-    return [];
-  }
-}
-
-function saveCart(cart: CartItem[]): void {
-  try {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
-    syncCartBadgeFromStorage();
-    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart } }));
-  } catch (e) {
-    console.error('Error saving cart to localStorage', e);
-  }
-}
 
 function itemKey(item: CartItem): string {
   return item.key || String(item.id);
 }
 
-function getBuyNowItem(): CartItem | null {
-  try {
-    const data = sessionStorage.getItem(BUY_NOW_STORAGE_KEY);
-    return data ? (JSON.parse(data) as CartItem) : null;
-  } catch {
-    return null;
-  }
-}
-
-function setBuyNowItem(item: CartItem | null): void {
-  try {
-    if (item) sessionStorage.setItem(BUY_NOW_STORAGE_KEY, JSON.stringify(item));
-    else sessionStorage.removeItem(BUY_NOW_STORAGE_KEY);
-  } catch (e) {
-    console.error('Error saving Buy Now item', e);
-  }
-}
-
 function getCartItems(): CartItem[] {
+  if (!activeCartUserId) return [];
   if (buyNowMode) {
-    const item = getBuyNowItem();
+    const item = getBuyNowItemForUser(activeCartUserId);
     return item ? [item] : [];
   }
-  return getCart();
-}
-
-function setCartItems(items: CartItem[]): void {
-  if (buyNowMode) {
-    setBuyNowItem(items[0] || null);
-    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart: items } }));
-  } else {
-    saveCart(items);
-  }
+  return activeCartItems;
 }
 
 function buildCartItem(product: Product, variant: ComputedVariant, quantity: number): CartItem {
@@ -194,12 +163,23 @@ function buildCartItem(product: Product, variant: ComputedVariant, quantity: num
   };
 }
 
-function addToCart(
+async function addToCart(
   product: Product,
   quantity = 1,
   triggerBtn: HTMLButtonElement | null = null,
   variant: ComputedVariant | null = null
-): void {
+): Promise<void> {
+  const session = await getSession();
+  const userId = session?.user?.id || null;
+  if (!userId) {
+    showToast('Please sign in to add items to your cart.', 'info');
+    const nextUrl = `${window.location.pathname}${window.location.search}`;
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl(nextUrl);
+    }, 600);
+    return;
+  }
+
   const v = variant || computeVariant(product, defaultSelections(getProductConfig(product), product));
   if (v.stock <= 0) {
     showToast(`"${v.title}"${v.label ? ` (${v.label})` : ''} is currently out of stock.`, 'error');
@@ -212,56 +192,69 @@ function addToCart(
     return;
   }
 
-  const cart = getCart();
-  const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
-  const existingQty = existingIndex > -1 ? cart[existingIndex].quantity : 0;
+  const wasDisabled = triggerBtn?.disabled ?? false;
+  if (triggerBtn) triggerBtn.disabled = true;
 
-  if (existingQty >= maxAllowed) {
-    if (product.maxCartQty !== null && product.maxCartQty <= v.stock) {
-      showToast(`Maximum Add to Cart limit is ${product.maxCartQty} for "${v.title}".`, 'info');
-    } else {
-      showToast(`Only ${v.stock} in stock for this variant.`, 'info');
-    }
-    return;
-  }
+  try {
+    activeCartUserId = userId;
+    const cart = await loadUserCart(userId);
+    activeCartItems = cart;
 
-  if (existingIndex === -1 && quantity > maxAllowed) {
-    if (product.maxCartQty !== null && product.maxCartQty < v.stock) {
-      showToast(`Maximum Add to Cart quantity is ${product.maxCartQty}. Please lower quantity to add to cart.`, 'info');
+    const existingIndex = cart.findIndex((item) => itemKey(item) === v.key);
+    const existingQty = existingIndex > -1 ? cart[existingIndex].quantity : 0;
+
+    if (existingQty >= maxAllowed) {
+      if (product.maxCartQty !== null && product.maxCartQty <= v.stock) {
+        showToast(`Maximum Add to Cart limit is ${product.maxCartQty} for "${v.title}".`, 'info');
+      } else {
+        showToast(`Only ${v.stock} in stock for this variant.`, 'info');
+      }
       return;
     }
-    showToast(`Only ${v.stock} in stock for this variant.`, 'info');
-    return;
-  }
 
-  if (existingIndex > -1) {
-    const nextQty = Math.min(maxAllowed, existingQty + quantity);
-    if (nextQty < existingQty + quantity && product.maxCartQty !== null && maxAllowed === product.maxCartQty) {
-      showToast(`Added up to Add to Cart limit (${product.maxCartQty}).`, 'info');
+    if (existingIndex === -1 && quantity > maxAllowed) {
+      if (product.maxCartQty !== null && product.maxCartQty < v.stock) {
+        showToast(`Maximum Add to Cart quantity is ${product.maxCartQty}. Please lower quantity to add to cart.`, 'info');
+        return;
+      }
+      showToast(`Only ${v.stock} in stock for this variant.`, 'info');
+      return;
     }
-    cart[existingIndex].quantity = nextQty;
-  } else {
-    cart.push(buildCartItem(product, v, Math.min(maxAllowed, quantity)));
+
+    let targetItem: CartItem;
+    if (existingIndex > -1) {
+      const nextQty = Math.min(maxAllowed, existingQty + quantity);
+      if (nextQty < existingQty + quantity && product.maxCartQty !== null && maxAllowed === product.maxCartQty) {
+        showToast(`Added up to Add to Cart limit (${product.maxCartQty}).`, 'info');
+      }
+      targetItem = { ...cart[existingIndex], quantity: nextQty };
+    } else {
+      targetItem = buildCartItem(product, v, Math.min(maxAllowed, quantity));
+    }
+
+    activeCartItems = await upsertUserCartItem(userId, targetItem);
+
+    if (triggerBtn) {
+      const originalText = triggerBtn.innerHTML;
+      triggerBtn.classList.add('added');
+      triggerBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.5;" aria-hidden="true">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span>Added</span>
+      `;
+      setTimeout(() => {
+        triggerBtn.classList.remove('added');
+        triggerBtn.innerHTML = originalText;
+      }, 1400);
+    }
+
+    showToast(`Added "${v.title}"${v.label ? ` (${v.label})` : ''} to cart!`, 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Unable to add item to cart.', 'error');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = wasDisabled;
   }
-
-  saveCart(cart);
-
-  if (triggerBtn) {
-    const originalText = triggerBtn.innerHTML;
-    triggerBtn.classList.add('added');
-    triggerBtn.innerHTML = `
-      <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.5;" aria-hidden="true">
-        <polyline points="20 6 9 17 4 12"></polyline>
-      </svg>
-      <span>Added</span>
-    `;
-    setTimeout(() => {
-      triggerBtn.classList.remove('added');
-      triggerBtn.innerHTML = originalText;
-    }, 1400);
-  }
-
-  showToast(`Added "${v.title}"${v.label ? ` (${v.label})` : ''} to cart!`, 'success');
 }
 
 async function buyNow(
@@ -269,6 +262,17 @@ async function buyNow(
   quantity: number,
   variant: ComputedVariant
 ): Promise<void> {
+  const session = await getSession();
+  const userId = session?.user?.id || null;
+  if (!userId) {
+    showToast('Please sign in to buy now.', 'info');
+    const nextUrl = `${window.location.pathname}${window.location.search}`;
+    setTimeout(() => {
+      window.location.href = getAuthPageUrl(nextUrl);
+    }, 600);
+    return;
+  }
+
   if (variant.stock <= 0) {
     showToast(`"${variant.title}"${variant.label ? ` (${variant.label})` : ''} is currently out of stock.`, 'error');
     return;
@@ -284,42 +288,62 @@ async function buyNow(
   }
   const safeQty = Math.min(maxBuyAllowed, Math.max(1, quantity));
   const item = buildCartItem(product, variant, safeQty);
-  setBuyNowItem(item);
+  setBuyNowItemForUser(userId, item);
   const cartPath = isMobilePath() ? '/mobile/cart.html?buynow=1' : '/cart.html?buynow=1';
-
-  const session = await getSession();
-  if (!session) {
-    showToast('Please sign in or create an account to proceed to checkout', 'info');
-    setTimeout(() => {
-      window.location.href = getAuthPageUrl(cartPath);
-    }, 700);
-    return;
-  }
   window.location.href = cartPath;
 }
 
-function updateCartQuantity(key: string, newQty: number): void {
-  let cart = getCartItems();
-  if (newQty <= 0) {
-    cart = cart.filter((item) => itemKey(item) !== key);
-    showToast('Item removed from cart', 'info');
-  } else {
-    const item = cart.find((i) => itemKey(i) === key);
-    if (item) item.quantity = newQty;
+async function updateCartQuantity(key: string, newQty: number): Promise<void> {
+  if (!activeCartUserId) return;
+  if (buyNowMode) {
+    const current = getBuyNowItemForUser(activeCartUserId);
+    if (!current || itemKey(current) !== key) return;
+    if (newQty <= 0) {
+      setBuyNowItemForUser(activeCartUserId, null);
+      showToast('Item removed from Buy Now', 'info');
+    } else {
+      setBuyNowItemForUser(activeCartUserId, { ...current, quantity: newQty });
+    }
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart: getCartItems() } }));
+    return;
   }
-  setCartItems(cart);
+  try {
+    if (newQty <= 0) {
+      activeCartItems = await removeUserCartItem(activeCartUserId, key);
+      showToast('Item removed from cart', 'info');
+    } else {
+      activeCartItems = await updateUserCartItemQty(activeCartUserId, key, newQty);
+    }
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Unable to update cart.', 'error');
+  }
 }
 
-function removeFromCart(key: string): void {
-  const cart = getCartItems().filter((item) => itemKey(item) !== key);
-  setCartItems(cart);
-  showToast('Item removed from cart', 'info');
+async function removeFromCart(key: string): Promise<void> {
+  if (!activeCartUserId) return;
+  if (buyNowMode) {
+    setBuyNowItemForUser(activeCartUserId, null);
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cart: [] } }));
+    showToast('Item removed', 'info');
+    return;
+  }
+  try {
+    activeCartItems = await removeUserCartItem(activeCartUserId, key);
+    showToast('Item removed from cart', 'info');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Unable to remove item.', 'error');
+  }
 }
 
-function clearCart(): void {
-  saveCart([]);
-  localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
-  showToast('Your cart has been cleared', 'info');
+async function clearCart(): Promise<void> {
+  if (!activeCartUserId) return;
+  try {
+    await clearUserCart(activeCartUserId);
+    activeCartItems = [];
+    showToast('Your cart has been cleared', 'info');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Unable to clear cart.', 'error');
+  }
 }
 
 /* ==========================================================================
@@ -621,7 +645,7 @@ function attachProductGridEventListeners(container: HTMLElement): void {
       if (productHasOptions(product)) {
         openProductDetail(product.id, btn);
       } else {
-        addToCart(product, 1, btn);
+        void addToCart(product, 1, btn);
       }
     });
   });
@@ -925,7 +949,7 @@ function ensureDetailModal(): HTMLElement {
           detailState.qty = Math.min(maxAllowed, Math.max(1, val));
         }
       }
-      addToCart(product, detailState.qty, addBtn, v);
+      void addToCart(product, detailState.qty, addBtn, v);
       return;
     }
 
@@ -1912,27 +1936,81 @@ function renderFilteredCatalog(): void {
    Shopping Cart & PayMongo Checkout (cart.html & mobile/cart.html)
    ========================================================================== */
 
+function renderCartSignInGate(cartRoot: HTMLElement): void {
+  const productsLink = isMobilePath() ? '/mobile/product.html' : '/product.html';
+  const cartTarget = isMobilePath() ? '/mobile/cart.html' : '/cart.html';
+  cartRoot.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h3>Sign in to view your cart</h3>
+        <p>Your shopping cart is private to your account. Sign in or create an account to add gadgets and check out.</p>
+        <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+          <a href="${getAuthPageUrl(cartTarget)}" class="btn btn-lg">Sign In / Create Account</a>
+          <a href="${productsLink}" class="btn btn-secondary btn-lg">Browse Products</a>
+        </div>
+      </div>
+    `;
+}
+
+async function syncCartPageSessionState(): Promise<void> {
+  const cartRoot = document.getElementById('cart-page-root');
+  if (!cartRoot) return;
+
+  const session = await getSession();
+  if (!session?.user) {
+    activeCartUserId = null;
+    activeCartItems = [];
+    buyNowMode = false;
+    cachedCartProfile = null;
+    clearAllLocalCartState();
+    renderCartSignInGate(cartRoot);
+    return;
+  }
+
+  const userId = session.user.id;
+  activeCartUserId = userId;
+
+  const params = new URLSearchParams(window.location.search);
+  buyNowMode = params.get('buynow') === '1' && Boolean(getBuyNowItemForUser(userId));
+  if (!buyNowMode) setBuyNowItemForUser(userId, null);
+
+  cachedCartProfile = await getCurrentProfile();
+  await fetchProducts(true);
+  if (!buyNowMode) {
+    activeCartItems = await loadUserCart(userId);
+  }
+  await renderCartView();
+}
+
 async function initCartPage(): Promise<void> {
   const cartRoot = document.getElementById('cart-page-root');
   if (!cartRoot) return;
 
   const params = new URLSearchParams(window.location.search);
-  buyNowMode = params.get('buynow') === '1' && Boolean(getBuyNowItem());
-  if (!buyNowMode) setBuyNowItem(null);
-
   if (params.get('checkout') === 'cancelled') {
     showToast('PayMongo checkout was cancelled. Your items are still in your cart.', 'info');
   }
 
-  cachedCartProfile = await getCurrentProfile();
-  await fetchProducts(true);
-  await renderCartView();
-  window.addEventListener('cart-updated', () => {
-    void renderCartView();
-  });
-  document.addEventListener('shopyeah:products-updated', () => {
-    void renderCartView();
-  });
+  await syncCartPageSessionState();
+
+  if (!cartListenersBound) {
+    cartListenersBound = true;
+    window.addEventListener('cart-updated', () => {
+      if (!isReconcilingCart && document.getElementById('cart-page-root')) {
+        void renderCartView();
+      }
+    });
+    document.addEventListener('shopyeah:products-updated', () => {
+      if (document.getElementById('cart-page-root')) {
+        void renderCartView();
+      }
+    });
+  }
 }
 
 function getCartItemLimits(item: CartItem): {
@@ -1956,24 +2034,61 @@ async function renderCartView(): Promise<void> {
   const cartRoot = document.getElementById('cart-page-root');
   if (!cartRoot) return;
 
+  if (!activeCartUserId) {
+    renderCartSignInGate(cartRoot);
+    return;
+  }
+
   if (allProducts.length === 0) {
     await fetchProducts(true);
   }
 
   let cart = getCartItems();
+  const removedMissingKeys: string[] = [];
+  const adjustedItems: Array<{ key: string; qty: number }> = [];
+
+  if (allProducts.length > 0) {
+    cart = cart.filter((item) => {
+      const exists = allProducts.some((p) => p.id === item.id);
+      if (!exists) {
+        removedMissingKeys.push(itemKey(item));
+      }
+      return exists;
+    });
+  }
+
   // Clamp any cart quantity that exceeds live stock or admin limit
-  let cartAdjusted = false;
   cart = cart.map((item) => {
     const { liveStock, maxAllowed } = getCartItemLimits(item);
     if (liveStock !== null && maxAllowed !== null && maxAllowed > 0 && item.quantity > maxAllowed) {
-      cartAdjusted = true;
+      adjustedItems.push({ key: itemKey(item), qty: maxAllowed });
       return { ...item, quantity: maxAllowed };
     }
     return item;
   });
-  if (cartAdjusted) {
-    setCartItems(cart);
-    showToast('Adjusted item quantities to match current stock and order limits.', 'info');
+
+  if (removedMissingKeys.length > 0 || adjustedItems.length > 0) {
+    isReconcilingCart = true;
+    try {
+      if (buyNowMode) {
+        setBuyNowItemForUser(activeCartUserId, cart[0] || null);
+      } else {
+        for (const key of removedMissingKeys) {
+          activeCartItems = await removeUserCartItem(activeCartUserId, key);
+        }
+        for (const adj of adjustedItems) {
+          activeCartItems = await updateUserCartItemQty(activeCartUserId, adj.key, adj.qty);
+        }
+        activeCartItems = cart;
+      }
+    } catch (err) {
+      console.warn('Cart reconciliation warning:', err);
+    } finally {
+      isReconcilingCart = false;
+    }
+    if (adjustedItems.length > 0) {
+      showToast('Adjusted item quantities to match current stock and order limits.', 'info');
+    }
   }
 
   const itemCount = cart.reduce((total, item) => total + (item.quantity || 1), 0);
@@ -2010,7 +2125,7 @@ async function renderCartView(): Promise<void> {
   const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
   const shippingProgressPercent = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
 
-  const appliedPromo = localStorage.getItem(PROMO_CODE_STORAGE_KEY);
+  const appliedPromo = getAppliedPromoForUser(activeCartUserId);
   const promoDiscount =
     appliedPromo === VALID_PROMO_CODE ? Math.min(subtotal, PROMO_DISCOUNT_AMOUNT) : 0;
   const grandTotal = Math.max(0, subtotal - promoDiscount + shippingFee);
@@ -2260,7 +2375,7 @@ function attachCartEventListeners(grandTotal: number): void {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-key') || '';
       const item = getCartItems().find((i) => itemKey(i) === key);
-      if (item) updateCartQuantity(key, item.quantity - 1);
+      if (item) void updateCartQuantity(key, item.quantity - 1);
     });
   });
 
@@ -2282,7 +2397,7 @@ function attachCartEventListeners(grandTotal: number): void {
           showToast(msg, 'info');
           return;
         }
-        updateCartQuantity(key, item.quantity + 1);
+        void updateCartQuantity(key, item.quantity + 1);
       }
     });
   });
@@ -2305,7 +2420,7 @@ function attachCartEventListeners(grandTotal: number): void {
         showToast(msg, 'info');
       }
       input.value = String(val);
-      updateCartQuantity(key, val);
+      void updateCartQuantity(key, val);
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -2317,13 +2432,13 @@ function attachCartEventListeners(grandTotal: number): void {
 
   document.querySelectorAll<HTMLButtonElement>('.cart-item-remove').forEach((btn) => {
     btn.addEventListener('click', () => {
-      removeFromCart(btn.getAttribute('data-key') || '');
+      void removeFromCart(btn.getAttribute('data-key') || '');
     });
   });
 
   document.getElementById('btn-clear-cart')?.addEventListener('click', () => {
     if (window.confirm('Are you sure you want to clear all items in your cart?')) {
-      clearCart();
+      void clearCart();
     }
   });
 
@@ -2334,13 +2449,13 @@ function attachCartEventListeners(grandTotal: number): void {
     const code = input ? input.value.trim().toUpperCase() : '';
 
     if (!code) {
-      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      setAppliedPromoForUser(activeCartUserId, null);
       void renderCartView();
       return;
     }
 
     if (code === VALID_PROMO_CODE) {
-      localStorage.setItem(PROMO_CODE_STORAGE_KEY, VALID_PROMO_CODE);
+      setAppliedPromoForUser(activeCartUserId, VALID_PROMO_CODE);
       void renderCartView();
       showToast('Promo code applied: ₱100 OFF!', 'success');
     } else if (feedback) {
@@ -2415,7 +2530,7 @@ function attachCartEventListeners(grandTotal: number): void {
     }
 
     const purchasedItems = getCartItems();
-    const promoCode = localStorage.getItem(PROMO_CODE_STORAGE_KEY) || '';
+    const promoCode = getAppliedPromoForUser(activeCartUserId);
 
     const originalLabel = submitBtn.textContent || 'Confirm & Place Order';
     submitBtn.disabled = true;
@@ -2458,20 +2573,21 @@ function attachCartEventListeners(grandTotal: number): void {
       }
 
       if (data.mode === 'paymongo' && data.checkoutUrl) {
-        sessionStorage.setItem(PENDING_CHECKOUT_MODE_KEY, buyNowMode ? 'buynow' : 'cart');
+        setPendingCheckoutModeForUser(activeCartUserId, buyNowMode ? 'buynow' : 'cart');
         window.location.href = data.checkoutUrl;
         return;
       }
 
       // COD order confirmed immediately
       if (buyNowMode) {
-        setBuyNowItem(null);
-      } else {
-        localStorage.removeItem(CART_STORAGE_KEY);
+        setBuyNowItemForUser(activeCartUserId, null);
+      } else if (activeCartUserId) {
+        await clearUserCart(activeCartUserId);
+        activeCartItems = [];
       }
-      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
+      setAppliedPromoForUser(activeCartUserId, null);
       invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
-      syncCartBadgeFromStorage();
+      syncCartBadgeFromCache();
 
       checkoutModal?.classList.remove('is-active');
       if (successModal) {
@@ -2503,13 +2619,15 @@ function attachCartEventListeners(grandTotal: number): void {
    Profile Page Controller (profile.html & mobile/profile.html)
    ========================================================================== */
 
-async function verifyReturnPaymentIfPresent(): Promise<string | null> {
+async function verifyReturnPaymentIfPresent(userIdOverride?: string): Promise<string | null> {
   const params = new URLSearchParams(window.location.search);
   const checkoutStatus = params.get('checkout');
   const orderId = params.get('order_id');
   if (checkoutStatus !== 'success' || !orderId) return null;
 
-  const token = await getAccessToken();
+  const session = await getSession();
+  const token = session?.access_token ?? null;
+  const userId = userIdOverride || session?.user?.id || null;
   if (!token) return null;
 
   try {
@@ -2518,16 +2636,19 @@ async function verifyReturnPaymentIfPresent(): Promise<string | null> {
     });
     const data = (await res.json().catch(() => ({}))) as { verified?: boolean; order?: OrderRow };
     if (res.ok && data.verified) {
-      const mode = sessionStorage.getItem(PENDING_CHECKOUT_MODE_KEY);
-      sessionStorage.removeItem(PENDING_CHECKOUT_MODE_KEY);
-      if (mode === 'buynow') {
-        setBuyNowItem(null);
-      } else {
-        localStorage.removeItem(CART_STORAGE_KEY);
+      if (userId) {
+        const mode = getPendingCheckoutModeForUser(userId);
+        setPendingCheckoutModeForUser(userId, null);
+        if (mode === 'buynow') {
+          setBuyNowItemForUser(userId, null);
+        } else {
+          await clearUserCart(userId);
+          activeCartItems = [];
+        }
+        setAppliedPromoForUser(userId, null);
       }
-      localStorage.removeItem(PROMO_CODE_STORAGE_KEY);
       invalidateCachePrefix(CACHE_KEYS.ORDERS_PREFIX, 'session');
-      syncCartBadgeFromStorage();
+      syncCartBadgeFromCache();
       showToast(
         `Payment verified! Order ${data.order?.tracking_id || ''} is confirmed.`,
         'success'
@@ -2552,7 +2673,7 @@ async function initProfilePage(): Promise<void> {
   const profile = await requireAuth();
   if (!profile) return;
 
-  const forcedTab = await verifyReturnPaymentIfPresent();
+  const forcedTab = await verifyReturnPaymentIfPresent(profile.id);
 
   const nameEl = document.getElementById('sidebar-user-name');
   const emailEl = document.getElementById('sidebar-user-email');
@@ -3067,11 +3188,11 @@ async function initStorefront(): Promise<void> {
 
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
-    syncCartBadgeFromStorage();
+    syncCartBadgeFromCache();
     void updateAccountUI();
     void initCms();
     if (document.getElementById('cart-page-root')) {
-      void renderCartView();
+      void syncCartPageSessionState();
     }
     if (document.getElementById('featured-product-grid') || document.getElementById('product-grid') || document.getElementById('hero-carousel-track')) {
       void fetchProducts(true).then(() => {
@@ -3081,10 +3202,18 @@ async function initStorefront(): Promise<void> {
   });
 
   window.addEventListener('storage', (e) => {
-    if (e.key === CART_STORAGE_KEY) {
-      syncCartBadgeFromStorage();
+    if (activeCartUserId && e.key === getCartCacheKey(activeCartUserId)) {
+      syncCartBadgeFromCache();
       if (document.getElementById('cart-page-root')) {
-        void renderCartView();
+        void loadUserCart(activeCartUserId).then((items) => {
+          activeCartItems = items;
+          void renderCartView();
+        });
+      }
+    } else if (e.key && e.key.startsWith('sb-') && e.key.endsWith('-auth-token')) {
+      void updateAccountUI();
+      if (document.getElementById('cart-page-root')) {
+        void syncCartPageSessionState();
       }
     } else if (e.key === PRODUCTS_DIRTY_STORAGE_KEY) {
       void fetchProducts(true);

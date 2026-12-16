@@ -137,6 +137,26 @@ CREATE TABLE IF NOT EXISTS public.contact_messages (
 CREATE INDEX IF NOT EXISTS contact_messages_created_at_idx ON public.contact_messages (created_at DESC);
 CREATE INDEX IF NOT EXISTS contact_messages_status_idx ON public.contact_messages (status);
 
+-- 2.7 Private Per-User Shopping Cart Items (Strictly owner-only; not visible to other users or admins)
+CREATE TABLE IF NOT EXISTS public.cart_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  item_key text NOT NULL,
+  product_id integer NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  options jsonb NOT NULL DEFAULT '{}'::jsonb,
+  variant_label text NOT NULL DEFAULT '',
+  hero_deal boolean NOT NULL DEFAULT false,
+  hero_slide_id text NOT NULL DEFAULT '',
+  item_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, item_key)
+);
+
+CREATE INDEX IF NOT EXISTS cart_items_user_id_idx ON public.cart_items (user_id);
+CREATE INDEX IF NOT EXISTS cart_items_product_id_idx ON public.cart_items (product_id);
+
 -- ----------------------------------------------------------------------------
 -- 3. Security Helpers & Triggers
 -- ----------------------------------------------------------------------------
@@ -170,6 +190,9 @@ GRANT ALL ON public.landing_page_content TO service_role;
 GRANT ALL ON public.orders TO service_role;
 GRANT ALL ON public.order_items TO service_role;
 GRANT ALL ON public.contact_messages TO service_role;
+GRANT ALL ON public.cart_items TO service_role;
+
+REVOKE ALL ON public.cart_items FROM anon;
 
 GRANT SELECT, UPDATE ON public.profiles TO authenticated;
 GRANT SELECT ON public.products TO anon, authenticated;
@@ -180,6 +203,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.orders TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.order_items TO authenticated;
 GRANT INSERT ON public.contact_messages TO anon, authenticated;
 GRANT SELECT, UPDATE, DELETE ON public.contact_messages TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.cart_items TO authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
 
@@ -310,6 +334,11 @@ CREATE TRIGGER contact_messages_set_updated_at
   BEFORE UPDATE ON public.contact_messages
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+DROP TRIGGER IF EXISTS cart_items_set_updated_at ON public.cart_items;
+CREATE TRIGGER cart_items_set_updated_at
+  BEFORE UPDATE ON public.cart_items
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 -- ----------------------------------------------------------------------------
 -- 4. Row-Level Security (RLS)
 -- ----------------------------------------------------------------------------
@@ -320,6 +349,7 @@ ALTER TABLE public.landing_page_content ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cart_items ENABLE ROW LEVEL SECURITY;
 
 -- Profiles policies
 DROP POLICY IF EXISTS profiles_select_own_or_admin ON public.profiles;
@@ -454,6 +484,28 @@ DROP POLICY IF EXISTS contact_messages_admin_delete ON public.contact_messages;
 CREATE POLICY contact_messages_admin_delete ON public.contact_messages
   FOR DELETE TO authenticated
   USING ((SELECT private.is_admin()));
+
+-- Private Cart Items policies (strictly owner-only; inaccessible to guests, other users, and admins)
+DROP POLICY IF EXISTS cart_items_select_own ON public.cart_items;
+CREATE POLICY cart_items_select_own ON public.cart_items
+  FOR SELECT TO authenticated
+  USING ((SELECT auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS cart_items_insert_own ON public.cart_items;
+CREATE POLICY cart_items_insert_own ON public.cart_items
+  FOR INSERT TO authenticated
+  WITH CHECK ((SELECT auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS cart_items_update_own ON public.cart_items;
+CREATE POLICY cart_items_update_own ON public.cart_items
+  FOR UPDATE TO authenticated
+  USING ((SELECT auth.uid()) = user_id)
+  WITH CHECK ((SELECT auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS cart_items_delete_own ON public.cart_items;
+CREATE POLICY cart_items_delete_own ON public.cart_items
+  FOR DELETE TO authenticated
+  USING ((SELECT auth.uid()) = user_id);
 
 -- ----------------------------------------------------------------------------
 -- 5. Storage Bucket (`site-assets`) & Storage RLS

@@ -685,6 +685,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         supabaseAdmin,
         resolvedItems.map((i) => ({ product_id: i.productId, quantity: i.quantity, variant_label: i.variantLabel }))
       );
+      if (!isBuyNow) {
+        try {
+          await supabaseAdmin.from('cart_items').delete().eq('user_id', user.id);
+        } catch {
+          /* ignore if cart_items table is not yet migrated */
+        }
+      }
       return res.status(200).json({
         mode: 'cod',
         orderId: createdOrder.id,
