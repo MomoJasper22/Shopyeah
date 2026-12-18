@@ -172,12 +172,12 @@ Copy `.env.example` to `.env` (never commit `.env`) and configure the same varia
 
 ```env
 # Supabase
-SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
-SUPABASE_SECRET_KEY=sb_secret_your_key_here
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
 
 # PayMongo (Server-only Checkout Sessions Secret Key)
-PAYMONGO_SECRET_KEY=sk_test_your_secret_key_here
+PAYMONGO_SECRET_KEY=
 ```
 
 > `SUPABASE_SECRET_KEY` and `PAYMONGO_SECRET_KEY` are strictly server-side and are never bundled into client assets (`vite.config.ts` only injects `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`).
